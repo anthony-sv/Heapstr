@@ -5,7 +5,7 @@ import { extname, join, normalize, resolve, sep } from 'node:path'
 import type { Lang, Slot } from '../shared/types.ts'
 import { runScratch, runTests, stress } from './judge.ts'
 import * as store from './store.ts'
-import { cleanup, listToolchains } from './toolchains.ts'
+import { cleanup, listToolchains, tracePython } from './toolchains.ts'
 
 const PORT = Number(process.env.PORT ?? 4700)
 // One of the ports Competitive Companion posts to out of the box.
@@ -69,6 +69,15 @@ async function api(req: IncomingMessage, res: ServerResponse, path: string) {
     res.on('close', () => listeners.delete(res))
     return
   }
+  if (a === 'lessons') {
+    if (!id && is('GET')) return json(res, store.shippedLessons())
+    if (id && is('POST')) return json(res, store.copyLesson(id), 201)
+  }
+  if (a === 'trace' && is('POST')) {
+    const b = await body(req)
+    if (typeof b.code !== 'string' || typeof b.input !== 'string') throw new Bad(400, 'Bad code')
+    return json(res, await tracePython(b.code, b.input))
+  }
   if (a === 'scratch' && is('POST')) {
     const b = await body(req)
     if (typeof b.toolchain !== 'string' || typeof b.code !== 'string' || typeof b.input !== 'string') throw new Bad(400, 'Bad code')
@@ -93,6 +102,9 @@ async function api(req: IncomingMessage, res: ServerResponse, path: string) {
       return json(res, {})
     } else if (sub === 'board' && is('PUT')) {
       store.writeBoard(id, await body(req))
+      return json(res, {})
+    } else if (sub === 'lesson' && is('PUT')) {
+      store.writeLesson(id, await body(req))
       return json(res, {})
     } else if (sub === 'statement' && is('PUT')) {
       const b = await body(req)

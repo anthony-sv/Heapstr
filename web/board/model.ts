@@ -3,7 +3,7 @@ import type { Case, Edge, Shape } from '../../shared/shape.ts'
 import type { Lang } from '../../shared/types.ts'
 
 type Base = { id: string; x: number; y: number; /** came from a test, so the next test replaces it */ live?: boolean }
-export type ArrayObj = Base & { type: 'array'; name: string; cells: string[]; str: boolean; pointers: { name: string; i: number }[]; marks: number[] }
+export type ArrayObj = Base & { type: 'array'; name: string; cells: string[]; str: boolean; pointers: { name: string; i: number }[]; marks: number[]; /** number of the first cell; 1 unless set */ base?: 0 | 1 }
 export type Node = { id: number; x: number; y: number }
 export type GEdge = { a: number; b: number; w?: string }
 export type GraphObj = Base & { type: 'graph'; name: string; directed: boolean; nodes: Node[]; edges: GEdge[]; root?: number }

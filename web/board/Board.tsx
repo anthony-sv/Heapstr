@@ -44,7 +44,7 @@ function ContextMenu({ at, items, close }: { at: { x: number; y: number }; items
 const COLORS = ['#e8ecf8', '#5eb0ff', '#ffb547', '#4fd69c', '#ff7a86']
 const TOOLS: [Tool, string, string][] = [['select', 'Select', 'V'], ['pen', 'Pen', 'P'], ['text', 'Text', 'T'], ['rub', 'Eraser', 'E'], ['pan', 'Pan', 'H']]
 
-const strokePath = (points: number[][], last = true) => {
+export const strokePath = (points: number[][], last = true) => {
   const p = getStroke(points, { size: 4.5, thinning: 0.4, smoothing: 0.6, streamline: 0.45, simulatePressure: true, last })
   if (!p.length) return ''
   return p.reduce((d, [x, y], i) => { const [a, b] = p[(i + 1) % p.length]!; return `${d}${x!.toFixed(1)} ${y!.toFixed(1)} ${((x! + a!) / 2).toFixed(1)} ${((y! + b!) / 2).toFixed(1)} ` }, `M${p[0]![0]} ${p[0]![1]}Q`) + 'Z'
@@ -78,8 +78,8 @@ const INSERT: [string, IconName, (at: { x: number; y: number }) => Obj][] = [
 /** Things that take typing and clicks for themselves. */
 const WIDGET = 'input, textarea, select, .cm-editor'
 
-export const Board = forwardRef<BoardHandle, { tools: Toolchain[] | null; initial: BoardData | null; onSave: (b: BoardData) => void; onMakeTest: () => void; canMakeTest: boolean; /** start zoomed to fit, when the board's size has changed */ fitFirst?: boolean }>(
-  function Board({ tools, initial, onSave, onMakeTest, canMakeTest, fitFirst }, handle) {
+export const Board = forwardRef<BoardHandle, { tools: Toolchain[] | null; initial: BoardData | null; onSave: (b: BoardData) => void; onMakeTest: () => void; canMakeTest: boolean; /** start zoomed to fit, when the board's size has changed */ fitFirst?: boolean; /** how far Fit may zoom in */ fitMax?: number }>(
+  function Board({ tools, initial, onSave, onMakeTest, canMakeTest, fitFirst, fitMax = 1.1 }, handle) {
     const [data, setData] = useState<BoardData>(() => (initial && Array.isArray(initial.objs) ? initial : emptyBoard()))
     const [tool, setTool] = useState<Tool>('select')
     const [color, setColor] = useState(COLORS[0]!)
@@ -140,9 +140,11 @@ export const Board = forwardRef<BoardHandle, { tools: Toolchain[] | null; initia
       }
       const b = bounds(objs, size), r = root.current!.getBoundingClientRect()
       if (!b) return setView(emptyBoard().view)
-      const z = Math.min(1.1, Math.max(0.25, Math.min((r.width - 150) / Math.max(1, b.w), (r.height - 200) / Math.max(1, b.h))))
-      setView({ z, x: Math.max(80, (r.width - b.w * z) / 2) - b.x * z, y: Math.max(90, (r.height - b.h * z) / 2) - b.y * z })
-    }, [setView])
+      // Leave room for the toolbars, except on a phone, where there is none to spare.
+      const small = r.width < 600, side = small ? 34 : 80, top = small ? 24 : 90
+      const z = Math.min(fitMax, Math.max(0.25, Math.min((r.width - (small ? 50 : 150)) / Math.max(1, b.w), (r.height - (small ? 90 : 200)) / Math.max(1, b.h))))
+      setView({ z, x: Math.max(side, (r.width - b.w * z) / 2) - b.x * z, y: Math.max(top, (r.height - b.h * z) / 2) - b.y * z })
+    }, [setView, fitMax])
     const center = () => { const r = root.current!.getBoundingClientRect(); const p = toWorld(r.left + r.width / 2, r.top + r.height / 2); return { x: Math.round(p.x - 120), y: Math.round(p.y - 50) } }
 
     useEffect(() => { if (fitFirst && cur.current.objs.length) fit(cur.current.objs) }, [])

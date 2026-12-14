@@ -2,6 +2,8 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, w
 import { join, resolve } from 'node:path'
 import type { Lang, Meta, Problem, Slot, Test } from '../shared/types.ts'
 import { cleanUrl, judgeOf, problemKey } from '../shared/links.ts'
+import { checkLesson } from '../shared/lesson.ts'
+import type { Lesson } from '../shared/lesson.ts'
 import { inferShape } from '../shared/shape.ts'
 
 // Each problem is a plain folder, so it works with any editor and with git:
@@ -53,7 +55,7 @@ export function patchMeta(id: string, patch: Partial<Meta>): Meta {
     const v = patch[k]
     if (typeof v === 'number' && v > 0 && v <= 60_000) meta[k] = v
   }
-  if (patch.kind === 'problem' || patch.kind === 'board') meta.kind = patch.kind
+  if (patch.kind === 'problem' || patch.kind === 'board' || patch.kind === 'lesson') meta.kind = patch.kind
   if (patch.checker === 'tokens' || patch.checker === 'float') meta.checker = patch.checker
   if (patch.toolchain) meta.toolchain = { ...meta.toolchain, ...patch.toolchain }
   const { id: _, ...rest } = meta // keeps `folder` too
@@ -110,6 +112,28 @@ export function writeStatement(id: string, text: string) {
   write(join(dirOf(id), 'statement.md'), text)
 }
 
+export function writeLesson(id: string, lesson: unknown) {
+  readMeta(id)
+  const ok = checkLesson(lesson)
+  if (!ok) throw new NotFound('That is not a lesson')
+  write(join(dirOf(id), 'lesson.json'), JSON.stringify(ok, null, 1))
+}
+const readJson = (p: string): unknown => { try { return JSON.parse(readFileSync(p, 'utf8')) } catch { return null } }
+
+/** Ready-made lessons that come with Heapstr. */
+const SHIPPED = resolve(import.meta.dirname, '..', 'lessons')
+export type Shipped = { file: string; name: string; about: string }
+export const shippedLessons = (): Shipped[] => (existsSync(SHIPPED) ? readdirSync(SHIPPED) : []).filter(f => /^[\w-]+\.json$/.test(f)).flatMap(f => {
+  const x = readJson(join(SHIPPED, f)) as { name?: string; about?: string } | null
+  return x?.name ? [{ file: f, name: x.name, about: x.about ?? '' }] : []
+})
+export function copyLesson(file: string): Meta {
+  const s = shippedLessons().find(x => x.file === file)
+  const lesson = s && checkLesson(readJson(join(SHIPPED, file)))
+  if (!lesson) throw new NotFound('No such lesson')
+  return list().find(m => m.kind === 'lesson' && m.name === s.name) ?? create({ kind: 'lesson', name: s.name, lesson })
+}
+
 export function readProblem(id: string): Problem {
   const meta = readMeta(id)
   const code = Object.fromEntries(SLOTS.map(s => [s, Object.fromEntries(LANGS.flatMap(l => { const c = readCode(id, s, l); return c === undefined ? [] : [[l, c]] }))])) as Problem['code']
@@ -117,7 +141,7 @@ export function readProblem(id: string): Problem {
   let board: unknown = null
   if (existsSync(b)) try { board = JSON.parse(readFileSync(b, 'utf8')) } catch { /* unreadable board: start fresh */ }
   const s = join(dirOf(id), 'statement.md')
-  return { ...meta, code, tests: readTests(id), board, statement: existsSync(s) ? readFileSync(s, 'utf8') : '' }
+  return { ...meta, code, tests: readTests(id), board, statement: existsSync(s) ? readFileSync(s, 'utf8') : '', lesson: checkLesson(readJson(join(dirOf(id), 'lesson.json'))) }
 }
 
 const slugOf = (name: string) => name.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60) || 'problem'
@@ -181,7 +205,7 @@ export function restore(key: string): Meta {
   return readMeta(id)
 }
 
-export type NewProblem = Partial<Pick<Meta, 'kind' | 'name' | 'group' | 'url' | 'timeLimit' | 'memoryLimit' | 'constraints'>> & { statement?: string; tests?: { input: string; output: string }[] }
+export type NewProblem = Partial<Pick<Meta, 'kind' | 'name' | 'group' | 'url' | 'timeLimit' | 'memoryLimit' | 'constraints'>> & { statement?: string; lesson?: Lesson; tests?: { input: string; output: string }[] }
 
 export function create(p: NewProblem): Meta {
   // Importing the same problem twice reopens it instead of making a copy.
@@ -201,6 +225,7 @@ export function create(p: NewProblem): Meta {
   write(join(ROOT, id, 'problem.json'), JSON.stringify({ ...DEFAULTS, created: new Date().toISOString(), folder: id }, null, 2))
   const tests = (p.tests ?? []).filter(t => typeof t?.input === 'string' && typeof t?.output === 'string')
   for (const t of tests) writeTest(id, { input: t.input, output: t.output })
+  if (p.lesson) writeLesson(id, p.lesson)
   if (typeof p.statement === 'string' && p.statement) writeStatement(id, p.statement)
   const constraints = typeof p.constraints === 'string' ? p.constraints : ''
   return patchMeta(id, { ...p, name, shape: inferShape(tests.map(t => t.input), constraints) ?? '' })

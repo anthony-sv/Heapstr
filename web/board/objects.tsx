@@ -65,9 +65,9 @@ export function ArrayView({ o, tool, zoom, change, commit }: Props<ArrayObj>) {
       <div className="cells">
         {o.cells.map((c, i) => (
           <div key={i} className="slot">
-            <Cell className={`cell${o.marks.includes(i) ? ' marked' : ''}`} value={c} label={`${o.name}[${i + 1}]`} onCommit={v => set(i, v)}
+            <Cell className={`cell${o.marks.includes(i) ? ' marked' : ''}`} value={c} label={`${o.name}[${i + (o.base ?? 1)}]`} onCommit={v => set(i, v)}
               onClick={() => tool === 'select' && change({ ...o, marks: o.marks.includes(i) ? o.marks.filter(x => x !== i) : [...o.marks, i] })} />
-            <span className="idx">{i + 1}</span>
+            <span className="idx">{i + (o.base ?? 1)}</span>
           </div>
         ))}
       </div>
@@ -226,6 +226,7 @@ export function ObjectBar({ o, change, remove, add }: { o: Obj; change: (o: Obj)
       {free && b('Add pointer', () => change({ ...o, pointers: [...o.pointers, { name: free, i: Math.min(o.pointers.length, o.cells.length - 1) }] }))}
       {sums && b('Prefix sums', () => derive(`pre_${o.name}`, sums))}
       {b('Sorted copy', () => derive(`sorted_${o.name}`, sortCells(o.cells)))}
+      {b(o.base === 0 ? 'Count from 1' : 'Count from 0', () => change({ ...o, base: o.base === 0 ? 1 : 0 }))}
       {b('+ Cell', () => change({ ...o, cells: [...o.cells, o.str ? 'a' : '0'] }))}
       {o.cells.length > 1 && b('− Cell', () => change({ ...o, cells: o.cells.slice(0, -1), pointers: o.pointers.map(p => ({ ...p, i: Math.min(p.i, o.cells.length - 2) })), marks: o.marks.filter(i => i < o.cells.length - 1) }))}
     </>

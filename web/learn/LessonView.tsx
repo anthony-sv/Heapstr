@@ -1,0 +1,167 @@
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import { emptyLesson } from '../../shared/lesson.ts'
+import type { Lesson, Note, Page, RunPage } from '../../shared/lesson.ts'
+import type { Meta, Problem, Toolchain } from '../../shared/types.ts'
+import { api, Saver } from '../api.ts'
+import { Board } from '../board/Board.tsx'
+import { uid } from '../board/model.ts'
+import type { BoardData } from '../board/model.ts'
+import { Editor } from '../Editor.tsx'
+import { Icon } from '../icons.tsx'
+import { Palette } from '../Palette.tsx'
+import type { Action } from '../Palette.tsx'
+import { Present } from './Present.tsx'
+import { Stage } from './Stage.tsx'
+import { framesOf, useRuns } from './useRuns.ts'
+import type { Run } from './useRuns.ts'
+
+const STARTER = 'a = [3, 1, 4, 1, 5]\nbest = a[0]\nfor i in range(len(a)):\n    if a[i] > best:\n        best = a[i]\nprint(best)\n'
+const nameOf = (p: Page, i: number) => p.title.trim() || (p.type === 'run' ? 'Code' : `Page ${i + 1}`)
+
+export function LessonView({ initial, tools, problems, onLeave, remove, onError }: {
+  initial: Problem; tools: Toolchain[] | null; problems: Meta[]; onLeave: (saved: Promise<unknown>) => void; remove: (id: string, name: string) => void
+  onError: (text: string, action?: { label: string; run: () => void }) => void
+}) {
+  const [name, setName] = useState(initial.name)
+  const [lesson, setLesson] = useState<Lesson>(() => initial.lesson ?? emptyLesson(uid()))
+  const [at, setAt] = useState(0)
+  const [steps, setSteps] = useState<Record<string, number>>({})
+  const [presenting, setPresenting] = useState<{ page: number; step: number } | null>(null)
+  const [palette, setPalette] = useState(false)
+  const [adding, setAdding] = useState(false)
+  const saver = useMemo(() => new Saver(), [])
+  saver.onError = e => onError(`Not saved: ${e.message}`)
+  const path = `problems/${initial.id}`
+  const runs = useRuns(lesson.pages)
+
+  const update = useCallback((fn: (p: Page[]) => Page[]) => setLesson(l => {
+    const next = { pages: fn(l.pages) }
+    saver.queue('lesson', () => api('PUT', `${path}/lesson`, next), 600)
+    return next
+  }), [])
+  const patch = useCallback((id: string, p: Partial<RunPage> | { board: unknown } | { title: string }) => update(ps => ps.map(q => (q.id === id ? { ...q, ...p } as Page : q))), [update])
+
+  useEffect(() => { document.title = `${name || 'Lesson'} · Heapstr` }, [name])
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); setPalette(true) } }
+    const flush = () => { void saver.flush() }
+    window.addEventListener('keydown', onKey); window.addEventListener('blur', flush); window.addEventListener('pagehide', flush)
+    return () => {
+      window.removeEventListener('keydown', onKey); window.removeEventListener('blur', flush); window.removeEventListener('pagehide', flush)
+      onLeave(saver.flush().then(() => api('POST', `${path}/discard`)).catch(() => { /* already gone */ }))
+    }
+  }, [])
+
+  const pages = lesson.pages
+  const here = Math.min(at, pages.length - 1)
+  const page = pages[here]!
+  const insert = (p: Page) => { update(ps => [...ps.slice(0, here + 1), p, ...ps.slice(here + 1)]); setAt(here + 1); setAdding(false) }
+  const move = (by: number) => {
+    const to = here + by
+    if (to < 0 || to >= pages.length) return
+    update(ps => { const c = [...ps]; [c[here], c[to]] = [c[to]!, c[here]!]; return c })
+    setAt(to)
+  }
+  const drop = () => {
+    const gone = page, i = here
+    update(ps => ps.filter(p => p.id !== gone.id))
+    setAt(Math.max(0, i - 1))
+    onError(`Deleted "${nameOf(gone, i)}".`, { label: 'Undo', run: () => { update(ps => [...ps.slice(0, i), gone, ...ps.slice(i)]); setAt(i) } })
+  }
+  const present = (from = { page: here, step: steps[page.id] ?? 0 }) => setPresenting(from)
+  const actions: Action[] = [
+    { label: 'Present from here', run: () => present() },
+    { label: 'Present from the start', run: () => present({ page: 0, step: 0 }) },
+    { label: 'Delete this lesson', run: () => void saver.flush().then(() => { location.hash = ''; remove(initial.id, name || 'Untitled') }) },
+    { label: 'Back to home', run: () => { location.hash = '' } },
+    ...problems.filter(q => q.id !== initial.id).map(q => ({ label: `Open: ${q.name}`, run: () => { location.hash = q.id } })),
+  ]
+  return (
+    <div className="app">
+      <header className="top sketch-top">
+        <a href="#" className="brand" aria-label="Home"><img src="/logo.svg" alt="" width={24} height={24} /></a>
+        <input className="title" aria-label="Lesson name" value={name} size={Math.max(8, name.length)} onChange={e => { const v = e.target.value; setName(v); saver.queue('name', () => api('PATCH', path, { name: v })) }} />
+        <span className="grow" />
+        <button className="search" onClick={() => setPalette(true)}><Icon name="search" size={15} />Commands and calculator<kbd>Ctrl K</kbd></button>
+        <button className="primary" onClick={() => present()}><Icon name="play" size={15} />Present</button>
+      </header>
+      <div className="lesson">
+        <aside className="pages" aria-label="Pages">
+          <ol>{pages.map((p, i) => <li key={p.id}><button className={i === here ? 'on' : ''} aria-current={i === here ? 'page' : undefined} onClick={() => setAt(i)}><Icon name={p.type === 'run' ? 'code' : 'text'} size={15} /><span>{nameOf(p, i)}</span></button></li>)}</ol>
+          <div className="pages-tools">
+            <button aria-expanded={adding} onClick={() => setAdding(!adding)}><Icon name="plus" size={15} />Add page</button>
+            {adding && <div className="menu">
+              <button onClick={() => insert({ id: uid(), type: 'board', title: '', board: null })}><Icon name="text" size={17} />Blank board</button>
+              {page.type === 'board' && <button onClick={() => insert({ id: uid(), type: 'board', title: page.title, board: structuredClone(page.board) })}><Icon name="table" size={17} />Copy of this board</button>}
+              <button onClick={() => insert({ id: uid(), type: 'run', title: '', code: STARTER, input: '', notes: {}, show: 'changes' })}><Icon name="code" size={17} />Code to step through</button>
+            </div>}
+          </div>
+        </aside>
+        <section className="page">
+          <div className="page-head">
+            <input aria-label="Page title" placeholder="Page title" value={page.title} onChange={e => patch(page.id, { title: e.target.value })} />
+            <button disabled={!here} onClick={() => move(-1)}>Move up</button>
+            <button disabled={here === pages.length - 1} onClick={() => move(1)}>Move down</button>
+            <button disabled={pages.length === 1} onClick={drop}>Delete page</button>
+          </div>
+          {page.type === 'board'
+            ? <div className="sketch"><Board key={page.id} tools={tools} initial={page.board as BoardData | null} fitFirst onSave={b => patch(page.id, { board: b })} onMakeTest={() => {}} canMakeTest={false} /></div>
+            : <RunEditor key={page.id} page={page} run={runs[page.id]} step={steps[page.id] ?? 0} setStep={n => setSteps(s => ({ ...s, [page.id]: n }))} patch={p => patch(page.id, p)} />}
+        </section>
+      </div>
+      {palette && <Palette actions={actions} onClose={() => setPalette(false)} />}
+      {presenting && <Present pages={pages} runs={runs} tools={tools} from={presenting} onClose={p => { setPresenting(null); setAt(p.page); const q = pages[p.page]; if (q) setSteps(s => ({ ...s, [q.id]: p.step })) }} />}
+    </div>
+  )
+}
+
+function RunEditor({ page, run, step, setStep, patch }: { page: RunPage; run: Run | undefined; step: number; setStep: (n: number) => void; patch: (p: Partial<RunPage>) => void }) {
+  const [editing, setEditing] = useState(page.code === STARTER)
+  const [preview, setPreview] = useState(false)
+  const frames = useMemo(() => framesOf(page, run), [page, run])
+  const n = Math.min(step, Math.max(0, frames.length - 1))
+  const frame = frames[n]
+  const note = (frame && page.notes[frame.key]) ?? {}
+  const t = run?.trace
+  const write = (p: Note) => {
+    if (!frame) return
+    const next = { ...note, ...p }
+    const { [frame.key]: _, ...rest } = page.notes
+    patch({ notes: next.say || next.ask ? { ...rest, [frame.key]: next } : rest })
+  }
+  const marks = frames.flatMap((f, i) => (page.notes[f.key] ? [{ i, ask: !!page.notes[f.key]!.ask }] : []))
+  const problem = run?.error ?? (t?.error ? `${t.error.line ? `Line ${t.error.line}: ` : ''}${t.error.text}` : t?.cut ? 'Stopped recording after 3,000 steps. Use a smaller input, or check for an endless loop.' : null)
+  const go = (i: number) => setStep(Math.max(0, Math.min(frames.length - 1, i)))
+  const editor = (
+    <div className="run-edit">
+      <Editor lang="python" initial={page.code} onChange={code => patch({ code })} onRun={() => setEditing(false)} />
+      <label>Input<textarea spellCheck={false} value={page.input} placeholder="What the program reads, if anything" onChange={e => patch({ input: e.target.value })} /></label>
+    </div>
+  )
+  return (
+    <div className="run-page">
+      <div className="run-tools">
+        <button onClick={() => setEditing(!editing)}>{editing ? 'Done editing' : 'Edit code'}</button>
+        <label>Show <select value={page.show} onChange={e => patch({ show: e.target.value as RunPage['show'] })}><option value="changes">steps that change something</option><option value="all">every line</option></select></label>
+        {problem && <span className="bad">{problem}</span>}
+      </div>
+      {t && frame ? <Stage t={t} frame={frame} code={page.code} id={page.id} hidden={preview && !!note.ask} ask={note.ask} say={note.say} side={editing ? editor : undefined} />
+        : <div className="stage"><div className="stage-draw"><p className="quiet pad">{problem ? 'Fix the code to see its steps.' : run ? 'Write some Python, and its steps appear here.' : 'Recording…'}</p></div><div className="stage-code">{editor}</div></div>}
+      {frame && <>
+        <div className="run-bar">
+          <button disabled={!n} onClick={() => go(n - 1)}>Back</button>
+          <div className="run-track">
+            <input type="range" min={0} max={frames.length - 1} value={n} aria-label="Step" onChange={e => go(e.target.valueAsNumber)} />
+            {marks.map(m => <i key={m.i} className={m.ask ? 'ask' : ''} style={{ left: `${(m.i / Math.max(1, frames.length - 1)) * 100}%` }} />)}
+          </div>
+          <span className="quiet">{n + 1} of {frames.length}</span>
+          <button disabled={n === frames.length - 1} onClick={() => go(n + 1)}>Next</button>
+        </div>
+        <div className="run-notes" key={frame.key}>
+          <label>Say at this step<textarea value={note.say ?? ''} placeholder="Optional. Markdown and $math$ work here." onChange={e => write({ say: e.target.value })} /></label>
+          <label>Ask before it happens<textarea value={note.ask ?? ''} placeholder="Optional. The step stays hidden until you press Show." onChange={e => write({ ask: e.target.value })} onFocus={() => setPreview(true)} onBlur={() => setPreview(false)} /></label>
+        </div>
+      </>}
+    </div>
+  )
+}

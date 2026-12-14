@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
+import type { Trace } from '../shared/lesson.ts'
 import type { Lang, Toolchain } from '../shared/types.ts'
 import { exec, WslShell } from './exec.ts'
 import type { ExecResult } from './exec.ts'
@@ -102,6 +103,15 @@ async function python(): Promise<Impl | null> {
       return c.exit === 0 ? { ok: true, program: native(exe, () => ['main.py'], dir) } : fail(c)
     },
   }
+}
+
+/** Records a run of a Python program. See tracer.py. */
+export async function tracePython(src: string, input: string): Promise<Trace> {
+  const exe = (await which('python')) ?? (await which('python3'))
+  if (!exe) throw new Error('Stepping through code needs Python, and none was found on this computer.')
+  const r = await exec(exe, ['-I', '-X', 'utf8', join(import.meta.dirname, 'tracer.py')], { cwd: work, input: JSON.stringify({ src, input }), timeout: 15_000 })
+  if (r.timedOut) throw new Error('This ran for over 15 seconds. Try a smaller input.')
+  try { return JSON.parse(r.stdout) } catch { throw new Error(r.stderr.trim().split('\n').at(-1) || 'The recording failed.') }
 }
 
 async function csharp(): Promise<Impl | null> {

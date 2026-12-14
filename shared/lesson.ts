@@ -1,0 +1,96 @@
+export type Val =
+  | { t: 'scalar'; v: string; chars?: string[] }
+  | { t: 'list' | 'queue' | 'set'; v: string[] }
+  | { t: 'rows'; v: string[][] }
+  | { t: 'dict'; v: [string, string][] }
+  | { t: 'big'; n: number }
+export type Vars = Record<string, Val>
+/** What every variable held just before a line ran. Line 0 marks the end of the program. */
+export type TraceStep = { line: number; vars: Vars; stack: string[]; out: number }
+export type Trace = {
+  pointers: [list: string, index: string, axis: number][]
+  steps: TraceStep[]
+  out: string
+  error: { line: number | null; text: string } | null
+  cut: boolean
+  /** lines that read input */
+  reads: number[]
+}
+
+/** Words for one step, kept by line and visit ("7#2") so they survive a change of input. */
+export type Note = { say?: string; ask?: string }
+export type BoardPage = { id: string; type: 'board'; title: string; board: unknown }
+export type RunPage = {
+  id: string; type: 'run'; title: string; code: string; input: string; notes: Record<string, Note>
+  /** 'changes' leaves out steps where nothing happens, unless they have a note */
+  show: 'all' | 'changes'
+}
+export type Page = BoardPage | RunPage
+export type Lesson = { pages: Page[] }
+
+/** One step to show: a line, with the variables before and after it ran. */
+export type Frame = { key: string; line: number; before: Vars; after: Vars; changed: Record<string, number[] | true>; stack: string[]; out: number }
+
+const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
+
+/** Names that changed, with the positions that did where that makes sense. */
+export function diff(a: Vars, b: Vars): Frame['changed'] {
+  const out: Frame['changed'] = {}
+  for (const [k, v] of Object.entries(b)) {
+    const was = a[k]
+    if (same(was, v)) continue
+    if (was && v.t !== 'big' && v.t !== 'scalar' && was.t === v.t && was.v.length === v.v.length)
+      out[k] = v.v.flatMap((x, i) => (same(x, (was.v as unknown[])[i]) ? [] : [i]))
+    else if (was && v.t === 'queue' && was.t === 'queue' && v.v.length > was.v.length) out[k] = v.v.map((_, i) => i).slice(was.v.length)
+    else out[k] = true
+  }
+  return out
+}
+
+/** Where the interesting part starts: reading the input is rarely the point. */
+function startOf(t: Trace): number {
+  let first = 0
+  t.steps.forEach((s, i) => { if (t.reads.includes(s.line)) first = i + 1 })
+  return first >= t.steps.length - 1 ? 0 : first
+}
+
+/** Drops index variables left over from reading the input, which would point at things for no reason. */
+export function settle(t: Trace): Trace {
+  const from = startOf(t)
+  if (!from) return t
+  const start = t.steps[from]!.vars
+  const idle = new Set(t.pointers.map(p => p[1]).filter(k => start[k] && t.steps.slice(from).every(s => same(s.vars[k], start[k]))))
+  if (!idle.size) return t
+  return {
+    ...t, pointers: t.pointers.filter(p => !idle.has(p[1])),
+    steps: t.steps.map((s, i) => (i < from ? s : { ...s, vars: Object.fromEntries(Object.entries(s.vars).filter(([k]) => !idle.has(k))) })),
+  }
+}
+
+export function toFrames(t: Trace, show: RunPage['show'], notes: Record<string, Note> = {}): Frame[] {
+  const first = startOf(t)
+  const visits = new Map<number, number>()
+  const out: Frame[] = []
+  t.steps.forEach((s, i) => {
+    if (!s.line) return
+    const n = (visits.get(s.line) ?? 0) + 1
+    visits.set(s.line, n)
+    const next = t.steps[i + 1]
+    if (i < first) return
+    const after = next?.vars ?? s.vars
+    const f: Frame = { key: `${s.line}#${n}`, line: s.line, before: s.vars, after, changed: diff(s.vars, after), stack: next?.stack ?? s.stack, out: next?.out ?? t.out.length }
+    const note = notes[f.key]
+    if (show === 'all' || Object.keys(f.changed).length || f.out > s.out || note?.say || note?.ask || f.stack.length !== s.stack.length) out.push(f)
+  })
+  return out
+}
+
+export const emptyLesson = (id: string): Lesson => ({ pages: [{ id, type: 'board', title: '', board: null }] })
+/** Accepts only what this app writes, since lessons are meant to be shared. */
+export function checkLesson(x: unknown): Lesson | null {
+  const pages = (x as Lesson | null)?.pages
+  if (!Array.isArray(pages) || !pages.length) return null
+  const ok = pages.every(p => typeof p?.id === 'string' && typeof p.title === 'string' && (p.type === 'board' ||
+    (p.type === 'run' && typeof p.code === 'string' && typeof p.input === 'string' && typeof p.notes === 'object' && p.notes && ['all', 'changes'].includes(p.show))))
+  return ok ? { pages } : null
+}

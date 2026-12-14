@@ -22,6 +22,14 @@ A board doesn't need a problem. Use one to work out an idea or explain it to som
 
 ![A board explaining the sliding window technique, with an array, two pointers, notes and a Python block that has been run](docs/board.png)
 
+## Lessons
+
+A lesson is a series of boards and programs that you go through one step at a time. Give Heapstr a Python program and it records the run, then draws the arrays, pointers, queues, graphs and tables as they change. You add a sentence where it matters, or a question that hides the next step until you show it.
+
+![A lesson step: an array with l and r pointers, the running total, and the line of Python being run, with a question underneath](docs/lesson.png)
+
+**Present** fills the screen. Arrow keys and presentation clickers move between steps, and you can draw over any of them while you talk. One lesson is included, on two pointers and the sliding window.
+
 ## Install
 
 You need [Node](https://nodejs.org) 22.18 or newer, [pnpm](https://pnpm.io), and a compiler for at least one language.

@@ -1,0 +1,159 @@
+import { useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { pythonLanguage } from '@codemirror/lang-python'
+import { classHighlighter, highlightCode } from '@lezer/highlight'
+import type { Frame, Trace, Val, Vars } from '../../shared/lesson.ts'
+import { CELL, R } from '../board/model.ts'
+import type { Node } from '../board/model.ts'
+import { renderNote } from '../markdown.ts'
+import { asGraph, placeGraphs, pointersInto, windowOf } from './draw.ts'
+
+type Changed = Frame['changed']
+const hot = (c: Changed, k: string, i: number) => c[k] === true || (Array.isArray(c[k]) && (c[k] as number[]).includes(i))
+
+function Cells({ t, vars, name, v, changed, kind }: { t: Trace; vars: Vars; name: string; v: string[]; changed: Changed; kind: string }) {
+  const ptrs = kind === 'list' ? pointersInto(t, vars, name, 0, v.length) : []
+  const span = windowOf(ptrs)
+  return (
+    <div className="arr" style={{ width: Math.max(1, v.length) * CELL }}>
+      <div className="cells">
+        {v.map((x, i) => <div key={i} className="slot"><div className={`cell${span && i >= span[0] && i <= span[1] ? ' within' : ''}${hot(changed, name, i) ? ' marked' : ''}`} data-long={x.length > 4 || undefined}>{x}</div>{kind === 'list' && <span className="idx">{i}</span>}</div>)}
+        {!v.length && <span className="none">empty</span>}
+      </div>
+      {/* Keyed by name, so a pointer slides when its value changes. */}
+      {ptrs.map((p, k) => <div key={p.name} className="ptr" style={{ left: p.i * CELL + CELL / 2 + ptrs.slice(0, k).filter(q => q.i === p.i).length * 20, top: CELL + 22 }}>{p.name}</div>)}
+      {t.pointers.some(p => p[0] === name) && <div className="ptr-room" />}
+    </div>
+  )
+}
+
+function Grid({ t, vars, name, v, changed }: { t: Trace; vars: Vars; name: string; v: string[][]; changed: Changed }) {
+  const rows = pointersInto(t, vars, name, 0, v.length), cols = pointersInto(t, vars, name, 1, Math.max(0, ...v.map(r => r.length)))
+  const was = useRef(v)
+  const prev = was.current
+  useLayoutEffect(() => { was.current = v }, [v])
+  return (
+    <div className="run-grid">
+      <div className="gridhead">{v[0]?.map((_, c) => <span key={c} className={`idx${cols.some(p => p.i === c) ? ' here' : ''}`}>{cols.filter(p => p.i === c).map(p => p.name).join() || c}</span>)}</div>
+      {v.map((r, i) => (
+        <div key={i} className="cells">
+          <span className={`idx side${rows.some(p => p.i === i) ? ' here' : ''}`}>{rows.filter(p => p.i === i).map(p => p.name).join() || i}</span>
+          {r.map((x, c) => <div key={c} className={`cell${changed[name] && prev[i]?.[c] !== x ? ' marked' : ''}${rows.some(p => p.i === i) && cols.some(p => p.i === c) ? ' within' : ''}`} data-long={x.length > 4 || undefined}>{x}</div>)}
+        </div>
+      ))}
+    </div>
+  )
+}
+
+function GraphPic({ t, vars, name, v, at, changed }: { t: Trace; vars: Vars; name: string; v: Val; at: Map<number, Node>; changed: Changed }) {
+  const g = asGraph(name, v)
+  if (!g) return null
+  const size = v.t === 'rows' ? v.v.length : 0
+  // A list with one entry per node (dist, color...) belongs next to the nodes.
+  const alongside = Object.entries(vars).find(([k, x]) => x.t === 'list' && x.v.length === size && t.pointers.some(p => p[0] === k))
+  const badge = alongside && (alongside[1] as { v: string[] }).v
+  const here = new Map<number, string[]>()
+  for (const [list, ptr] of t.pointers) {
+    const x = vars[list], p = vars[ptr]
+    if (!x || x.t === 'scalar' || x.t === 'big' || x.v.length !== size || p?.t !== 'scalar' || !/^\d+$/.test(p.v)) continue
+    const names = here.get(+p.v) ?? []
+    if (!names.includes(ptr)) here.set(+p.v, [...names, ptr])
+  }
+  const pts = [...at.values()]
+  return (
+    <div className="graph-pic" style={{ width: Math.max(...pts.map(p => p.x)) + R + 14, height: Math.max(...pts.map(p => p.y)) + R + 20 }}>
+      <svg overflow="visible" width={1} height={1}>
+        <defs><marker id={`run-${name}`} viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L8 4L0 8z" className="arrow" /></marker></defs>
+        {g.edges.map((e, i) => {
+          const a = at.get(e.a), b = at.get(e.b)
+          if (!a || !b) return null
+          const d = Math.hypot(b.x - a.x, b.y - a.y) || 1, ux = (b.x - a.x) / d, uy = (b.y - a.y) / d
+          return <line key={i} x1={a.x + ux * R} y1={a.y + uy * R} x2={b.x - ux * (R + 1)} y2={b.y - uy * (R + 1)} className={`edge${here.has(e.a) && here.has(e.b) ? ' on' : ''}`} markerEnd={g.directed ? `url(#run-${name})` : undefined} />
+        })}
+      </svg>
+      {g.edges.map((e, i) => { const a = at.get(e.a), b = at.get(e.b); return e.w && a && b ? <span key={i} className="weight" style={{ left: (a.x + b.x) / 2, top: (a.y + b.y) / 2 }}>{e.w}</span> : null })}
+      {pts.map(p => (
+        <div key={p.id} className={`node${here.has(p.id) ? ' root' : ''}`} style={{ left: p.x - R, top: p.y - R, width: R * 2, height: R * 2 }}>
+          {p.id}
+          {badge && <span className={`dist${hot(changed, alongside[0], p.id) ? ' fresh' : ''}`}>{badge[p.id]}</span>}
+          {here.has(p.id) && <span className="tag">{here.get(p.id)!.join(', ')}</span>}
+        </div>
+      ))}
+    </div>
+  )
+}
+
+/** Draws what the variables hold: lists as arrays, neighbour lists as graphs, the rest as values. */
+function Drawing({ t, vars, changed }: { t: Trace; vars: Vars; changed: Changed }) {
+  const places = useMemo(() => placeGraphs(t), [t])
+  const isPointer = new Set(t.pointers.map(p => p[1])), isList = new Set(t.pointers.map(p => p[0]))
+  const names = Object.keys(vars).filter(k => k !== '_')
+  const chips = names.filter(k => { const v = vars[k]!; return v.t === 'scalar' && !(v.chars && isList.has(k)) })
+  return (
+    <div className="run-draw">
+      {names.map(k => {
+        const v = vars[k]!
+        const body = v.t === 'big' ? <span className="none">{v.n.toLocaleString('en')} items, too many to draw</span>
+          : v.t === 'rows' ? (places[k] && asGraph(k, v) ? <GraphPic t={t} vars={vars} name={k} v={v} at={places[k]!} changed={changed} /> : <Grid t={t} vars={vars} name={k} v={v.v} changed={changed} />)
+          : v.t === 'dict' ? <div className="cells">{v.v.map(([a, b], i) => <div key={a} className="slot"><span className="idx key">{a}</span><div className={`cell${hot(changed, k, i) ? ' marked' : ''}`} data-long={b.length > 4 || undefined}>{b}</div></div>)}{!v.v.length && <span className="none">empty</span>}</div>
+          : v.t === 'scalar' ? (v.chars && isList.has(k) ? <Cells t={t} vars={vars} name={k} v={v.chars} changed={changed} kind="list" /> : null)
+          : <Cells t={t} vars={vars} name={k} v={v.v} changed={changed} kind={v.t} />
+        return body && <div key={k} className="run-row"><span className="run-name">{k}</span>{body}</div>
+      })}
+      {chips.length > 0 && <div className="run-chips">{chips.map(k => <span key={k} className={`${changed[k] ? 'fresh' : ''}${isPointer.has(k) ? ' point' : ''}`}>{k} <b>{(vars[k] as { v: string }).v}</b></span>)}</div>}
+    </div>
+  )
+}
+
+/** Scales its contents up to fill the space, and never grows back mid-page, so nothing jumps between steps. */
+function Fit({ max, reset, children }: { max: number; reset: string; children: React.ReactNode }) {
+  const outer = useRef<HTMLDivElement>(null), inner = useRef<HTMLDivElement>(null)
+  const low = useRef({ reset: '', z: Infinity })
+  const [z, setZ] = useState(1)
+  useLayoutEffect(() => {
+    const o = outer.current!, i = inner.current!
+    const run = () => {
+      const key = `${reset}|${o.clientWidth}x${o.clientHeight}`
+      if (low.current.reset !== key) low.current = { reset: key, z: Infinity }
+      const next = Math.max(0.45, Math.min(max, low.current.z, (o.clientWidth - 8) / i.offsetWidth, (o.clientHeight - 8) / i.offsetHeight))
+      low.current.z = next
+      setZ(next)
+    }
+    const watch = new ResizeObserver(run)
+    watch.observe(o); watch.observe(i)
+    run()
+    return () => watch.disconnect()
+  }, [max, reset])
+  return <div ref={outer} className="fit-box"><div ref={inner} className="fit-in" style={{ transform: `scale(${z})` }}>{children}</div></div>
+}
+
+export function CodeLines({ code, line }: { code: string; line: number | null }) {
+  const lines = useMemo(() => {
+    const out: React.ReactNode[][] = [[]]
+    highlightCode(code, pythonLanguage.parser.parse(code), classHighlighter, (text, cls) => { out.at(-1)!.push(<span key={out.at(-1)!.length} className={cls}>{text}</span>) }, () => { out.push([]) })
+    while (out.length > 1 && !out.at(-1)!.length) out.pop()
+    return out
+  }, [code])
+  const at = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => { at.current?.scrollIntoView({ block: 'nearest' }) }, [line])
+  return <div className="lines" style={{ '--lines': lines.length } as React.CSSProperties}>{lines.map((l, i) => <div key={i} ref={i + 1 === line ? at : undefined} className={i + 1 === line ? 'now' : ''}><i>{i + 1}</i><code>{l.length ? l : ' '}</code></div>)}</div>
+}
+
+/** One step, exactly as the audience sees it. */
+export function Stage({ t, frame, code, id, say, ask, hidden, big, side }: {
+  t: Trace; frame: Frame; code: string; id: string; say?: string; ask?: string
+  /** a question is waiting: show the moment before the line runs */
+  hidden: boolean; big?: boolean; side?: React.ReactNode
+}) {
+  const vars = hidden ? frame.before : frame.after
+  const printed = t.out.slice(0, frame.out).trimEnd()
+  return (
+    <div className={`stage${big ? ' big' : ''}`}>
+      <div className="stage-draw">
+        <Fit max={big ? 2.4 : 1.35} reset={id}><Drawing t={t} vars={vars} changed={hidden ? {} : frame.changed} /></Fit>
+        {frame.stack.length > 0 && <div className="run-stack">{frame.stack.map((s, i) => <span key={i}>{s}</span>)}</div>}
+      </div>
+      <div className="stage-code">{side ?? <><CodeLines code={code} line={frame.line} />{printed && !hidden && <div className="run-out"><span>Printed</span><pre>{printed}</pre></div>}</>}</div>
+      {(hidden ? ask : say) && <div className={`stage-say md${hidden ? ' asking' : ''}`} aria-live="polite" dangerouslySetInnerHTML={{ __html: renderNote((hidden ? ask : say)!) }} />}
+    </div>
+  )
+}

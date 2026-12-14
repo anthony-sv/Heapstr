@@ -13,6 +13,7 @@ import { Editor, TEMPLATES } from './Editor.tsx'
 import { Icon } from './icons.tsx'
 import { Palette } from './Palette.tsx'
 import type { Action } from './Palette.tsx'
+import { LessonView } from './learn/LessonView.tsx'
 import { Sketch } from './Sketch.tsx'
 import { readStatement } from './statement.ts'
 import type { Statement } from './statement.ts'
@@ -31,7 +32,7 @@ let leaving: Promise<unknown> = Promise.resolve()
 /** Share of the right column given to the code. */
 const SHARE = 0.52
 /** Names Heapstr made up, which a real one may replace. */
-const AUTO_NAME = /^(Untitled|Board \d{1,2} [A-Z][a-z]+( \(\d+\))?)$/
+const AUTO_NAME = /^(Untitled|(?:Board|Lesson) \d{1,2} [A-Z][a-z]+( \(\d+\))?)$/
 const isLink = (text: string) => /^https?:\/\/\S+$/.test(text.trim())
 
 /** Reads the clipboard of a paste event, or explains why it can't. */
@@ -98,6 +99,7 @@ function Opened(o: OpenProps) {
   useEffect(() => { void load() }, [load])
   if (item === 'missing') return <main className="home"><h1>Not found</h1><p><a href="#">Back to home</a></p></main>
   if (!item) return null
+  if (item.kind === 'lesson') return <LessonView initial={item} tools={o.tools} problems={o.problems} remove={o.remove} onError={o.notify} onLeave={s => { leaving = s }} />
   // Boards don't need compilers, so they never wait for them.
   if (item.kind === 'board') return <Sketch initial={item} tools={o.tools} problems={o.problems} remove={o.remove} onError={o.notify} onLeave={s => { leaving = s }} onConvert={() => { setConverted(true); void load() }} />
   return o.tools && <Workspace {...o} tools={o.tools} converted={converted} />
@@ -132,11 +134,14 @@ function Home({ problems, tools, notify, remove }: { problems: Meta[] | null; to
       statement: s.body, constraints: s.constraints, tests: s.tests, ...(s.timeLimit ? { timeLimit: s.timeLimit } : {}), ...(s.memoryLimit ? { memoryLimit: s.memoryLimit } : {}),
     })
   }
-  const newBoard = () => {
-    const base = `Board ${new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}`
+  const [ready, setReady] = useState<{ file: string; name: string; about: string }[]>([])
+  useEffect(() => { api<typeof ready>('GET', 'lessons').then(setReady, () => {}) }, [])
+  const openReady = async (file: string) => { try { location.hash = (await api<Meta>('POST', `lessons/${file}`)).id } catch (e) { notify(message(e)) } }
+  const start = (kind: 'board' | 'lesson') => {
+    const base = `${kind === 'board' ? 'Board' : 'Lesson'} ${new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}`
     let name = base
     for (let i = 2; problems?.some(p => p.name === name); i++) name = `${base} (${i})`
-    void open({ kind: 'board', name })
+    void open({ kind, name })
   }
   // Ctrl+V works anywhere on this page, without having to click the box first.
   const onPaste = useRef(paste)
@@ -163,10 +168,16 @@ function Home({ problems, tools, notify, remove }: { problems: Meta[] | null; to
         </ol>
         <p className="quiet">{busy ? 'Opening…' : 'The name, limits, samples and constraints are filled in for you.'}</p>
       </section>
-      <button className="new-board" disabled={busy} onClick={newBoard}>
+      <div className="ways">
+      <button className="new-board" disabled={busy} onClick={() => start('board')}>
         <Icon name="pen" size={20} />
-        <span><strong>Just brainstorm</strong>A blank whiteboard, with code only if you add it</span>
+        <span><strong>Just brainstorm</strong>A blank whiteboard</span>
       </button>
+      <button className="new-board" disabled={busy} onClick={() => start('lesson')}>
+        <Icon name="lesson" size={20} />
+        <span><strong>Make a lesson</strong>Boards and code, one step at a time</span>
+      </button>
+      </div>
       <form onSubmit={e => { e.preventDefault(); if (name.trim()) void open({ name: name.trim() }) }}>
         <input required value={name} onChange={e => setName(e.target.value)} placeholder="Or name an empty problem" aria-label="Name for an empty problem" />
         <button disabled={busy}>Create</button>
@@ -177,10 +188,13 @@ function Home({ problems, tools, notify, remove }: { problems: Meta[] | null; to
       {problems && problems.length > 0 && (
         <ul>{problems.map(p => (
           <li key={p.id}>
-            <a href={`#${p.id}`}><strong>{p.name || 'Untitled'}</strong><span>{p.kind === 'board' ? 'Board' : p.group}</span></a>
+            <a href={`#${p.id}`}><strong>{p.name || 'Untitled'}</strong><span>{p.kind === 'board' ? 'Board' : p.kind === 'lesson' ? 'Lesson' : p.group}</span></a>
             <button aria-label={`Delete ${p.name || 'Untitled'}`} title="Delete" onClick={() => remove(p.id, p.name || 'Untitled')}><Icon name="trash" size={16} /></button>
           </li>
         ))}</ul>
+      )}
+      {ready.some(r => !problems?.some(p => p.kind === 'lesson' && p.name === r.name)) && (
+        <section className="ready"><h2>Ready-made lessons</h2><ul>{ready.filter(r => !problems?.some(p => p.kind === 'lesson' && p.name === r.name)).map(r => <li key={r.file}><button onClick={() => void openReady(r.file)}><strong>{r.name}</strong><span>{r.about}</span></button></li>)}</ul></section>
       )}
       <footer>{tools ? tools.length ? tools.map(t => <span key={t.id}>{t.label}</span>) : 'No compilers found. Install GCC, Python, .NET or a JDK, then restart.' : 'Looking for compilers…'}</footer>
     </main>
