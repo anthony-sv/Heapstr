@@ -1,7 +1,8 @@
 import { useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { cppLanguage } from '@codemirror/lang-cpp'
 import { pythonLanguage } from '@codemirror/lang-python'
 import { classHighlighter, highlightCode } from '@lezer/highlight'
-import type { Frame, Trace, Val, Vars } from '../../shared/lesson.ts'
+import type { Frame, RunLang, Trace, Val, Vars } from '../../shared/lesson.ts'
 import { CELL, R } from '../board/model.ts'
 import type { Node } from '../board/model.ts'
 import { renderNote } from '../markdown.ts'
@@ -127,13 +128,13 @@ export function Fit({ max, reset, children }: { max: number; reset: string; chil
   return <div ref={outer} className="fit-box"><div ref={inner} className="fit-in" style={{ transform: `scale(${z})` }}>{children}</div></div>
 }
 
-export function CodeLines({ code, line }: { code: string; line: number | null }) {
+export function CodeLines({ code, line, lang }: { code: string; line: number | null; lang?: RunLang }) {
   const lines = useMemo(() => {
     const out: React.ReactNode[][] = [[]]
-    highlightCode(code, pythonLanguage.parser.parse(code), classHighlighter, (text, cls) => { out.at(-1)!.push(<span key={out.at(-1)!.length} className={cls}>{text}</span>) }, () => { out.push([]) })
+    highlightCode(code, (lang === 'cpp' ? cppLanguage : pythonLanguage).parser.parse(code), classHighlighter, (text, cls) => { out.at(-1)!.push(<span key={out.at(-1)!.length} className={cls}>{text}</span>) }, () => { out.push([]) })
     while (out.length > 1 && !out.at(-1)!.length) out.pop()
     return out
-  }, [code])
+  }, [code, lang])
   const at = useRef<HTMLDivElement>(null)
   // Only the code itself may scroll: on a board, scrollIntoView would move the whole board too.
   useLayoutEffect(() => {
@@ -147,8 +148,8 @@ export function CodeLines({ code, line }: { code: string; line: number | null })
 }
 
 /** One step, exactly as the audience sees it. */
-export function Stage({ t, frame, code, id, say, ask, hidden, big, side }: {
-  t: Trace; frame: Frame; code: string; id: string; say?: string; ask?: string
+export function Stage({ t, frame, code, lang, id, say, ask, hidden, big, side }: {
+  t: Trace; frame: Frame; code: string; lang?: RunLang; id: string; say?: string; ask?: string
   /** a question is waiting: show the moment before the line runs */
   hidden: boolean; big?: boolean; side?: React.ReactNode
 }) {
@@ -160,7 +161,7 @@ export function Stage({ t, frame, code, id, say, ask, hidden, big, side }: {
         <Fit max={big ? 2.4 : 1.35} reset={id}><Drawing t={t} vars={vars} changed={hidden ? {} : frame.changed} /></Fit>
         {frame.stack.length > 0 && <div className="run-stack">{frame.stack.map((s, i) => <span key={i}>{s}</span>)}</div>}
       </div>
-      <div className="stage-code">{side ?? <><CodeLines code={code} line={frame.line} />{printed && !hidden && <div className="run-out"><span>Printed</span><pre>{printed}</pre></div>}</>}</div>
+      <div className="stage-code">{side ?? <><CodeLines code={code} lang={lang} line={frame.line} />{printed && !hidden && <div className="run-out"><span>Printed</span><pre>{printed}</pre></div>}</>}</div>
       {(hidden ? ask : say) && <div className={`stage-say md${hidden ? ' asking' : ''}`} aria-live="polite" dangerouslySetInnerHTML={{ __html: renderNote((hidden ? ask : say)!) }} />}
     </div>
   )

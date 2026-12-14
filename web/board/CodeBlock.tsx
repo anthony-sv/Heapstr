@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { settle } from '../../shared/lesson.ts'
-import type { Trace } from '../../shared/lesson.ts'
+import type { RunLang, Trace } from '../../shared/lesson.ts'
 import type { ScratchResult, Toolchain } from '../../shared/types.ts'
 import { api } from '../api.ts'
 import { Editor } from '../Editor.tsx'
@@ -23,8 +23,11 @@ export const pickTool = (tools: Toolchain[] | null, id: string | null, lang?: st
 const ROOM = { w: 780, h: 480 }
 const PLAIN = (error: string): ScratchResult => ({ ok: true, output: '', error, ms: null })
 
-export function CodeBlock({ o, objs, picked, put, tools, tool, zoom, change, commit, remove, select }: {
-  o: CodeObj; /** everything on the board */ objs: Obj[]; /** id of what is selected */ picked: string | null; put: (made: Obj[]) => void; tools: Toolchain[] | null; tool: Tool; zoom: number; change: (o: CodeObj, transient?: boolean) => void; commit: () => void; remove: () => void; select: () => void
+/** Languages whose runs can be recorded. */
+export const RECORDS = (lang: string): lang is RunLang => lang === 'python' || lang === 'cpp'
+
+export function CodeBlock({ o, objs, picked, put, tools, tool, zoom, change, commit, remove, select, start, started }: {
+  o: CodeObj; /** everything on the board */ objs: Obj[]; /** id of what is selected */ picked: string | null; put: (made: Obj[]) => void; tools: Toolchain[] | null; tool: Tool; zoom: number; change: (o: CodeObj, transient?: boolean) => void; commit: () => void; remove: () => void; select: () => void; /** record at once; a new number asks again */ start?: number; started?: () => void
 }) {
   const [busy, setBusy] = useState<'run' | 'trace' | null>(null)
   const [result, setResult] = useState<ScratchResult | null>(null)
@@ -47,16 +50,16 @@ export function CodeBlock({ o, objs, picked, put, tools, tool, zoom, change, com
     } finally { setBusy(null) }
   }
 
-  const [rec, setRec] = useState<{ trace: Trace; places: Places; code: string; input: string } | null>(null)
+  const [rec, setRec] = useState<{ trace: Trace; places: Places; code: string; lang: RunLang; input: string } | null>(null)
   const [room, setRoom] = useState(ROOM)
   const [choosing, setChoosing] = useState(false)
   // Undo can change the code under a recording, which then no longer fits it.
-  const live = rec && lang === 'python' && rec.code === code && rec.input === o.input ? rec : null
+  const live = rec && rec.lang === lang && rec.code === code && rec.input === o.input ? rec : null
   const shown = live ? { w: Math.max(o.w, room.w), h: Math.max(o.h, room.h) } : { w: o.w, h: o.h }
   const record = async () => {
     if (busy) return
-    if (lang !== 'python') return setResult(PLAIN('Stepping through works for Python only. Pick Python in the list above to use it.'))
-    const job = { code: typed.current, input: now.current.input }
+    if (!RECORDS(lang)) return setResult(PLAIN('Stepping through works for C++ and Python. Pick one of them in the list above to use it.'))
+    const job = { lang, toolchain: tc?.id, code: typed.current, input: now.current.input }
     if (!job.code.trim()) return setResult(PLAIN('Write some code first.'))
     setBusy('trace'); setResult(null)
     try {
@@ -65,6 +68,7 @@ export function CodeBlock({ o, objs, picked, put, tools, tool, zoom, change, com
       else { commit(); setRoom(ROOM); setRec({ trace, places: placeGraphs(trace, around.current.filter(q => q.type === 'graph')), ...job }) }
     } catch (e) { setResult({ ok: false, output: '', error: (e as Error).message, ms: null }) } finally { setBusy(null) }
   }
+  useEffect(() => { if (start) { started?.(); void record() } }, [start])
   const drawings = objs.filter(isDrawn)
   const fill = (d: Drawn) => { setChoosing(false); commit(); change({ ...now.current, input: toInput(d) }) }
   const fromDrawing = () => {
@@ -83,11 +87,11 @@ export function CodeBlock({ o, objs, picked, put, tools, tool, zoom, change, com
         </select>
         <span className="grow" />
         {live ? <button onPointerDown={still} onClick={() => setRec(null)} title="Escape">Edit code</button> : <>
-        <button disabled={!tc || !!busy} aria-disabled={lang !== 'python'} title={lang === 'python' ? 'Record a run and watch the variables change' : 'Works for Python only'} onPointerDown={still} onClick={() => void record()}>{busy === 'trace' ? 'Recording' : 'Step through'}</button>
+        <button disabled={!tc || !!busy} aria-disabled={!RECORDS(lang)} title={RECORDS(lang) ? 'Record a run and watch the variables change' : 'Works for C++ and Python'} onPointerDown={still} onClick={() => void record()}>{busy === 'trace' ? 'Recording' : 'Step through'}</button>
         <button className="primary" disabled={!tc || !!busy} title="Ctrl+Enter" onPointerDown={e => e.stopPropagation()} onClick={() => void run()}><Icon name="play" size={14} />{busy === 'run' ? 'Running' : 'Run'}</button></>}
         <button className="plain" aria-label="Delete code" title="Delete" onPointerDown={e => e.stopPropagation()} onClick={remove}><Icon name="trash" size={15} /></button>
       </div>
-      {live ? <div className="rec-hold" style={{ display: 'contents' }} onPointerDown={hold}><Recorder trace={live.trace} places={live.places} code={live.code} input={live.input} onClose={() => setRec(null)}
+      {live ? <div className="rec-hold" style={{ display: 'contents' }} onPointerDown={hold}><Recorder trace={live.trace} places={live.places} code={live.code} lang={live.lang} input={live.input} onClose={() => setRec(null)}
         onPut={f => {
           const { objs: made, skipped } = toObjs(live.trace, f.after, f.changed, live.places, { x: Math.round(o.x + shown.w + 100), y: o.y + 10 })
           if (made.length) put(clear(made, objs))

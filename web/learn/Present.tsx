@@ -81,7 +81,7 @@ export function Present({ pages, runs, tools, from, onClose }: { pages: Page[]; 
       {page.title && <h1>{page.title}</h1>}
       <div className="present-body">
         {page.type === 'board' ? <Board key={page.id} tools={tools} initial={page.board as BoardData | null} fitFirst fitMax={2.2} onSave={() => {}} onMakeTest={() => {}} canMakeTest={false} />
-          : frame && run?.trace ? <><Stage big t={run.trace} frame={frame} code={page.code} id={page.id} say={note?.say} ask={note?.ask} hidden={waiting} />{pen && <Pen key={`${at.page}.${at.step}.${at.shown}`} />}</>
+          : frame && run?.trace ? <><Stage big t={run.trace} frame={frame} code={page.code} lang={page.lang} id={page.id} say={note?.say} ask={note?.ask} hidden={waiting} />{pen && <Pen key={`${at.page}.${at.step}.${at.shown}`} />}</>
           : <p className="quiet pad">{run?.error ?? run?.trace?.error?.text ?? (run ? 'There is no code on this page.' : 'Recording…')}</p>}
       </div>
       <nav className="present-bar" aria-label="Lesson controls">

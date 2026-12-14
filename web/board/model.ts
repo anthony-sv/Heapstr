@@ -33,7 +33,7 @@ export type ArrowObj = Base & Look & { type: 'arrow'; /** what the heads look li
 export type ShapeObj = Base & Look & { type: 'shape'; /** Markdown and math, in the middle */ text?: string; kind: Kind; w: number; h: number; color: string; fill?: boolean; sides?: number; points?: [number, number][] }
 export type InkObj = StrokeObj | ArrowObj | ShapeObj
 /** Keeps one text per language, so switching back and forth loses nothing. */
-export type CodeObj = Base & { type: 'code'; toolchain: string; lang: Lang; codes: Partial<Record<Lang, string>>; input: string; w: number; h: number }
+export type CodeObj = Base & { type: 'code'; toolchain: string; lang: Lang; codes: Partial<Record<Lang, string>>; input: string; w: number; h: number; /** made from a test, so the next one takes its place */ test?: boolean }
 export type Obj = Structure | CodeObj | ArrayObj | GraphObj | GridObj | VarsObj | TextObj | InkObj
 export const isInk = (o: Obj | null | undefined): o is InkObj => o?.type === 'stroke' || o?.type === 'arrow' || o?.type === 'shape'
 export type View = { x: number; y: number; z: number }

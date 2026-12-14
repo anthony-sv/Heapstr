@@ -12,7 +12,7 @@ import type { ExecResult } from './exec.ts'
 type RunOptions = { input: string; timeout: number; memoryMb: number; files?: [name: string, text: string][]; args?: number[] }
 export type Program = { run(o: RunOptions): Promise<ExecResult> }
 export type Built = { ok: true; program: Program } | { ok: false; log: string }
-type Impl = Toolchain & { /** the compiler's name inside WSL */ gpp?: string; build(source: string, dir: string): Promise<Built> }
+type Impl = Toolchain & { /** the compiler's name inside WSL */ gpp?: string; /** gets ready to record, in the background */ prepare?(header: string): void; /** `header` goes in front of a program that writes down its own steps. It's built for checks instead of speed. */ build(source: string, dir: string, header?: string): Promise<Built> }
 
 const work = mkdtempSync(join(tmpdir(), 'heapstr-'))
 const wsl = new WslShell()
@@ -39,10 +39,10 @@ async function nativeGcc(): Promise<Impl | null> {
   const v = first((await quick(gpp, ['-dumpfullversion'])).stdout)
   return {
     id: 'gcc', lang: 'cpp', label: `C++23 · GCC ${v}`,
-    async build(source, dir) {
-      writeFileSync(join(dir, 'main.cpp'), source)
+    async build(source, dir, header) {
+      writeFileSync(join(dir, 'main.cpp'), inFront(header, source))
       const exe = join(dir, win ? 'main.exe' : 'main')
-      const r = await exec(gpp, ['-std=gnu++23', '-O2', '-Wall', '-Wextra', ...(win ? ['-Wl,--stack,268435456'] : []), '-o', exe, 'main.cpp'], { cwd: dir, timeout: COMPILE_MS })
+      const r = await exec(gpp, [...(header ? win ? RECORD.slice(0, -2) : RECORD : ['-std=gnu++23', '-O2', '-Wall', '-Wextra']), ...(win ? ['-Wl,--stack,268435456'] : []), '-o', exe, 'main.cpp'], { cwd: dir, timeout: COMPILE_MS })
       return r.exit === 0 ? { ok: true, program: native(exe, () => [], dir) } : fail(r)
     },
   }
@@ -54,17 +54,30 @@ async function wslGcc(): Promise<Impl | null> {
   const probe = await quick('wsl.exe', ['-e', 'bash', '-c', 'for g in $(ls /usr/bin/g++-[0-9]* 2>/dev/null | sort -t- -k2 -nr) g++; do command -v $g >/dev/null && echo "$g $($g -dumpfullversion)" && break; done'], 40_000)
   const [gpp, v] = first(probe.stdout).split(' ')
   if (probe.exit !== 0 || !gpp || !v) return null
+  let prepared: Promise<ExecResult> | null = null
+  // On its own, so that it never keeps another program waiting.
+  const prepare = (header: string) => {
+    prepared ??= exec('wsl.exe', ['-e', 'bash', '-c', `mkdir -p ${wsl.home}/recorder && cd ${wsl.home}/recorder && cat > recorder.h && ${gpp} ${RECORD.join(' ')} -x c++-header -o recorder.h.gch recorder.h`], { input: `#include <bits/stdc++.h>\n${header}`, timeout: COMPILE_MS })
+  }
   return {
-    id: 'wsl-gcc', lang: 'cpp', label: `C++23 · GCC ${v} (WSL)`, gpp,
-    async build(source) {
-      const id = createHash('sha1').update(source).digest('hex').slice(0, 16)
-      const r = await wsl.run(id, `${gpp} -std=gnu++23 -O2 -Wall -Wextra -fdiagnostics-color=never -o main main.cpp`, { timeout: COMPILE_MS, files: [['main.cpp', source]] })
+    id: 'wsl-gcc', lang: 'cpp', label: `C++23 · GCC ${v} (WSL)`, gpp, prepare,
+    async build(source, _dir, header) {
+      const id = createHash('sha1').update((header ?? '') + source).digest('hex').slice(0, 16)
+      if (header) {
+        // The standard library takes longer to compile than the program, so that part is done once.
+        prepare(header)
+        if ((await prepared!).exit !== 0) { const r = await prepared!; prepared = null; return fail(r) }
+      }
+      const r = await wsl.run(id, `${gpp} ${header ? `${RECORD.join(' ')} -include ../recorder/recorder.h` : '-std=gnu++23 -O2 -Wall -Wextra'} -fdiagnostics-color=never -o main main.cpp`, { timeout: COMPILE_MS, files: [['main.cpp', source]] })
       if (r.exit !== 0) return fail(r)
       return { ok: true, program: { run: o => wsl.run(id, ['./main', ...(o.files ?? []).map(f => f[0]), ...(o.args ?? []).map(Number)].join(' '), o) } }
     },
   }
 }
 
+/** The last two need libraries that GCC for Windows doesn't have. */
+const RECORD = ['-std=gnu++23', '-O0', '-w', '-D_GLIBCXX_ASSERTIONS', '-ftrivial-auto-var-init=zero', '-fsanitize=undefined', '-fno-sanitize-recover=all']
+const inFront = (header: string | undefined, source: string) => (header ? `${header}\n#line 1 "main.cpp"\n${source}` : source)
 const CHECKED = ['-std=gnu++23', '-O1', '-g', '-fno-omit-frame-pointer', '-D_GLIBCXX_DEBUG', '-fsanitize=address,undefined', '-fno-sanitize-recover=undefined', '-fdiagnostics-color=never']
 const CHECKED_ENV = { ASAN_OPTIONS: 'handle_abort=1:detect_leaks=0:color=never', UBSAN_OPTIONS: 'print_stacktrace=1' }
 const DEBUG_MS = 20_000
@@ -118,9 +131,9 @@ async function msvc(): Promise<Impl | null> {
   }
   return {
     id: 'msvc', lang: 'cpp', label: 'C++23 · Visual Studio',
-    async build(source, dir) {
+    async build(source, dir, header) {
       const e = await (env ??= load())
-      writeFileSync(join(dir, 'main.cpp'), source)
+      writeFileSync(join(dir, 'main.cpp'), inFront(header, source))
       const path = (e.Path ?? e.PATH ?? '').split(';')
       const cl = path.map(p => join(p, 'cl.exe')).find(p => existsSync(p))
       if (!cl) { env = null; return { ok: false, log: 'cl.exe was not found in the Visual Studio environment.' } }
@@ -206,18 +219,20 @@ const impls = () => (found ??= Promise.all([nativeGcc(), wslGcc(), msvc(), pytho
 
 export const listToolchains = async (): Promise<Toolchain[]> => (await impls()).map(({ id, lang, label }) => ({ id, lang, label }))
 
+export const prepareRecorder = async (header: string) => { for (const t of await impls()) t.prepare?.(header) }
+
 const cache = new Map<string, { built: Built; dir: string }>()
 
 /** Compiles, reusing the last builds so rerunning unchanged code is instant. */
-export async function build(id: string, source: string): Promise<Built> {
+export async function build(id: string, source: string, header?: string): Promise<Built> {
   const tc = (await impls()).find(t => t.id === id)
   if (!tc) return { ok: false, log: `The "${id}" toolchain isn't installed on this machine.` }
-  const key = createHash('sha1').update(id + '\0' + source).digest('hex')
+  const key = createHash('sha1').update(`${id}\0${header ?? ''}\0${source}`).digest('hex')
   const hit = cache.get(key)
   if (hit) return hit.built
   const dir = join(work, key.slice(0, 16))
   mkdirSync(dir, { recursive: true })
-  const built = await tc.build(source, dir)
+  const built = await tc.build(source, dir, header)
   if (built.ok) {
     cache.set(key, { built, dir })
     if (cache.size > 12) {

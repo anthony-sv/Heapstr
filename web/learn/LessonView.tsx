@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { emptyLesson, lessonToFile } from '../../shared/lesson.ts'
-import type { Lesson, Note, Page, RunPage } from '../../shared/lesson.ts'
+import type { Lesson, Note, Page, RunLang, RunPage } from '../../shared/lesson.ts'
 import type { Meta, Problem, Toolchain } from '../../shared/types.ts'
 import { api, Saver } from '../api.ts'
 import { Board } from '../board/Board.tsx'
@@ -16,6 +16,7 @@ import { framesOf, useRuns } from './useRuns.ts'
 import type { Run } from './useRuns.ts'
 
 const STARTER = 'a = [3, 1, 4, 1, 5]\nbest = a[0]\nfor i in range(len(a)):\n    if a[i] > best:\n        best = a[i]\nprint(best)\n'
+const STARTER_CPP = '#include <bits/stdc++.h>\nusing namespace std;\n\nint main() {\n    vector<int> a = {3, 1, 4, 1, 5};\n    int best = a[0];\n    for (int i = 0; i < (int)a.size(); i++) {\n        if (a[i] > best)\n            best = a[i];\n    }\n    cout << best << "\\n";\n}\n'
 const nameOf = (p: Page, i: number) => p.title.trim() || (p.type === 'run' ? 'Code' : `Page ${i + 1}`)
 
 export function LessonView({ initial, tools, problems, onLeave, remove, onError }: {
@@ -105,7 +106,7 @@ export function LessonView({ initial, tools, problems, onLeave, remove, onError 
       </header>
       {!trusted && codePages > 0 && (
         <div className="trust" role="alert">
-          <p><strong>This lesson came from a file and contains Python.</strong> It would run on your computer with your permissions. Read the code on {codePages === 1 ? 'its code page' : `its ${codePages} code pages`} first, and only allow it if you trust where it came from.</p>
+          <p><strong>This lesson came from a file and contains programs.</strong> It would run on your computer with your permissions. Read the code on {codePages === 1 ? 'its code page' : `its ${codePages} code pages`} first, and only allow it if you trust where it came from.</p>
           <button onClick={allow}>Allow it to run</button>
         </div>
       )}
@@ -141,7 +142,7 @@ export function LessonView({ initial, tools, problems, onLeave, remove, onError 
 }
 
 function RunEditor({ page, trusted, run, step, setStep, patch }: { page: RunPage; trusted: boolean; run: Run | undefined; step: number; setStep: (n: number) => void; patch: (p: Partial<RunPage>) => void }) {
-  const [editing, setEditing] = useState(page.code === STARTER)
+  const [editing, setEditing] = useState(page.code === STARTER || page.code === STARTER_CPP)
   const [preview, setPreview] = useState(false)
   const frames = useMemo(() => framesOf(page, run), [page, run])
   const n = Math.min(step, Math.max(0, frames.length - 1))
@@ -159,7 +160,7 @@ function RunEditor({ page, trusted, run, step, setStep, patch }: { page: RunPage
   const go = (i: number) => setStep(Math.max(0, Math.min(frames.length - 1, i)))
   const editor = (
     <div className="run-edit">
-      <Editor lang="python" initial={page.code} onChange={code => patch({ code })} onRun={() => setEditing(false)} />
+      <Editor key={page.lang ?? 'python'} lang={page.lang ?? 'python'} initial={page.code} onChange={code => patch({ code })} onRun={() => setEditing(false)} />
       <label>Input<textarea spellCheck={false} value={page.input} placeholder="What the program reads, if anything" onChange={e => patch({ input: e.target.value })} /></label>
     </div>
   )
@@ -168,10 +169,16 @@ function RunEditor({ page, trusted, run, step, setStep, patch }: { page: RunPage
       <div className="run-tools">
         <button onClick={() => setEditing(!editing)}>{editing ? 'Done editing' : 'Edit code'}</button>
         <label>Show <select value={page.show} onChange={e => patch({ show: e.target.value as RunPage['show'] })}><option value="changes">steps that change something</option><option value="all">every line</option></select></label>
+        <label>Language <select value={page.lang ?? 'python'} onChange={e => {
+          const lang = e.target.value as RunLang
+          // Swaps the example too, as long as nothing else was written.
+          patch({ lang, ...(page.code === STARTER || page.code === STARTER_CPP || !page.code.trim() ? { code: lang === 'cpp' ? STARTER_CPP : STARTER } : {}) })
+          setEditing(true)
+        }}><option value="python">Python</option><option value="cpp">C++</option></select></label>
         {problem && <span className="bad">{problem}</span>}
       </div>
-      {t && frame ? <Stage t={t} frame={frame} code={page.code} id={page.id} hidden={preview && !!note.ask} ask={note.ask} say={note.say} side={editing ? editor : undefined} />
-        : <div className="stage"><div className="stage-draw"><p className="quiet pad">{problem ? 'Fix the code to see its steps.' : run ? 'Write some Python, and its steps appear here.' : trusted ? 'Recording…' : 'The steps appear here once you allow the code to run.'}</p></div><div className="stage-code">{editor}</div></div>}
+      {t && frame ? <Stage t={t} frame={frame} code={page.code} lang={page.lang} id={page.id} hidden={preview && !!note.ask} ask={note.ask} say={note.say} side={editing ? editor : undefined} />
+        : <div className="stage"><div className="stage-draw"><p className="quiet pad">{problem ? 'Fix the code to see its steps.' : run ? 'Write a program, and its steps appear here.' : trusted ? 'Recording…' : 'The steps appear here once you allow the code to run.'}</p></div><div className="stage-code">{editor}</div></div>}
       {frame && <>
         <div className="run-bar">
           <button disabled={!n} onClick={() => go(n - 1)}>Back</button>

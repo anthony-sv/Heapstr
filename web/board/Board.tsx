@@ -11,7 +11,7 @@ import { contains, cornersOf, fromCorners, KINDS, outline, SIDES, spanning, stro
 import type { Kind, Look } from './shapes.ts'
 import { CodeBlock, pickTool } from './CodeBlock.tsx'
 import { bounds, box, caseToObjs, drawOrder, dropErased, emptyBoard, isErased, isInk, MARK, objsToCase, place, rub, syncSizes, textToObjs, uid } from './model.ts'
-import type { ArrowObj, BoardData, InkObj, Obj, ShapeObj, StrokeObj, View } from './model.ts'
+import type { ArrowObj, BoardData, InkObj, Obj, ShapeObj, StrokeObj, View, CodeObj } from './model.ts'
 import { ArrayView, drag, GraphView, GridView, ObjectBar, TextView, VarsView } from './objects.tsx'
 import type { Tool } from './objects.tsx'
 import { newFlow } from './flow.ts'
@@ -26,7 +26,7 @@ import { canPickPixel, ColorPicker, pickPixel } from '../ColorPicker.tsx'
 import { renderLabel } from '../markdown.ts'
 import { markColor as markPaint, penColor, PENS, recentColors, usedColor } from '../theme.ts'
 
-export type BoardHandle = { show: (c: Case, shape: Shape) => void; read: () => Case }
+export type BoardHandle = { show: (c: Case, shape: Shape) => void; read: () => Case; /** steps through a program, in a code block of its own */ step: (code: string, input: string, tool: Toolchain) => void }
 
 type Item = { label: string; icon: IconName; run: () => void }
 const ItemLabel = ({ i }: { i: Item }) => <><Icon name={i.icon} size={17} />{i.label}</>
@@ -307,6 +307,7 @@ export const Board = forwardRef<BoardHandle, { tools: Toolchain[] | null; initia
 
     useEffect(() => { if (fitFirst && cur.current.objs.length) fit(cur.current.objs) }, [])
 
+    const [stepping, setStepping] = useState({ id: '', n: 0 })
     useImperativeHandle(handle, () => ({
       show(c, shape) {
         const old = cur.current.objs.filter(o => o.live), keep = cur.current.objs.filter(o => !o.live)
@@ -318,6 +319,16 @@ export const Board = forwardRef<BoardHandle, { tools: Toolchain[] | null; initia
         fit(made)
       },
       read: () => objsToCase(cur.current.objs),
+      step(code, input, t) {
+        const old = cur.current.objs.find((o): o is CodeObj => o.type === 'code' && !!o.test), rest = bounds(cur.current.objs.filter(o => o !== old))
+        const o: CodeObj = { id: old?.id ?? uid(), x: old?.x ?? (rest ? Math.round(rest.x + rest.w + 90) : 0), y: old?.y ?? (rest ? rest.y : 0), w: old?.w ?? 560, h: old?.h ?? 440, type: 'code', test: true, toolchain: t.id, lang: t.lang, codes: { [t.lang]: code }, input }
+        setObjs(old ? cur.current.objs.map(q => (q === old ? o : q)) : [...cur.current.objs, o])
+        setSel(o.id)
+        setTool('select')
+        setStepping(s => ({ id: o.id, n: s.n + 1 }))
+        // The block grows while it plays, so make room for that.
+        fit([{ ...o, w: Math.max(o.w, 780), h: Math.max(o.h, 480) }])
+      },
     }), [fit, setObjs])
 
     useEffect(() => {
@@ -674,7 +685,7 @@ export const Board = forwardRef<BoardHandle, { tools: Toolchain[] | null; initia
             )
             if (o.type === 'code') return (
               <div key={o.id} data-id={o.id} className={`obj${sel === o.id ? ' sel' : ''}${o.locked ? ' locked' : ''}`} style={{ left: o.x, top: o.y }} onPointerDown={e => onObject(e, o)}>
-                <CodeBlock o={o} objs={objs} picked={sel} put={putAll} tools={tools} tool={tool} zoom={view.z} change={change} commit={() => { if (gesture.current) commit() }} remove={() => remove(o.id)} select={() => setSel(o.id)} />
+                <CodeBlock o={o} objs={objs} picked={sel} put={putAll} tools={tools} tool={tool} zoom={view.z} change={change} commit={() => { if (gesture.current) commit() }} remove={() => remove(o.id)} select={() => setSel(o.id)} start={stepping.id === o.id ? stepping.n : undefined} started={() => setStepping(s => ({ ...s, id: '' }))} />
               </div>
             )
             const p = { tool, zoom: view.z, change, commit, remove: () => remove(o.id), select: () => { setSel(o.id); root.current!.focus({ preventScroll: true }) } }

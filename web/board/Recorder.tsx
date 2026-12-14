@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { toFrames } from '../../shared/lesson.ts'
-import type { Frame, Trace } from '../../shared/lesson.ts'
+import type { Frame, RunLang, Trace } from '../../shared/lesson.ts'
 import { CodeLines, Drawing, Fit } from '../learn/Stage.tsx'
 import type { Places } from '../learn/draw.ts'
 import { problemOf } from './fromTrace.ts'
@@ -10,8 +10,8 @@ import './recorder.css'
 const framesIn = (t: Trace): Frame[] => { const f = toFrames(t, 'changes'); return f.length ? f : toFrames(t, 'all') }
 
 /** Steps through a recorded run inside a code block. */
-export function Recorder({ trace, places, code, input, onPut, onClose }: {
-  trace: Trace; places: Places; code: string; input: string
+export function Recorder({ trace, places, code, lang, input, onPut, onClose }: {
+  trace: Trace; places: Places; code: string; lang: RunLang; input: string
   /** adds this moment to the board and says what happened */
   onPut: (f: Frame) => string; onClose: () => void
 }) {
@@ -37,7 +37,7 @@ export function Recorder({ trace, places, code, input, onPut, onClose }: {
           {frame && frame.stack.length > 0 && <div className="run-stack">{frame.stack.slice(-4).map((s, i) => <span key={i}>{s}</span>)}</div>}
         </div>
         <div className="rec-code">
-          <CodeLines code={code} line={frame?.line ?? trace.error?.line ?? null} />
+          <CodeLines code={code} lang={lang} line={frame?.line ?? trace.error?.line ?? null} />
           {printed && <div className="run-out"><span>Printed</span><pre>{printed}</pre></div>}
         </div>
       </div>

@@ -22,10 +22,12 @@ export type Trace = {
 /** Words for one step, kept by line and visit ("7#2") so they survive a change of input. */
 export type Note = { say?: string; ask?: string }
 export type BoardPage = { id: string; type: 'board'; title: string; board: unknown }
+export type RunLang = 'python' | 'cpp'
 export type RunPage = {
   id: string; type: 'run'; title: string; code: string; input: string; notes: Record<string, Note>
   /** 'changes' leaves out steps where nothing happens, unless they have a note */
   show: 'all' | 'changes'
+  /** Python when it isn't given */ lang?: RunLang
 }
 export type Page = BoardPage | RunPage
 export type Lesson = { pages: Page[]; about?: string }
@@ -93,7 +95,7 @@ export function checkLesson(x: unknown): Lesson | null {
   const pages = (x as Lesson | null)?.pages
   if (!Array.isArray(pages) || !pages.length) return null
   const ok = pages.every(p => typeof p?.id === 'string' && typeof p.title === 'string' && (p.type === 'board' ||
-    (p.type === 'run' && typeof p.code === 'string' && typeof p.input === 'string' && typeof p.notes === 'object' && p.notes && ['all', 'changes'].includes(p.show))))
+    (p.type === 'run' && typeof p.code === 'string' && typeof p.input === 'string' && typeof p.notes === 'object' && p.notes && ['all', 'changes'].includes(p.show) && [undefined, 'python', 'cpp'].includes(p.lang))))
   if (!ok) return null
   const about = (x as Lesson).about
   return {

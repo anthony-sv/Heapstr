@@ -6,6 +6,7 @@ import type { Lang, Slot } from '../shared/types.ts'
 import { generateOne, runScratch, runTests, stress } from './judge.ts'
 import { openInEditor } from './open.ts'
 import { readLibrary, removeSnippet, saveSnippet, setFolder } from './library.ts'
+import { traceCpp, warmUp } from './record.ts'
 import * as store from './store.ts'
 import { canDebug, cleanup, debugCpp, langOf, listToolchains, tracePython } from './toolchains.ts'
 
@@ -79,7 +80,7 @@ async function api(req: IncomingMessage, res: ServerResponse, path: string) {
   if (a === 'trace' && is('POST')) {
     const b = await body(req)
     if (typeof b.code !== 'string' || typeof b.input !== 'string') throw new Bad(400, 'Bad code')
-    return json(res, await tracePython(b.code, b.input))
+    return json(res, await (b.lang === 'cpp' ? traceCpp(b.code, b.input, typeof b.toolchain === 'string' ? b.toolchain : undefined) : tracePython(b.code, b.input)))
   }
   if (a === 'scratch' && is('POST')) {
     const b = await body(req)
@@ -214,7 +215,7 @@ importer.on('error', e => console.warn(`Problem import is off: ${(e as NodeJS.Er
 server.on('error', e => { console.error(`Couldn't start on port ${PORT}: ${e.message}`); cleanup(); process.exit(1) })
 server.listen(PORT, '127.0.0.1', () => {
   console.log(`Heapstr   http://localhost:${PORT}\nProblems  ${store.ROOT}`)
-  listToolchains().then(t => console.log(`Languages ${t.map(x => x.label).join(', ') || 'none found'}`))
+  listToolchains().then(t => console.log(`Languages ${t.map(x => x.label).join(', ') || 'none found'}`)).then(warmUp, () => { /* the first recording waits a little longer */ })
 })
 importer.listen(IMPORT_PORT, '127.0.0.1')
 // Code saved in another editor shows up here at once.

@@ -325,6 +325,13 @@ function Workspace({ id, tools, problems, notify, remove, converted }: OpenProps
       else await newTest({ input: r.input, output: '', note: `From your generator, size ${size}` })
     } catch (e) { notify(message(e)) } finally { setBusy(null) }
   }
+  const stepSlot = slot === 'brute' ? 'brute' : 'solution'
+  const canStep = ['cpp', 'python'].includes(langFor(stepSlot)) && !!code(stepSlot).trim()
+  const stepThrough = (t: Test) => {
+    setSetup(false)
+    // After the panel has closed, so the recording gets the space it leaves.
+    requestAnimationFrame(() => requestAnimationFrame(() => board.current?.step(code(stepSlot), t.input, tools.find(x => x.id === p.toolchain[stepSlot])!)))
+  }
   const debugRun = async (t: Test) => {
     setBusy('Debug run'); setStressing(null)
     const which = slot === 'brute' ? 'brute' : 'solution'
@@ -511,7 +518,7 @@ function Workspace({ id, tools, problems, notify, remove, converted }: OpenProps
               onPointerMove={e => { if (!e.currentTarget.hasPointerCapture(e.pointerId)) return; const r = right.current!.getBoundingClientRect(); resize((e.clientY - r.top) / r.height) }} />
             <Tests tests={p.tests} results={results} selected={selected} select={t => { setSelected(t); setView('test') }} save={saveTest} add={() => void newTest({ input: '', output: '' })} remove={t => void removeTest(t)}
               show={t => showInput(t.input)} fill={t => void fill(t)} presets={gens} onPreset={g => void usePreset(g)} canFill={!!code('brute').trim()} busy={!!busy} custom={p.checker === 'custom'} onCustom={() => setChecker('custom')}
-              onDebug={debuggable && langFor(slot === 'brute' ? 'brute' : 'solution') === 'cpp' ? t => void debugRun(t) : undefined} ownGenerator={p.inputs === 'custom'} onOwnGenerator={() => setInputs('custom')} onMake={n => void makeTest(n)}
+              onStep={canStep ? stepThrough : undefined} onDebug={debuggable && langFor(slot === 'brute' ? 'brute' : 'solution') === 'cpp' ? t => void debugRun(t) : undefined} ownGenerator={p.inputs === 'custom'} onOwnGenerator={() => setInputs('custom')} onMake={n => void makeTest(n)}
               lead={<>
                 <button className={`tab${pane === 'statement' ? ' on' : ''}`} aria-pressed={pane === 'statement'} onClick={() => setView('statement')}>Statement</button>
                 {(log || stressing) && <button className={`tab${pane === 'result' ? ' on' : ''}`} aria-pressed={pane === 'result'} onClick={() => setView('result')}>{log ? (log.fine ? 'Debug run' : 'Error') : 'Stress test'}</button>}

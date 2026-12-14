@@ -18,7 +18,7 @@ The inputs come from the constraints you pasted. You can also generate single te
 
 If a problem needs inputs with a special structure, write your own generator. It gets a seed and a size, and prints one input.
 
-When a C++ solution fails a test, **Debug run** tries it again with checks for bad indexes, overflow and memory errors, and takes you to the line. On Windows this needs GCC inside WSL.
+When a C++ solution fails a test, **Debug run** tries it again with checks for bad indexes, overflow and memory errors, and takes you to the line. On Windows this needs GCC inside WSL. **Step through** plays your solution on a small test, line by line, with everything it holds drawn beside it.
 
 When a problem accepts several answers, write a small checker in any of the languages and Heapstr uses it to judge both tests and stress tests. Checkers made with `testlib.h` work too if you put a copy of it in `workspace/`.
 
@@ -34,13 +34,13 @@ A board doesn't need a problem. Use one to work out an idea or explain it to som
 
 Arrays can become segment trees or Fenwick trees that show which nodes a range uses. There is also union-find, tries with suffix links, flow networks that find one path at a time, subsets of a bitmask, and a grid for points, lines and convex hulls.
 
-Write an algorithm in a Python block, use your drawing as its input, and **Step through** draws its variables after every line.
+Write an algorithm in a C++ or Python block, use your drawing as its input, and **Step through** draws its variables after every line: arrays, graphs, queues, maps, structs and the calls in progress.
 
 ![A board about trading with a rest day: three states joined by labelled arrows, a highlighted price array, and a Python block that has been run](docs/board.png)
 
 ## Lessons
 
-A lesson is a series of boards and programs that you go through one step at a time. Give Heapstr a Python program and it records the run, then draws the arrays, pointers, queues, graphs and tables as they change. You add a sentence where it matters, or a question that hides the next step until you show it.
+A lesson is a series of boards and programs that you go through one step at a time. Give Heapstr a C++ or Python program and it records the run, then draws the arrays, pointers, queues, graphs and tables as they change. You add a sentence where it matters, or a question that hides the next step until you show it.
 
 ![A lesson step: an array with l and r pointers, the running total, and the line of Python being run, with a question underneath](docs/lesson.png)
 
