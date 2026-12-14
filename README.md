@@ -60,3 +60,7 @@ Each problem is a folder in `workspace/` with plain files (`solution.cpp`, `brut
 ## Safety
 
 Heapstr runs code on your computer with your permissions, without a sandbox. Only run code you trust. The server listens on localhost only and refuses requests from other websites. It isn't meant to be hosted for other people as it is.
+
+## License
+
+[MIT](LICENSE)
