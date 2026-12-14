@@ -28,11 +28,15 @@ Heapstr finds the compilers you already have:
 1. **Import.** Install [Competitive Companion](https://github.com/jmerle/competitive-companion) and click its green plus on a problem page. The name, limits and samples arrive in Heapstr.
 2. **Or paste the statement.** Copy it from the problem page and press Ctrl+V on the home screen. The name, limits, samples and constraints are filled in. For a problem that's already open, paste into its Statement tab, below the code. Use "Add link" at the top to keep the address of the original.
 3. **Check the constraints.** They give you complexity and overflow hints, and tell the generators what is valid. LaTeX, plain text and copies that lost their superscripts (`2⋅105`) all work.
-4. **Think.** "Show on board" turns a test into arrays, graphs and grids you can edit. You can also paste data straight onto the board. Text notes (T) render Markdown and LaTeX math: `$O(n \log n)$`, or `$$` for a formula on its own line.
+4. **Think.** "Show on board" turns a test into arrays, graphs and grids you can edit. You can also paste data straight onto the board. Right-click anywhere to add an array, graph, grid, note or code there. The eraser (E) rubs out parts of a drawing, and `[` and `]` change its size; press E again to delete whole things instead. Text notes (T) render Markdown and LaTeX math: `$O(n \log n)$`, or `$$` for a formula on its own line.
 5. **Run** with Ctrl+Enter.
 6. **Stress test** with Ctrl+Shift+Enter. It compares your solution with a brute force on generated inputs and reduces the first failure to a small one.
 
 Ctrl+K opens commands and a calculator (`inv 3 998244353`, `factor 360360`, `C 50 25`).
+
+## Just the whiteboard
+
+"Just brainstorm" on the home screen opens a full-screen board without tests or a statement. The Code button (C) puts a block of code on any board, with its own input and output, and Ctrl+Enter runs it. "Turn into a problem" adds the rest later and keeps what you drew.
 
 ## Input format
 

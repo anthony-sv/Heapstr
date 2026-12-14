@@ -13,6 +13,7 @@ import { Editor, TEMPLATES } from './Editor.tsx'
 import { Icon } from './icons.tsx'
 import { Palette } from './Palette.tsx'
 import type { Action } from './Palette.tsx'
+import { Sketch } from './Sketch.tsx'
 import { readStatement } from './statement.ts'
 import type { Statement } from './statement.ts'
 import { StatementView } from './StatementView.tsx'
@@ -29,6 +30,8 @@ let leaving: Promise<unknown> = Promise.resolve()
 
 /** Share of the right column given to the code. */
 const SHARE = 0.52
+/** Names Heapstr made up, which a real one may replace. */
+const AUTO_NAME = /^(Untitled|Board \d{1,2} [A-Z][a-z]+( \(\d+\))?)$/
 const isLink = (text: string) => /^https?:\/\/\S+$/.test(text.trim())
 
 /** Reads the clipboard of a paste event, or explains why it can't. */
@@ -73,7 +76,7 @@ export function App() {
 
   return (
     <>
-      {id && tools ? <Workspace key={id} id={id} tools={tools} problems={problems ?? []} notify={notify} remove={remove} /> : !id && <Home problems={problems} notify={notify} tools={tools} remove={remove} />}
+      {id ? <Opened key={id} id={id} tools={tools} problems={problems ?? []} notify={notify} remove={remove} /> : <Home problems={problems} notify={notify} tools={tools} remove={remove} />}
       {toast && (
         <div className="toast" role="status">
           <span>{toast.text}</span>
@@ -83,6 +86,21 @@ export function App() {
       )}
     </>
   )
+}
+
+type OpenProps = { id: string; tools: Toolchain[] | null; problems: Meta[]; notify: Notify; remove: (id: string, name: string) => void }
+
+/** Finds out whether an address is a board or a problem, and shows the right one. */
+function Opened(o: OpenProps) {
+  const [item, setItem] = useState<Problem | 'missing' | null>(null)
+  const [converted, setConverted] = useState(false)
+  const load = useCallback(() => api<Problem>('GET', `problems/${o.id}`).then(setItem, () => setItem('missing')), [o.id])
+  useEffect(() => { void load() }, [load])
+  if (item === 'missing') return <main className="home"><h1>Not found</h1><p><a href="#">Back to home</a></p></main>
+  if (!item) return null
+  // Boards don't need compilers, so they never wait for them.
+  if (item.kind === 'board') return <Sketch initial={item} tools={o.tools} problems={o.problems} remove={o.remove} onError={o.notify} onLeave={s => { leaving = s }} onConvert={() => { setConverted(true); void load() }} />
+  return o.tools && <Workspace {...o} tools={o.tools} converted={converted} />
 }
 
 function Home({ problems, tools, notify, remove }: { problems: Meta[] | null; tools: Toolchain[] | null; notify: Notify; remove: (id: string, name: string) => void }) {
@@ -96,7 +114,7 @@ function Home({ problems, tools, notify, remove }: { problems: Meta[] | null; to
     if (isLink(text)) return notify("That's only the link. Open it, copy the statement itself, and paste that here.")
     const s = readPaste(html, text)
     if (typeof s === 'string') return notify(s)
-    const same = problems?.find(p => s.name && p.name.trim().toLowerCase() === s.name.toLowerCase())
+    const same = problems?.find(p => p.kind === 'problem' && s.name && p.name.trim().toLowerCase() === s.name.toLowerCase())
     if (same) {
       // Already here, perhaps from Competitive Companion: add the statement to it instead of making a copy.
       try {
@@ -113,6 +131,12 @@ function Home({ problems, tools, notify, remove }: { problems: Meta[] | null; to
       name: s.name ?? (heading && !/^(input|output|problem statement|constraints|examples?)$/i.test(heading) ? heading : 'Untitled'),
       statement: s.body, constraints: s.constraints, tests: s.tests, ...(s.timeLimit ? { timeLimit: s.timeLimit } : {}), ...(s.memoryLimit ? { memoryLimit: s.memoryLimit } : {}),
     })
+  }
+  const newBoard = () => {
+    const base = `Board ${new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}`
+    let name = base
+    for (let i = 2; problems?.some(p => p.name === name); i++) name = `${base} (${i})`
+    void open({ kind: 'board', name })
   }
   // Ctrl+V works anywhere on this page, without having to click the box first.
   const onPaste = useRef(paste)
@@ -139,6 +163,10 @@ function Home({ problems, tools, notify, remove }: { problems: Meta[] | null; to
         </ol>
         <p className="quiet">{busy ? 'Opening…' : 'The name, limits, samples and constraints are filled in for you.'}</p>
       </section>
+      <button className="new-board" disabled={busy} onClick={newBoard}>
+        <Icon name="pen" size={20} />
+        <span><strong>Just brainstorm</strong>A blank whiteboard, with code only if you add it</span>
+      </button>
       <form onSubmit={e => { e.preventDefault(); if (name.trim()) void open({ name: name.trim() }) }}>
         <input required value={name} onChange={e => setName(e.target.value)} placeholder="Or name an empty problem" aria-label="Name for an empty problem" />
         <button disabled={busy}>Create</button>
@@ -149,7 +177,7 @@ function Home({ problems, tools, notify, remove }: { problems: Meta[] | null; to
       {problems && problems.length > 0 && (
         <ul>{problems.map(p => (
           <li key={p.id}>
-            <a href={`#${p.id}`}><strong>{p.name || 'Untitled'}</strong><span>{p.group}</span></a>
+            <a href={`#${p.id}`}><strong>{p.name || 'Untitled'}</strong><span>{p.kind === 'board' ? 'Board' : p.group}</span></a>
             <button aria-label={`Delete ${p.name || 'Untitled'}`} title="Delete" onClick={() => remove(p.id, p.name || 'Untitled')}><Icon name="trash" size={16} /></button>
           </li>
         ))}</ul>
@@ -159,7 +187,7 @@ function Home({ problems, tools, notify, remove }: { problems: Meta[] | null; to
   )
 }
 
-function Workspace({ id, tools, problems, notify, remove }: { id: string; tools: Toolchain[]; problems: Meta[]; notify: Notify; remove: (id: string, name: string) => void }) {
+function Workspace({ id, tools, problems, notify, remove, converted }: OpenProps & { tools: Toolchain[]; converted: boolean }) {
   const [p, setP] = useState<Problem | null>(null)
   const [missing, setMissing] = useState(false)
   const [slot, setSlot] = useState<Slot>('solution')
@@ -337,7 +365,7 @@ function Workspace({ id, tools, problems, notify, remove }: { id: string; tools:
     const untouched = !p.shape.trim() || p.shape === inferShape(p.tests.map(t => t.input), p.constraints)
     const shape = !untouched ? null : inferShape([...p.tests, ...fresh].map(t => t.input), constraints)
     patch({
-      ...(s.name && (!p.name.trim() || p.name === 'Untitled') ? { name: s.name } : {}),
+      ...(s.name && (!p.name.trim() || AUTO_NAME.test(p.name)) ? { name: s.name } : {}),
       ...(s.timeLimit && s.timeLimit <= 60000 ? { timeLimit: s.timeLimit } : {}), ...(s.memoryLimit && s.memoryLimit <= 60000 ? { memoryLimit: s.memoryLimit } : {}),
       ...(constraints !== p.constraints ? { constraints } : {}), ...(shape ? { shape } : {}),
     })
@@ -423,7 +451,7 @@ function Workspace({ id, tools, problems, notify, remove }: { id: string; tools:
       <ContextStrip p={p} u={u} lang={lang} open={setup} setOpen={setSetup} />
       {setup && <Setup p={p} u={u} patch={patch} onClose={() => setSetup(false)} />}
       <div className="split">
-        <Board ref={board} initial={p.board as BoardData | null} onSave={saveBoard} onMakeTest={() => void boardToTest()} canMakeTest={!!u.shape} />
+        <Board ref={board} tools={tools} fitFirst={converted} initial={p.board as BoardData | null} onSave={saveBoard} onMakeTest={() => void boardToTest()} canMakeTest={!!u.shape} />
         <div className="right" ref={right} style={{ gridTemplateRows: `minmax(0, ${share}fr) minmax(0, ${1 - share}fr)` }}>
           <section className="code" aria-label="Code">
             <div className="tabs">

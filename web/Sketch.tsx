@@ -1,0 +1,59 @@
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import type { Meta, Problem, Toolchain } from '../shared/types.ts'
+import { api, Saver } from './api.ts'
+import { Board } from './board/Board.tsx'
+import type { BoardData } from './board/model.ts'
+import { Icon } from './icons.tsx'
+import { Palette } from './Palette.tsx'
+import type { Action } from './Palette.tsx'
+
+/** Just the whiteboard: no tests or statement, and code only if you add a block. */
+export function Sketch({ initial, tools, problems, onLeave, onConvert, remove, onError }: {
+  initial: Problem; tools: Toolchain[] | null; problems: Meta[]; onLeave: (saved: Promise<unknown>) => void; onConvert: () => void; remove: (id: string, name: string) => void; onError: (text: string) => void
+}) {
+  const [name, setName] = useState(initial.name)
+  const [palette, setPalette] = useState(false)
+  const saver = useMemo(() => new Saver(), [])
+  saver.onError = e => onError(`Not saved: ${e.message}`)
+  const path = `problems/${initial.id}`
+  const save = useCallback((b: BoardData) => saver.queue('board', () => api('PUT', `${path}/board`, b), 600), [])
+
+  useEffect(() => { document.title = `${name || 'Board'} · Heapstr` }, [name])
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); setPalette(true) } }
+    const flush = () => { void saver.flush() }
+    window.addEventListener('keydown', onKey)
+    window.addEventListener('blur', flush)
+    window.addEventListener('pagehide', flush)
+    return () => {
+      window.removeEventListener('keydown', onKey)
+      window.removeEventListener('blur', flush)
+      window.removeEventListener('pagehide', flush)
+      onLeave(saver.flush().then(() => api('POST', `${path}/discard`)).catch(() => { /* already gone */ }))
+    }
+  }, [])
+
+  const convert = async () => {
+    try { await saver.flush(); await api('PATCH', path, { kind: 'problem' }); onConvert() } catch (e) { onError((e as Error).message) }
+  }
+  const actions: Action[] = [
+    { label: 'Turn into a problem', run: () => void convert() },
+    { label: 'Delete this board', run: () => void saver.flush().then(() => { location.hash = ''; remove(initial.id, name || 'Untitled') }) },
+    { label: 'Back to home', run: () => { location.hash = '' } },
+    ...problems.filter(q => q.id !== initial.id).map(q => ({ label: `Open: ${q.name}`, run: () => { location.hash = q.id } })),
+  ]
+  return (
+    <div className="app">
+      <header className="top sketch-top">
+        <a href="#" className="brand" aria-label="Home"><img src="/logo.svg" alt="" width={24} height={24} /></a>
+        <input className="title" aria-label="Board name" value={name} size={Math.max(8, name.length)}
+          onChange={e => { const v = e.target.value; setName(v); saver.queue('name', () => api('PATCH', path, { name: v })) }} />
+        <span className="grow" />
+        <button className="search" onClick={() => setPalette(true)}><Icon name="search" size={15} />Commands and calculator<kbd>Ctrl K</kbd></button>
+        <button title="Adds code, tests and a statement. The board stays as it is." onClick={() => void convert()}>Turn into a problem</button>
+      </header>
+      <div className="sketch"><Board tools={tools} initial={initial.board as BoardData | null} onSave={save} onMakeTest={() => {}} canMakeTest={false} /></div>
+      {palette && <Palette actions={actions} onClose={() => setPalette(false)} />}
+    </div>
+  )
+}

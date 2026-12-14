@@ -28,7 +28,7 @@ const write = (path: string, data: string) => {
 }
 
 const DEFAULTS: Omit<Meta, 'id' | 'created'> = {
-  name: 'Untitled', group: '', url: '', timeLimit: 2000, memoryLimit: 256, constraints: '', shape: '', checker: 'tokens',
+  kind: 'problem', name: 'Untitled', group: '', url: '', timeLimit: 2000, memoryLimit: 256, constraints: '', shape: '', checker: 'tokens',
   toolchain: { solution: '', brute: '' },
 }
 
@@ -53,6 +53,7 @@ export function patchMeta(id: string, patch: Partial<Meta>): Meta {
     const v = patch[k]
     if (typeof v === 'number' && v > 0 && v <= 60_000) meta[k] = v
   }
+  if (patch.kind === 'problem' || patch.kind === 'board') meta.kind = patch.kind
   if (patch.checker === 'tokens' || patch.checker === 'float') meta.checker = patch.checker
   if (patch.toolchain) meta.toolchain = { ...meta.toolchain, ...patch.toolchain }
   const { id: _, ...rest } = meta // keeps `folder` too
@@ -180,7 +181,7 @@ export function restore(key: string): Meta {
   return readMeta(id)
 }
 
-export type NewProblem = Partial<Pick<Meta, 'name' | 'group' | 'url' | 'timeLimit' | 'memoryLimit' | 'constraints'>> & { statement?: string; tests?: { input: string; output: string }[] }
+export type NewProblem = Partial<Pick<Meta, 'kind' | 'name' | 'group' | 'url' | 'timeLimit' | 'memoryLimit' | 'constraints'>> & { statement?: string; tests?: { input: string; output: string }[] }
 
 export function create(p: NewProblem): Meta {
   // Importing the same problem twice reopens it instead of making a copy.
@@ -191,7 +192,7 @@ export function create(p: NewProblem): Meta {
     if (same) return same
     // It may have been started by pasting its statement, which carries no link.
     const named = (p.name ?? '').trim().toLowerCase()
-    const pasted = all.find(m => !m.url && named && m.name.trim().toLowerCase() === named)
+    const pasted = all.find(m => m.kind === 'problem' && !m.url && named && m.name.trim().toLowerCase() === named)
     if (pasted) return patchMeta(pasted.id, { url: p.url, group: pasted.group || p.group || judgeOf(p.url) })
   }
   const name = (p.name ?? '').trim() || 'Untitled'

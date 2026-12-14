@@ -1,4 +1,4 @@
-import type { Meta, RunEvent, RunResult, Slot, StressEvent, Test, Verdict } from '../shared/types.ts'
+import type { Meta, RunEvent, RunResult, ScratchResult, Slot, StressEvent, Test, Verdict } from '../shared/types.ts'
 import { parseConstraints } from '../shared/constraints.ts'
 import { generate, Rng } from '../shared/generate.ts'
 import type { ArrayStyle, TreeStyle } from '../shared/generate.ts'
@@ -66,6 +66,18 @@ export async function runTests(meta: Meta, slot: Slot, tests: Test[], emit: (e: 
   emit({ type: 'done' })
 }
 
+const SCRATCH_MS = 10_000
+
+/** Compiles and runs loose code from the board, without a problem around it. */
+export async function runScratch(toolchain: string, code: string, input: string): Promise<ScratchResult> {
+  if (!code.trim()) return { ok: false, output: '', error: 'Write some code first.', ms: null }
+  const b = await build(toolchain, code)
+  if (!b.ok) return { ok: false, output: '', error: b.log, ms: null }
+  const r = await b.program.run({ input, timeout: SCRATCH_MS, memoryMb: 1024 })
+  const why = r.timedOut ? `Stopped after ${SCRATCH_MS / 1000} seconds.` : ''
+  return { ok: !r.timedOut && !r.truncated && r.exit === 0, output: r.stdout.slice(0, PREVIEW), error: [why, explain(r)].filter(Boolean).join('\n').slice(0, 20_000), ms: Math.round(r.ms) }
+}
+
 const ARR: ArrayStyle[] = ['random', 'random', 'random', 'few', 'equal', 'inc', 'dec', 'zigzag']
 const TREE: TreeStyle[] = ['random', 'random', 'path', 'star', 'binary', 'caterpillar']
 
@@ -93,13 +105,18 @@ export async function stress(meta: Meta, total: number, emit: (e: StressEvent) =
       seed: rng.next(), size: 'small', cap, valueCap,
       array: ARR[rng.int(0, ARR.length - 1)]!, tree: TREE[rng.int(0, TREE.length - 1)]!,
     })
-    const want = await brute.run({ input, timeout: 3000, memoryMb: Math.max(512, meta.memoryLimit) })
+    const runBrute = () => brute.run({ input, timeout: 3000, memoryMb: Math.max(512, meta.memoryLimit) })
+    let want = await runBrute()
+    // A busy computer can make one run slow, so time limits only count when they're missed twice.
+    if (want.timedOut && valueCap === valueCaps[0]) want = await runBrute()
     if (want.timedOut || want.exit !== 0 || want.truncated) {
       if (valueCap > valueCaps[0]!) { valueCaps = valueCaps.filter(v => v < valueCap); return 'ok' }
       emit({ type: 'error', message: `The brute force ${want.timedOut ? 'took over 3 s' : 'crashed'} on this input:\n${input.slice(0, 1000)}\n${explain(want)}` })
       return 'stop'
     }
-    const got = await solution.run({ input, timeout: meta.timeLimit * 1.5 + 200, memoryMb: meta.memoryLimit })
+    const runSolution = () => solution.run({ input, timeout: meta.timeLimit * 1.5 + 200, memoryMb: meta.memoryLimit })
+    let got = await runSolution()
+    if (got.timedOut || got.ms > meta.timeLimit) got = await runSolution()
     const verdict = verdictOf(got, meta.timeLimit, want.stdout, meta.checker)
     return verdict === 'AC' ? 'ok' : { type: 'failure', input, expected: want.stdout, actual: got.stdout.slice(0, PREVIEW), verdict, stderr: explain(got), foundAt: i + 1 }
   }

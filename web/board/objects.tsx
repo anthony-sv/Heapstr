@@ -4,7 +4,7 @@ import { arrayFacts, CELL, distances, graphFacts, layout, prefixSums, R, sortCel
 import { renderNote } from '../markdown.ts'
 import type { ArrayObj, GraphObj, GridObj, Obj, TextObj, VarsObj } from './model.ts'
 
-export type Tool = 'select' | 'pen' | 'text' | 'erase' | 'pan'
+export type Tool = 'select' | 'pen' | 'text' | 'erase' | 'rub' | 'pan'
 type Props<T> = {
   o: T
   tool: Tool

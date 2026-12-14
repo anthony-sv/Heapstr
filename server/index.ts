@@ -3,7 +3,7 @@ import { createServer } from 'node:http'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { extname, join, normalize, resolve, sep } from 'node:path'
 import type { Lang, Slot } from '../shared/types.ts'
-import { runTests, stress } from './judge.ts'
+import { runScratch, runTests, stress } from './judge.ts'
 import * as store from './store.ts'
 import { cleanup, listToolchains } from './toolchains.ts'
 
@@ -68,6 +68,11 @@ async function api(req: IncomingMessage, res: ServerResponse, path: string) {
     listeners.add(res)
     res.on('close', () => listeners.delete(res))
     return
+  }
+  if (a === 'scratch' && is('POST')) {
+    const b = await body(req)
+    if (typeof b.toolchain !== 'string' || typeof b.code !== 'string' || typeof b.input !== 'string') throw new Bad(400, 'Bad code')
+    return json(res, await runScratch(b.toolchain, b.code, b.input))
   }
   if (a === 'trash' && id && is('POST')) return json(res, store.restore(id))
   if (a === 'problems') {

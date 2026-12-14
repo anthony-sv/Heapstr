@@ -1,5 +1,6 @@
 import { inferShape, parseShape, readInput } from '../../shared/shape.ts'
 import type { Case, Edge, Shape } from '../../shared/shape.ts'
+import type { Lang } from '../../shared/types.ts'
 
 type Base = { id: string; x: number; y: number; /** came from a test, so the next test replaces it */ live?: boolean }
 export type ArrayObj = Base & { type: 'array'; name: string; cells: string[]; str: boolean; pointers: { name: string; i: number }[]; marks: number[] }
@@ -12,8 +13,12 @@ export type Link = { id: string; dim: Dim }
 /** `links` ties a size such as n to the objects it measures, so it can't drift from them. */
 export type VarsObj = Base & { type: 'vars'; vars: [string, string][]; links?: Record<string, Link[]> }
 export type TextObj = Base & { type: 'text'; text: string }
-export type StrokeObj = Base & { type: 'stroke'; points: number[][]; color: string }
-export type Obj = ArrayObj | GraphObj | GridObj | VarsObj | TextObj | StrokeObj
+/** One sweep of the partial eraser: a path and its radius, relative to the stroke. */
+export type Cut = { r: number; p: number[][] }
+export type StrokeObj = Base & { type: 'stroke'; points: number[][]; color: string; cuts?: Cut[] }
+/** Keeps one text per language, so switching back and forth loses nothing. */
+export type CodeObj = Base & { type: 'code'; toolchain: string; lang: Lang; codes: Partial<Record<Lang, string>>; input: string; w: number; h: number }
+export type Obj = CodeObj | ArrayObj | GraphObj | GridObj | VarsObj | TextObj | StrokeObj
 export type View = { x: number; y: number; z: number }
 export type BoardData = { objs: Obj[]; view: View }
 
@@ -25,6 +30,7 @@ export const emptyBoard = (): BoardData => ({ objs: [], view: { x: 90, y: 110, z
 export function box(o: Obj): { x: number; y: number; w: number; h: number } {
   switch (o.type) {
     case 'array': return { x: o.x, y: o.y, w: Math.max(1, o.cells.length) * CELL, h: CELL + 24 + (o.pointers.length ? 34 : 0) }
+    case 'code': return { x: o.x, y: o.y, w: o.w, h: o.h }
     case 'grid': return { x: o.x, y: o.y, w: (o.rows[0]?.length ?? 1) * CELL, h: o.rows.length * CELL }
     case 'vars': return { x: o.x, y: o.y, w: o.vars.length * 84, h: 36 }
     case 'text': { const l = o.text.split('\n'); return { x: o.x, y: o.y, w: Math.max(...l.map(s => s.length), 4) * 10, h: l.length * 26 } }
@@ -48,6 +54,62 @@ export function bounds(objs: Obj[], size: typeof box = box) {
   const x = Math.min(...b.map(q => q.x)), y = Math.min(...b.map(q => q.y))
   return { x, y, w: Math.max(...b.map(q => q.x + q.w)) - x, h: Math.max(...b.map(q => q.y + q.h)) - y }
 }
+
+/** Moves a new object right, past anything it would cover. */
+export function place<T extends Obj>(o: T, others: Obj[]): T {
+  const gap = 40
+  const taken = others.filter(q => q.type !== 'stroke').map(box)
+  let { x } = o
+  for (let tries = 0; tries <= taken.length; tries++) {
+    const b = box({ ...o, x } as Obj)
+    const hit = taken.filter(t => b.x < t.x + t.w + gap && t.x < b.x + b.w + gap && b.y < t.y + t.h + gap && t.y < b.y + b.h + gap)
+    if (!hit.length) break
+    x += Math.max(...hit.map(t => t.x + t.w)) + gap - b.x
+  }
+  return { ...o, x: Math.round(x) }
+}
+
+// ---- partial eraser ----
+// Erasing hides parts of a stroke with a mask instead of splitting it, so what's left keeps its exact shape.
+
+export const INK = 2.5
+const toSegment = (x: number, y: number, a: number[], b: number[]) => {
+  const dx = b[0]! - a[0]!, dy = b[1]! - a[1]!, len = dx * dx + dy * dy
+  const t = len ? Math.max(0, Math.min(1, ((x - a[0]!) * dx + (y - a[1]!) * dy) / len)) : 0
+  return Math.hypot(x - a[0]! - t * dx, y - a[1]! - t * dy)
+}
+const toPath = (x: number, y: number, p: number[][]) => {
+  let d = Infinity
+  for (let i = 0; i < p.length; i++) d = Math.min(d, toSegment(x, y, p[i]!, p[i + 1] ?? p[i]!))
+  return d
+}
+/** Points along a stroke, close enough together that nothing slips between them. */
+function along(points: number[][], step = 2): number[][] {
+  const out: number[][] = [points[0]!]
+  for (let i = 1; i < points.length; i++) {
+    const a = points[i - 1]!, b = points[i]!
+    const n = Math.max(1, Math.ceil(Math.hypot(b[0]! - a[0]!, b[1]! - a[1]!) / step))
+    for (let k = 1; k <= n; k++) out.push([a[0]! + ((b[0]! - a[0]!) * k) / n, a[1]! + ((b[1]! - a[1]!) * k) / n])
+  }
+  return out
+}
+/** True when this spot of the stroke (in board coordinates) has been rubbed out. */
+export const isErased = (s: StrokeObj, x: number, y: number) => !!s.cuts?.some(c => toPath(x - s.x, y - s.y, c.p) <= c.r)
+
+/** Applies an eraser sweep (board coordinates) to every stroke it touches. Other objects are left alone. */
+export function rub(objs: Obj[], path: number[][], r: number): Obj[] {
+  const xs = path.map(p => p[0]!), ys = path.map(p => p[1]!), m = r + INK
+  const [l, t, right, bottom] = [Math.min(...xs) - m, Math.min(...ys) - m, Math.max(...xs) + m, Math.max(...ys) + m]
+  return objs.map(o => {
+    if (o.type !== 'stroke') return o
+    const b = box(o)
+    if (b.x > right || b.x + b.w < l || b.y > bottom || b.y + b.h < t) return o
+    const p = path.map(q => [Math.round((q[0]! - o.x) * 10) / 10, Math.round((q[1]! - o.y) * 10) / 10])
+    return along(o.points).some(q => toPath(q[0]!, q[1]!, p) < m) ? { ...o, cuts: [...(o.cuts ?? []), { r: Math.round(r * 10) / 10, p }] } : o
+  })
+}
+/** Removes strokes with nothing left to see. */
+export const dropErased = (objs: Obj[]): Obj[] => objs.filter(o => o.type !== 'stroke' || !o.cuts || !along(o.points).every(q => o.cuts!.some(c => toPath(q[0]!, q[1]!, c.p) <= c.r - 1)))
 
 // ---- graph layout and facts ----
 

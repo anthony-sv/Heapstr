@@ -13,6 +13,7 @@ const PATHS = {
   chevron: 'M6 9l6 6 6-6',
   fit: 'M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5',
   trash: 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5',
+  code: 'M8 7l-5 5 5 5M16 7l5 5-5 5M13.5 5l-3 14',
   stop: 'M6 6h12v12H6z',
 }
 export type IconName = keyof typeof PATHS

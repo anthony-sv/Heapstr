@@ -4,6 +4,8 @@ export type Toolchain = { id: string; lang: Lang; label: string }
 export type Test = { id: string; input: string; output: string; note?: string }
 export type Meta = {
   id: string
+  /** a board is only a whiteboard; it can become a problem later */
+  kind: 'problem' | 'board'
   name: string
   group: string
   url: string
@@ -18,6 +20,8 @@ export type Meta = {
 export type Problem = Meta & { tests: Test[]; code: Record<Slot, Partial<Record<Lang, string>>>; board: unknown; statement: string }
 export type Verdict = 'AC' | 'WA' | 'TLE' | 'RE' | 'RAN'
 export type RunResult = { testId: string; verdict: Verdict; ms: number; output: string; stderr: string; exit: number | null }
+/** One run of a code block on the board. `error` can be a warning when ok is true. */
+export type ScratchResult = { ok: boolean; output: string; error: string; ms: number | null }
 export type RunEvent =
   | { type: 'compiling'; slot: Slot }
   | { type: 'compile-error'; slot: Slot; log: string }

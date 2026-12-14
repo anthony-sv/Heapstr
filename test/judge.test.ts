@@ -9,7 +9,7 @@ import type { RunEvent, StressEvent } from '../shared/types.ts'
 const root = mkdtempSync(join(tmpdir(), 'heapstr-test-'))
 process.env.HEAPSTR_WORKSPACE = root
 const store = await import('../server/store.ts')
-const { runTests, stress } = await import('../server/judge.ts')
+const { runScratch, runTests, stress } = await import('../server/judge.ts')
 const { listToolchains, cleanup } = await import('../server/toolchains.ts')
 const tools = await listToolchains()
 after(() => { cleanup(); rmSync(root, { recursive: true, force: true }) })
@@ -63,4 +63,14 @@ test('stress finds a small counterexample', { skip: !tools.some(t => t.lang === 
   assert.ok(bad?.type === 'failure' && bad.verdict === 'WA')
   assert.match(bad.input, /^1\n-\d+\n$/)
   assert.ok((await run('-4e18')).some(e => e.type === 'clean'))
+})
+
+for (const tc of tools) test(`loose code: ${tc.label}`, async () => {
+  const P = PROGRAMS[tc.lang]
+  const ok = await runScratch(tc.id, P.ok, '2 3\n')
+  assert.deepEqual([ok.ok, ok.output.trim()], [true, '5'], JSON.stringify(ok))
+  const bad = await runScratch(tc.id, P.bad, '')
+  assert.ok(!bad.ok && bad.error && bad.ms === null)
+  const crash = await runScratch(tc.id, P.crash, '')
+  assert.ok(!crash.ok && /code 3/.test(crash.error), JSON.stringify(crash))
 })

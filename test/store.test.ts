@@ -75,3 +75,17 @@ test('links are cleaned, and importing a pasted problem attaches its link', () =
   assert.equal(s.create({ name: 'Other title', url: 'https://codeforces.com/problemset/problem/1342/A' }).id, a.id)
   assert.equal(s.patchMeta(a.id, { url: 'javascript:alert(1)' }).url, '')
 })
+
+test('boards are saved like problems, and can become one', () => {
+  const b = s.create({ kind: 'board', name: 'Board 14 Dec' })
+  assert.equal(s.readProblem(b.id).kind, 'board')
+  s.writeBoard(b.id, { objs: [{ id: 'x' }], view: {} })
+  assert.equal(s.discardIfEmpty(b.id), false)
+  // An imported problem with the same name must not swallow the board.
+  assert.notEqual(s.create({ name: 'Board 14 Dec', url: 'https://codeforces.com/contest/9/problem/B' }).id, b.id)
+  s.patchMeta(b.id, { kind: 'problem' })
+  assert.equal(s.readProblem(b.id).kind, 'problem')
+  assert.deepEqual((s.readProblem(b.id).board as { objs: unknown[] }).objs, [{ id: 'x' }])
+  const empty = s.create({ kind: 'board', name: 'Nothing drawn' })
+  assert.equal(s.discardIfEmpty(empty.id), true)
+})

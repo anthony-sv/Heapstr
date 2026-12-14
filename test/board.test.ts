@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { arrayFacts, caseToObjs, graphFacts, objsToCase, syncSizes, textToObjs } from '../web/board/model.ts'
-import type { ArrayObj, GraphObj } from '../web/board/model.ts'
+import { arrayFacts, caseToObjs, graphFacts, box, dropErased, isErased, objsToCase, place, rub, syncSizes, textToObjs } from '../web/board/model.ts'
+import type { ArrayObj, GraphObj, Obj, StrokeObj } from '../web/board/model.ts'
 import { renderNote } from '../web/markdown.ts'
 import { parseShape, readInput, writeInput } from '../shared/shape.ts'
 
@@ -57,4 +57,28 @@ test('notes render markdown and math safely', () => {
   assert.match(renderNote('$\\frac{1$'), /katex-error/)
   const evil = renderNote('<img src=x onerror=alert(1)> [x](javascript:alert(1)) ![y](http://evil.test/a.png) $\\href{javascript:alert(1)}{z}$')
   assert.doesNotMatch(evil, /<img|href="javascript/)
+})
+
+test('new objects land in free space', () => {
+  const [a] = textToObjs('1 2 3 4', at), [b] = textToObjs('5 6', at), [c] = textToObjs('7 8', at)
+  const p = place(b!, [a!]), q = place(c!, [a!, p])
+  assert.ok(p.x >= box(a!).x + box(a!).w, 'clear of the first')
+  assert.ok(q.x >= box(p).x + box(p).w, 'clear of both')
+  assert.equal(place(b!, []).x, 0)
+})
+
+test('the partial eraser removes only what it passes over', () => {
+  const line: StrokeObj = { id: 's', type: 'stroke', x: 10, y: 0, color: '#fff', points: [[0, 50], [200, 50]] }
+  const arr = textToObjs('1 2', { x: 100, y: 30 })[0]!
+  const all: Obj[] = [line, arr]
+  // Crosses the long line between its only two points.
+  const cut = rub(all, [[110, 0], [110, 100]], 10)
+  const s = cut[0] as StrokeObj
+  assert.equal(cut[1], arr, 'arrays are not ink')
+  assert.deepEqual([50, 110, 119, 125].map(x => isErased(s, x, 50)), [false, true, true, false])
+  const moved = { ...s, x: s.x + 300, y: 40 }
+  assert.deepEqual([isErased(moved, 410, 90), isErased(moved, 110, 50)], [true, false], 'the gap moves with the drawing')
+  assert.equal(rub(all, [[110, 200]], 10)[0], line, 'a miss changes nothing')
+  assert.equal(dropErased(cut).length, 2)
+  assert.deepEqual(dropErased(rub(cut, [[0, 50], [230, 50]], 10)), [arr], 'nothing left to see')
 })
