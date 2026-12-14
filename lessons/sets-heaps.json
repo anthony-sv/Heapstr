@@ -1,0 +1,637 @@
+{
+ "name": "Sets, dictionaries and heaps",
+ "about": "Find it at once, count it, or always get the smallest. 8 pages, about 25 minutes live.",
+ "order": 5,
+ "pages": [
+  {
+   "id": "question",
+   "type": "board",
+   "title": "The question",
+   "board": {
+    "objs": [
+     {
+      "id": "o99",
+      "type": "text",
+      "x": 0,
+      "y": 0,
+      "text": "Which two numbers add up to $k = 10$?"
+     },
+     {
+      "id": "o100",
+      "type": "array",
+      "x": 20,
+      "y": 60,
+      "name": "a",
+      "str": false,
+      "cells": [
+       "3",
+       "8",
+       "5",
+       "1",
+       "7",
+       "4"
+      ],
+      "pointers": [],
+      "marks": [],
+      "base": 0
+     },
+     {
+      "id": "o101",
+      "type": "text",
+      "x": 0,
+      "y": 170,
+      "text": "Trying every pair is $O(n^2)$. Too slow for $n = 200\\,000$.\n\nStand on one number, say 7. You know **exactly** which partner you need: 3.\n\nSo the real question is: *have I seen a 3 before?*"
+     }
+    ],
+    "view": {
+     "x": 90,
+     "y": 110,
+     "z": 1
+    }
+   }
+  },
+  {
+   "id": "pair",
+   "type": "run",
+   "title": "Have I seen it?",
+   "code": "k = int(input())\na = list(map(int, input().split()))\n\nseen = {}\nfor i in range(len(a)):\n    need = k - a[i]\n    if need in seen:\n        print(seen[need], i)\n        break\n    seen[a[i]] = i\n",
+   "input": "10\n3 8 5 1 7 4",
+   "show": "changes",
+   "notes": {
+    "4#1": {
+     "say": "`seen` is a dictionary: each number we passed, with the place we saw it."
+    },
+    "6#1": {
+     "say": "At 3 we need a 7. There is no 7 yet, so we write down the 3 and go on."
+    },
+    "6#3": {
+     "ask": "At 5 we need another 5. Is it in `seen`?",
+     "say": "No. We look **before** adding the current number, so it can't be paired with itself."
+    },
+    "6#5": {
+     "ask": "At 7 we need 3. Do we have to search for it?",
+     "say": "No. We ask the dictionary, and it answers at once: place 0."
+    },
+    "8#1": {
+     "say": "Places 0 and 4. One pass, so $O(n)$ on average."
+    }
+   }
+  },
+  {
+   "id": "hash",
+   "type": "board",
+   "title": "How it answers at once",
+   "board": {
+    "objs": [
+     {
+      "id": "o102",
+      "type": "text",
+      "x": 0,
+      "y": 0,
+      "text": "A set or dictionary turns the value into a **place**. Here there are 7 boxes,\nand the place is the remainder after dividing by 7."
+     },
+     {
+      "id": "o92",
+      "type": "array",
+      "x": 20,
+      "y": 150,
+      "name": "box",
+      "str": false,
+      "cells": [
+       "·",
+       "15",
+       "23",
+       "31",
+       "·",
+       "·",
+       "·"
+      ],
+      "pointers": [],
+      "marks": [],
+      "base": 0
+     },
+     {
+      "id": "o103",
+      "type": "text",
+      "x": 69,
+      "y": 78,
+      "text": "15"
+     },
+     {
+      "id": "o104",
+      "type": "text",
+      "x": 111,
+      "y": 78,
+      "text": "23"
+     },
+     {
+      "id": "o105",
+      "type": "text",
+      "x": 153,
+      "y": 78,
+      "text": "31"
+     },
+     {
+      "id": "o106",
+      "type": "arrow",
+      "x": 0,
+      "y": 0,
+      "a": [
+       83,
+       110
+      ],
+      "b": [
+       83,
+       146
+      ],
+      "bend": 0,
+      "color": "#e8ecf8",
+      "head": "end"
+     },
+     {
+      "id": "o107",
+      "type": "arrow",
+      "x": 0,
+      "y": 0,
+      "a": [
+       125,
+       110
+      ],
+      "b": [
+       125,
+       146
+      ],
+      "bend": 0,
+      "color": "#e8ecf8",
+      "head": "end"
+     },
+     {
+      "id": "o108",
+      "type": "arrow",
+      "x": 0,
+      "y": 0,
+      "a": [
+       167,
+       110
+      ],
+      "b": [
+       167,
+       146
+      ],
+      "bend": 0,
+      "color": "#e8ecf8",
+      "head": "end"
+     },
+     {
+      "id": "o109",
+      "type": "text",
+      "x": 350,
+      "y": 158,
+      "text": "$15 = 2 \\cdot 7 + 1$, so it goes in box 1."
+     },
+     {
+      "id": "o110",
+      "type": "text",
+      "x": 0,
+      "y": 245,
+      "text": "Is 23 here? $23 = 3 \\cdot 7 + 2$. Look in box 2, and nowhere else.\n\nWhat about 8? It wants box 1 as well. That is a **collision**. A few are fine.\nIf many values want the same box, each lookup turns into a search."
+     },
+     {
+      "id": "o111",
+      "type": "text",
+      "x": 0,
+      "y": 405,
+      "text": "On Codeforces, people write tests that cause this on purpose. In C++,\n`set` and `map` are $O(\\log n)$ every time, so they can't be attacked like that."
+     }
+    ],
+    "view": {
+     "x": 90,
+     "y": 110,
+     "z": 1
+    }
+   }
+  },
+  {
+   "id": "count",
+   "type": "run",
+   "title": "Counting",
+   "code": "words = input().split()\n\ncount = {}\nfor w in words:\n    count[w] = count.get(w, 0) + 1\nbest = max(count.values())\nprint(best)\n",
+   "input": "red blue red green blue red",
+   "show": "changes",
+   "notes": {
+    "3#1": {
+     "say": "How often does the most common word appear?"
+    },
+    "5#1": {
+     "say": "`count.get(w, 0)` gives 0 for a word we haven't seen, so the first one counts as 1."
+    },
+    "5#3": {
+     "ask": "The second \"red\". Where does its count live?",
+     "say": "In the same place as before. The word itself is the key."
+    },
+    "6#1": {
+     "say": "Now only the counts matter: the largest is 3."
+    }
+   }
+  },
+  {
+   "id": "heap",
+   "type": "board",
+   "title": "A heap: the smallest, always",
+   "board": {
+    "objs": [
+     {
+      "id": "o112",
+      "type": "text",
+      "x": 0,
+      "y": 0,
+      "text": "Sometimes you keep adding items and keep asking for the **smallest**."
+     },
+     {
+      "id": "o93",
+      "type": "shape",
+      "kind": "ellipse",
+      "x": 232,
+      "y": 70,
+      "w": 56,
+      "h": 56,
+      "color": "#4fd69c",
+      "fill": true,
+      "text": "2"
+     },
+     {
+      "id": "o94",
+      "type": "shape",
+      "kind": "ellipse",
+      "x": 120,
+      "y": 160,
+      "w": 56,
+      "h": 56,
+      "color": "#5eb0ff",
+      "fill": true,
+      "text": "6"
+     },
+     {
+      "id": "o95",
+      "type": "shape",
+      "kind": "ellipse",
+      "x": 344,
+      "y": 160,
+      "w": 56,
+      "h": 56,
+      "color": "#5eb0ff",
+      "fill": true,
+      "text": "3"
+     },
+     {
+      "id": "o96",
+      "type": "shape",
+      "kind": "ellipse",
+      "x": 60,
+      "y": 250,
+      "w": 56,
+      "h": 56,
+      "color": "#5eb0ff",
+      "fill": true,
+      "text": "7"
+     },
+     {
+      "id": "o97",
+      "type": "shape",
+      "kind": "ellipse",
+      "x": 180,
+      "y": 250,
+      "w": 56,
+      "h": 56,
+      "color": "#5eb0ff",
+      "fill": true,
+      "text": "9"
+     },
+     {
+      "id": "o98",
+      "type": "shape",
+      "kind": "ellipse",
+      "x": 288,
+      "y": 250,
+      "w": 56,
+      "h": 56,
+      "color": "#5eb0ff",
+      "fill": true,
+      "text": "4"
+     },
+     {
+      "id": "o113",
+      "type": "arrow",
+      "x": 0,
+      "y": 0,
+      "a": [
+       260.0,
+       126
+      ],
+      "b": [
+       148.0,
+       160
+      ],
+      "bend": 0,
+      "color": "#e8ecf8",
+      "head": "none",
+      "from": {
+       "id": "o93",
+       "dx": 28.0,
+       "dy": 56,
+       "gap": 4,
+       "share": [
+        0.5,
+        1
+       ]
+      },
+      "to": {
+       "id": "o94",
+       "dx": 28.0,
+       "dy": 0,
+       "gap": 4,
+       "share": [
+        0.5,
+        0
+       ]
+      }
+     },
+     {
+      "id": "o114",
+      "type": "arrow",
+      "x": 0,
+      "y": 0,
+      "a": [
+       260.0,
+       126
+      ],
+      "b": [
+       372.0,
+       160
+      ],
+      "bend": 0,
+      "color": "#e8ecf8",
+      "head": "none",
+      "from": {
+       "id": "o93",
+       "dx": 28.0,
+       "dy": 56,
+       "gap": 4,
+       "share": [
+        0.5,
+        1
+       ]
+      },
+      "to": {
+       "id": "o95",
+       "dx": 28.0,
+       "dy": 0,
+       "gap": 4,
+       "share": [
+        0.5,
+        0
+       ]
+      }
+     },
+     {
+      "id": "o115",
+      "type": "arrow",
+      "x": 0,
+      "y": 0,
+      "a": [
+       148.0,
+       216
+      ],
+      "b": [
+       88.0,
+       250
+      ],
+      "bend": 0,
+      "color": "#e8ecf8",
+      "head": "none",
+      "from": {
+       "id": "o94",
+       "dx": 28.0,
+       "dy": 56,
+       "gap": 4,
+       "share": [
+        0.5,
+        1
+       ]
+      },
+      "to": {
+       "id": "o96",
+       "dx": 28.0,
+       "dy": 0,
+       "gap": 4,
+       "share": [
+        0.5,
+        0
+       ]
+      }
+     },
+     {
+      "id": "o116",
+      "type": "arrow",
+      "x": 0,
+      "y": 0,
+      "a": [
+       148.0,
+       216
+      ],
+      "b": [
+       208.0,
+       250
+      ],
+      "bend": 0,
+      "color": "#e8ecf8",
+      "head": "none",
+      "from": {
+       "id": "o94",
+       "dx": 28.0,
+       "dy": 56,
+       "gap": 4,
+       "share": [
+        0.5,
+        1
+       ]
+      },
+      "to": {
+       "id": "o97",
+       "dx": 28.0,
+       "dy": 0,
+       "gap": 4,
+       "share": [
+        0.5,
+        0
+       ]
+      }
+     },
+     {
+      "id": "o117",
+      "type": "arrow",
+      "x": 0,
+      "y": 0,
+      "a": [
+       372.0,
+       216
+      ],
+      "b": [
+       316.0,
+       250
+      ],
+      "bend": 0,
+      "color": "#e8ecf8",
+      "head": "none",
+      "from": {
+       "id": "o95",
+       "dx": 28.0,
+       "dy": 56,
+       "gap": 4,
+       "share": [
+        0.5,
+        1
+       ]
+      },
+      "to": {
+       "id": "o98",
+       "dx": 28.0,
+       "dy": 0,
+       "gap": 4,
+       "share": [
+        0.5,
+        0
+       ]
+      }
+     },
+     {
+      "id": "o118",
+      "type": "text",
+      "x": 450,
+      "y": 70,
+      "text": "Every parent is at most as large\nas its children.\n\nSo the smallest is on top.\nThe rest is **not** sorted."
+     },
+     {
+      "id": "o119",
+      "type": "array",
+      "x": 450,
+      "y": 250,
+      "name": "heap",
+      "str": false,
+      "cells": [
+       "2",
+       "6",
+       "3",
+       "7",
+       "9",
+       "4"
+      ],
+      "pointers": [],
+      "marks": [
+       0
+      ],
+      "base": 0
+     },
+     {
+      "id": "o120",
+      "type": "text",
+      "x": 0,
+      "y": 350,
+      "text": "| | Sorted list | Heap |\n|---|---|---|\n| See the smallest | $O(1)$ | $O(1)$ |\n| Add one | $O(n)$, others must move | $O(\\log n)$ |\n| Take the smallest | $O(1)$, if kept at the end | $O(\\log n)$ |"
+     }
+    ],
+    "view": {
+     "x": 90,
+     "y": 110,
+     "z": 1
+    }
+   }
+  },
+  {
+   "id": "ropes",
+   "type": "run",
+   "title": "Joining ropes",
+   "code": "import heapq\n\nn = int(input())\nheap = list(map(int, input().split()))\n\nheapq.heapify(heap)\ncost = 0\nwhile len(heap) > 1:\n    x = heapq.heappop(heap)\n    y = heapq.heappop(heap)\n    cost += x + y\n    heapq.heappush(heap, x + y)\nprint(cost)\n",
+   "input": "4\n6 2 4 3",
+   "show": "changes",
+   "notes": {
+    "6#1": {
+     "say": "Four ropes. Tying two together costs the sum of their lengths, and we want one rope for the lowest total."
+    },
+    "7#1": {
+     "ask": "Which two should we tie first?",
+     "say": "The two shortest. Whatever we tie first gets paid for again in every later knot."
+    },
+    "9#1": {
+     "say": "Look at the heap: 3, 6, 4. Not sorted, but the smallest is in front."
+    },
+    "11#1": {
+     "say": "$2 + 3 = 5$."
+    },
+    "12#1": {
+     "ask": "The new rope of length 5 goes back in. Which two come out next?",
+     "say": "4 and 5, for $9$."
+    },
+    "13#1": {
+     "say": "$5 + 9 + 15 = 29$. With a heap this takes $O(n \\log n)$. Searching for the two shortest each time would be $O(n^2)$."
+    }
+   }
+  },
+  {
+   "id": "choose",
+   "type": "board",
+   "title": "Which one?",
+   "board": {
+    "objs": [
+     {
+      "id": "o121",
+      "type": "text",
+      "x": 0,
+      "y": 0,
+      "text": "| You need | Python | C++ | Cost |\n|---|---|---|---|\n| Is it there? | `set` | `unordered_set` | $O(1)$ on average |\n| A value for each key | `dict` | `unordered_map` | $O(1)$ on average |\n| The smallest, again and again | `heapq` | `priority_queue` | $O(\\log n)$ |\n| Everything in order, while it changes | no built-in one | `set`, `map` | $O(\\log n)$ |"
+     },
+     {
+      "id": "o122",
+      "type": "text",
+      "x": 0,
+      "y": 330,
+      "text": "Two things to watch:\n- C++'s `priority_queue` gives the **largest** first.\n- Python's `heapq` gives the smallest. For the largest, store $-x$."
+     }
+    ],
+    "view": {
+     "x": 90,
+     "y": 110,
+     "z": 1
+    }
+   }
+  },
+  {
+   "id": "use",
+   "type": "board",
+   "title": "What to ask yourself",
+   "board": {
+    "objs": [
+     {
+      "id": "o123",
+      "type": "text",
+      "x": 0,
+      "y": 0,
+      "text": "Ask yourself what you keep looking for:\n- a certain value: a set or a dictionary\n- the smallest or largest: a heap"
+     },
+     {
+      "id": "o124",
+      "type": "text",
+      "x": 0,
+      "y": 120,
+      "text": "### Practice\n- [Distinct Numbers](https://cses.fi/problemset/task/1621): one line with a set\n- [Sum of Two Values](https://cses.fi/problemset/task/1640): the first page of this lesson\n- [Stick Divisions](https://cses.fi/problemset/task/1161): joining ropes, backwards\n- [Room Allocation](https://cses.fi/problemset/task/1164): who leaves first?"
+     }
+    ],
+    "view": {
+     "x": 90,
+     "y": 110,
+     "z": 1
+    }
+   }
+  }
+ ]
+}

@@ -1,0 +1,643 @@
+{
+ "name": "Stacks and queues",
+ "about": "Two simple ways to wait your turn, and what they can do. 8 pages, about 25 minutes live.",
+ "order": 4,
+ "pages": [
+  {
+   "id": "two",
+   "type": "board",
+   "title": "Two ways to wait",
+   "board": {
+    "objs": [
+     {
+      "id": "o66",
+      "type": "text",
+      "x": 0,
+      "y": 0,
+      "text": "### Stack\nLast in, first out. Like plates."
+     },
+     {
+      "id": "o67",
+      "type": "text",
+      "x": 420,
+      "y": 0,
+      "text": "### Queue\nFirst in, first out. Like a shop."
+     },
+     {
+      "id": "o60",
+      "type": "shape",
+      "kind": "rect",
+      "x": 20,
+      "y": 120,
+      "w": 130,
+      "h": 46,
+      "color": "#ffb547",
+      "fill": true,
+      "text": "**C**, last in"
+     },
+     {
+      "id": "o61",
+      "type": "shape",
+      "kind": "rect",
+      "x": 20,
+      "y": 172,
+      "w": 130,
+      "h": 46,
+      "color": "#5eb0ff",
+      "fill": true,
+      "text": "**B**"
+     },
+     {
+      "id": "o62",
+      "type": "shape",
+      "kind": "rect",
+      "x": 20,
+      "y": 224,
+      "w": 130,
+      "h": 46,
+      "color": "#5eb0ff",
+      "fill": true,
+      "text": "**A**, first in"
+     },
+     {
+      "id": "o68",
+      "type": "arrow",
+      "x": 0,
+      "y": 0,
+      "a": [
+       155,
+       136
+      ],
+      "b": [
+       240,
+       100
+      ],
+      "bend": 0,
+      "color": "#ffb547",
+      "head": "end",
+      "text": "out"
+     },
+     {
+      "id": "o63",
+      "type": "shape",
+      "kind": "rect",
+      "x": 440,
+      "y": 172,
+      "w": 72,
+      "h": 46,
+      "color": "#ffb547",
+      "fill": true,
+      "text": "**A**"
+     },
+     {
+      "id": "o64",
+      "type": "shape",
+      "kind": "rect",
+      "x": 518,
+      "y": 172,
+      "w": 72,
+      "h": 46,
+      "color": "#5eb0ff",
+      "fill": true,
+      "text": "**B**"
+     },
+     {
+      "id": "o65",
+      "type": "shape",
+      "kind": "rect",
+      "x": 596,
+      "y": 172,
+      "w": 72,
+      "h": 46,
+      "color": "#5eb0ff",
+      "fill": true,
+      "text": "**C**"
+     },
+     {
+      "id": "o69",
+      "type": "arrow",
+      "x": 0,
+      "y": 0,
+      "a": [
+       436,
+       195
+      ],
+      "b": [
+       350,
+       195
+      ],
+      "bend": 0,
+      "color": "#ffb547",
+      "head": "end",
+      "text": "out"
+     },
+     {
+      "id": "o70",
+      "type": "arrow",
+      "x": 0,
+      "y": 0,
+      "a": [
+       750,
+       195
+      ],
+      "b": [
+       672,
+       195
+      ],
+      "bend": 0,
+      "color": "#e8ecf8",
+      "head": "end",
+      "text": "in"
+     },
+     {
+      "id": "o71",
+      "type": "text",
+      "x": 0,
+      "y": 310,
+      "text": "| | Add | Take | Cost of each |\n|---|---|---|---|\n| Stack | `stack.append(x)` | `stack.pop()` | $O(1)$ |\n| Queue | `queue.append(x)` | `queue.popleft()` | $O(1)$ |"
+     },
+     {
+      "id": "o72",
+      "type": "text",
+      "x": 0,
+      "y": 450,
+      "text": "In C++: `stack` and `queue`, with `push` and `pop`."
+     }
+    ],
+    "view": {
+     "x": 90,
+     "y": 110,
+     "z": 1
+    }
+   }
+  },
+  {
+   "id": "brackets",
+   "type": "run",
+   "title": "Do the brackets match?",
+   "code": "s = input()\n\nopens = {\")\": \"(\", \"]\": \"[\", \"}\": \"{\"}\nstack = []\ngood = True\nfor i in range(len(s)):\n    if s[i] not in opens:\n        stack.append(s[i])\n    elif stack and stack[-1] == opens[s[i]]:\n        stack.pop()\n    else:\n        good = False\n        break\nprint(\"YES\" if good and not stack else \"NO\")\n",
+   "input": "([]{})",
+   "show": "changes",
+   "notes": {
+    "3#1": {
+     "say": "For each closing bracket, the one that opens it."
+    },
+    "4#1": {
+     "ask": "A closing bracket must match which opening one?",
+     "say": "The **latest** one still open. Last in, first out: that is a stack."
+    },
+    "8#2": {
+     "say": "Two brackets are waiting to be closed. The one we need first is on the right."
+    },
+    "10#1": {
+     "say": "`]` matches the `[` at the end, so that pair is done."
+    },
+    "10#3": {
+     "say": "The last one closes and nothing is waiting."
+    },
+    "14#1": {
+     "say": "An empty stack at the end means every bracket found its partner."
+    }
+   }
+  },
+  {
+   "id": "crossed",
+   "type": "run",
+   "title": "Crossed brackets",
+   "code": "s = input()\n\nopens = {\")\": \"(\", \"]\": \"[\", \"}\": \"{\"}\nstack = []\ngood = True\nfor i in range(len(s)):\n    if s[i] not in opens:\n        stack.append(s[i])\n    elif stack and stack[-1] == opens[s[i]]:\n        stack.pop()\n    else:\n        good = False\n        break\nprint(\"YES\" if good and not stack else \"NO\")\n",
+   "input": "([)]",
+   "show": "changes",
+   "notes": {
+    "4#1": {
+     "ask": "Two of each kind this time, `([)]`. Is counting them enough?",
+     "say": "Let's see what the stack says."
+    },
+    "12#1": {
+     "say": "`)` needs a `(`, but `[` is the latest one open. They cross, so it is wrong, even though the counts are equal."
+    },
+    "14#1": {
+     "say": "Counting would have said yes. The **order** matters, and the stack remembers it."
+    }
+   }
+  },
+  {
+   "id": "warmer",
+   "type": "run",
+   "title": "How long until it is warmer?",
+   "code": "n = int(input())\nt = list(map(int, input().split()))\n\nwait = [0] * n\nstack = []\nfor i in range(n):\n    while stack and t[stack[-1]] < t[i]:\n        j = stack.pop()\n        wait[j] = i - j\n    stack.append(i)\nprint(*wait)\n",
+   "input": "6\n5 3 1 4 2 6",
+   "show": "changes",
+   "notes": {
+    "4#1": {
+     "say": "For each day: how many days until a warmer one? 0 if it never comes."
+    },
+    "5#1": {
+     "say": "The stack holds the **days** still waiting for an answer."
+    },
+    "10#3": {
+     "say": "5, 3, 1: it only gets colder, so nobody has an answer yet."
+    },
+    "6#4": {
+     "ask": "Day 3 is 4 degrees. Who gets their answer?",
+     "say": "The days with 1 and 3 degrees. Day 0 had 5, so it keeps waiting."
+    },
+    "9#1": {
+     "say": "Day 2 waited 1 day."
+    },
+    "9#2": {
+     "say": "Day 1 waited 2 days."
+    },
+    "10#4": {
+     "say": "Look at the temperatures of the days on the stack: they never go up. That is why we only need to check the last one."
+    },
+    "6#6": {
+     "ask": "6 degrees. Who is still waiting after this?",
+     "say": "Nobody but day 5 itself."
+    },
+    "11#1": {
+     "say": "A loop inside a loop, but each day goes on the stack once and comes off at most once. So it is $O(n)$."
+    }
+   }
+  },
+  {
+   "id": "bfs",
+   "type": "run",
+   "title": "A queue explores in order",
+   "code": "from collections import deque\n\nn, m = map(int, input().split())\ng = [[] for _ in range(n)]\nfor _ in range(m):\n    a, b = map(int, input().split())\n    g[a].append(b)\n    g[b].append(a)\n\ndist = [-1] * n\ndist[0] = 0\nqueue = deque([0])\nwhile queue:\n    v = queue.popleft()\n    for u in g[v]:\n        if dist[u] == -1:\n            dist[u] = dist[v] + 1\n            queue.append(u)\nprint(*dist)\n",
+   "input": "6 6\n0 1\n0 2\n1 3\n2 3\n3 4\n4 5",
+   "show": "changes",
+   "notes": {
+    "10#1": {
+     "say": "How far is each node from node 0? We write $-1$ for \"not seen yet\"."
+    },
+    "12#1": {
+     "say": "Node 0 is 0 steps away, and it is the first in line."
+    },
+    "18#2": {
+     "say": "Its neighbours 1 and 2 are 1 step away. They join the queue in that order."
+    },
+    "17#3": {
+     "say": "From 1 we find 3, at distance 2."
+    },
+    "15#8": {
+     "ask": "2 is also next to 3. Do we change the distance of 3?",
+     "say": "No. It was reached already, and a later visit can't be shorter."
+    },
+    "19#1": {
+     "say": "This is **breadth-first search**. It looks at each edge twice, so it takes $O(n + m)$."
+    }
+   }
+  },
+  {
+   "id": "why",
+   "type": "board",
+   "title": "Why the distances are right",
+   "board": {
+    "objs": [
+     {
+      "id": "o73",
+      "type": "text",
+      "x": 0,
+      "y": 0,
+      "text": "The queue serves everyone at distance 1 before anyone at distance 2,\nand so on. It spreads like a ripple."
+     },
+     {
+      "id": "o74",
+      "type": "shape",
+      "kind": "ellipse",
+      "x": 10,
+      "y": 170,
+      "w": 60,
+      "h": 60,
+      "color": "#4fd69c",
+      "fill": true,
+      "text": "0"
+     },
+     {
+      "id": "o75",
+      "type": "shape",
+      "kind": "ellipse",
+      "x": 180,
+      "y": 115,
+      "w": 60,
+      "h": 60,
+      "color": "#5eb0ff",
+      "fill": true,
+      "text": "1"
+     },
+     {
+      "id": "o76",
+      "type": "shape",
+      "kind": "ellipse",
+      "x": 180,
+      "y": 225,
+      "w": 60,
+      "h": 60,
+      "color": "#5eb0ff",
+      "fill": true,
+      "text": "2"
+     },
+     {
+      "id": "o77",
+      "type": "shape",
+      "kind": "ellipse",
+      "x": 350,
+      "y": 170,
+      "w": 60,
+      "h": 60,
+      "color": "#ffb547",
+      "fill": true,
+      "text": "3"
+     },
+     {
+      "id": "o78",
+      "type": "shape",
+      "kind": "ellipse",
+      "x": 520,
+      "y": 170,
+      "w": 60,
+      "h": 60,
+      "color": "#ff7a86",
+      "fill": true,
+      "text": "4"
+     },
+     {
+      "id": "o79",
+      "type": "arrow",
+      "x": 0,
+      "y": 0,
+      "a": [
+       70,
+       200.0
+      ],
+      "b": [
+       180,
+       145.0
+      ],
+      "bend": 0,
+      "color": "#e8ecf8",
+      "head": "end",
+      "from": {
+       "id": "o74",
+       "dx": 60,
+       "dy": 30.0,
+       "gap": 4,
+       "share": [
+        1,
+        0.5
+       ]
+      },
+      "to": {
+       "id": "o75",
+       "dx": 0,
+       "dy": 30.0,
+       "gap": 4,
+       "share": [
+        0,
+        0.5
+       ]
+      }
+     },
+     {
+      "id": "o80",
+      "type": "arrow",
+      "x": 0,
+      "y": 0,
+      "a": [
+       70,
+       200.0
+      ],
+      "b": [
+       180,
+       255.0
+      ],
+      "bend": 0,
+      "color": "#e8ecf8",
+      "head": "end",
+      "from": {
+       "id": "o74",
+       "dx": 60,
+       "dy": 30.0,
+       "gap": 4,
+       "share": [
+        1,
+        0.5
+       ]
+      },
+      "to": {
+       "id": "o76",
+       "dx": 0,
+       "dy": 30.0,
+       "gap": 4,
+       "share": [
+        0,
+        0.5
+       ]
+      }
+     },
+     {
+      "id": "o81",
+      "type": "arrow",
+      "x": 0,
+      "y": 0,
+      "a": [
+       240,
+       145.0
+      ],
+      "b": [
+       350,
+       200.0
+      ],
+      "bend": 0,
+      "color": "#e8ecf8",
+      "head": "end",
+      "from": {
+       "id": "o75",
+       "dx": 60,
+       "dy": 30.0,
+       "gap": 4,
+       "share": [
+        1,
+        0.5
+       ]
+      },
+      "to": {
+       "id": "o77",
+       "dx": 0,
+       "dy": 30.0,
+       "gap": 4,
+       "share": [
+        0,
+        0.5
+       ]
+      }
+     },
+     {
+      "id": "o82",
+      "type": "arrow",
+      "x": 0,
+      "y": 0,
+      "a": [
+       240,
+       255.0
+      ],
+      "b": [
+       350,
+       200.0
+      ],
+      "bend": 0,
+      "color": "#e8ecf8",
+      "head": "end",
+      "line": "dashed",
+      "from": {
+       "id": "o76",
+       "dx": 60,
+       "dy": 30.0,
+       "gap": 4,
+       "share": [
+        1,
+        0.5
+       ]
+      },
+      "to": {
+       "id": "o77",
+       "dx": 0,
+       "dy": 30.0,
+       "gap": 4,
+       "share": [
+        0,
+        0.5
+       ]
+      }
+     },
+     {
+      "id": "o83",
+      "type": "arrow",
+      "x": 0,
+      "y": 0,
+      "a": [
+       410,
+       200.0
+      ],
+      "b": [
+       520,
+       200.0
+      ],
+      "bend": 0,
+      "color": "#e8ecf8",
+      "head": "end",
+      "from": {
+       "id": "o77",
+       "dx": 60,
+       "dy": 30.0,
+       "gap": 4,
+       "share": [
+        1,
+        0.5
+       ]
+      },
+      "to": {
+       "id": "o78",
+       "dx": 0,
+       "dy": 30.0,
+       "gap": 4,
+       "share": [
+        0,
+        0.5
+       ]
+      }
+     },
+     {
+      "id": "o84",
+      "type": "text",
+      "x": 8,
+      "y": 310,
+      "text": "start"
+     },
+     {
+      "id": "o85",
+      "type": "text",
+      "x": 178,
+      "y": 310,
+      "text": "1 step"
+     },
+     {
+      "id": "o86",
+      "type": "text",
+      "x": 346,
+      "y": 310,
+      "text": "2 steps"
+     },
+     {
+      "id": "o87",
+      "type": "text",
+      "x": 514,
+      "y": 310,
+      "text": "3 steps"
+     },
+     {
+      "id": "o88",
+      "type": "text",
+      "x": 0,
+      "y": 370,
+      "text": "So the **first** time we reach a node is along a shortest path.\n\nThis only works when every edge costs the same. With different costs\nyou need Dijkstra's algorithm, which uses a heap instead of a queue."
+     }
+    ],
+    "view": {
+     "x": 90,
+     "y": 110,
+     "z": 1
+    }
+   }
+  },
+  {
+   "id": "traps",
+   "type": "board",
+   "title": "Easy to get wrong",
+   "board": {
+    "objs": [
+     {
+      "id": "o89",
+      "type": "text",
+      "x": 0,
+      "y": 0,
+      "text": "- Taking from an **empty** stack or queue crashes. Check `if stack` first.\n- `list.pop(0)` works as a queue, but it moves every other item, which is $O(n)$ each time. Use `deque`.\n- In breadth-first search, mark a node when it **joins** the queue, not when it leaves. Otherwise the same node can join many times.\n- On a stack, keep **positions** rather than values when you need a distance."
+     }
+    ],
+    "view": {
+     "x": 90,
+     "y": 110,
+     "z": 1
+    }
+   }
+  },
+  {
+   "id": "use",
+   "type": "board",
+   "title": "When to think of them",
+   "board": {
+    "objs": [
+     {
+      "id": "o90",
+      "type": "text",
+      "x": 0,
+      "y": 0,
+      "text": "| The problem says | Try |\n|---|---|\n| nested, matching, undo the last one | a stack |\n| the next greater or smaller one | a stack that stays sorted |\n| fewest moves, each move costs the same | a queue (BFS) |\n| handle them in the order they came | a queue |"
+     },
+     {
+      "id": "o91",
+      "type": "text",
+      "x": 0,
+      "y": 220,
+      "text": "### Practice\n- [Regular Bracket Sequence](https://codeforces.com/problemset/problem/26/B): brackets, with a twist\n- [Nearest Smaller Values](https://cses.fi/problemset/task/1645): the temperature idea, looking left\n- [Message Route](https://cses.fi/problemset/task/1667): BFS, and print the path\n- [Labyrinth](https://cses.fi/problemset/task/1193): BFS on a grid"
+     }
+    ],
+    "view": {
+     "x": 90,
+     "y": 110,
+     "z": 1
+    }
+   }
+  }
+ ]
+}

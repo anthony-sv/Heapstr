@@ -2,6 +2,7 @@ import { readdirSync, readFileSync } from 'node:fs'
 import test, { after } from 'node:test'
 import assert from 'node:assert/strict'
 import { checkLesson, lessonFromFile, lessonToFile, settle, toFrames } from '../shared/lesson.ts'
+import { shippedLessons } from '../server/store.ts'
 import { cleanup, tracePython } from '../server/toolchains.ts'
 
 after(cleanup)
@@ -95,6 +96,10 @@ test('every shipped lesson is valid, runs, and has no note on a step that never 
       for (const k of Object.keys(p.notes)) assert.ok(keys.has(k), `${f}: ${p.title} has a note on missing step ${k}`)
     }
   }
+})
+
+test('shipped lessons are listed in teaching order', () => {
+  assert.deepEqual(shippedLessons().map(l => l.file), ['first-problem', 'complexity', 'sliding-window', 'stacks-queues', 'sets-heaps'].map(f => `${f}.json`))
 })
 
 test('index variables left over from reading the input are dropped', async () => {

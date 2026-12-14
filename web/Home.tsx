@@ -93,7 +93,7 @@ export function Home({ items, tools, notify, remove }: { items: Item[] | null; t
   const below = included.length > 0
   const nothing = name ? `Nothing here matches “${name}”.`
     : tab === 'board' ? 'No boards yet. Press New board below to draw something.'
-    : tab === 'lesson' ? `No lessons of your own yet. Press New lesson${below ? ', or open the one that comes with Heapstr' : ''}.`
+    : tab === 'lesson' ? `No lessons of your own yet. Press New lesson${below ? ', or open one that comes with Heapstr' : ''}.`
     : tab === 'problem' ? 'No problems yet. Paste one above.'
     : 'Paste a problem and you get its statement, its tests, your code and a whiteboard in one window. Boards and lessons start from a blank page.'
   return (

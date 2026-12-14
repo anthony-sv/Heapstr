@@ -1,0 +1,696 @@
+{
+ "name": "Your first contest problem",
+ "about": "From reading the statement to getting it accepted. 8 pages, about 20 minutes live.",
+ "order": 1,
+ "pages": [
+  {
+   "id": "contest",
+   "type": "board",
+   "title": "What a contest is",
+   "board": {
+    "objs": [
+     {
+      "id": "o6",
+      "type": "text",
+      "x": 0,
+      "y": 0,
+      "text": "You get a few problems and a couple of hours. For each one you write a\nprogram, and a **judge** runs it on tests you can't see."
+     },
+     {
+      "id": "o1",
+      "type": "shape",
+      "kind": "rect",
+      "x": 0,
+      "y": 110,
+      "w": 130,
+      "h": 76,
+      "color": "#5eb0ff",
+      "fill": true,
+      "text": "**Read**"
+     },
+     {
+      "id": "o2",
+      "type": "shape",
+      "kind": "rect",
+      "x": 210,
+      "y": 110,
+      "w": 130,
+      "h": 76,
+      "color": "#5eb0ff",
+      "fill": true,
+      "text": "**Think**"
+     },
+     {
+      "id": "o3",
+      "type": "shape",
+      "kind": "rect",
+      "x": 420,
+      "y": 110,
+      "w": 130,
+      "h": 76,
+      "color": "#5eb0ff",
+      "fill": true,
+      "text": "**Code**"
+     },
+     {
+      "id": "o4",
+      "type": "shape",
+      "kind": "rect",
+      "x": 630,
+      "y": 110,
+      "w": 130,
+      "h": 76,
+      "color": "#5eb0ff",
+      "fill": true,
+      "text": "**Submit**"
+     },
+     {
+      "id": "o5",
+      "type": "shape",
+      "kind": "ellipse",
+      "x": 625,
+      "y": 270,
+      "w": 140,
+      "h": 84,
+      "color": "#4fd69c",
+      "fill": true,
+      "text": "**Accepted**"
+     },
+     {
+      "id": "o7",
+      "type": "arrow",
+      "x": 0,
+      "y": 0,
+      "a": [
+       130,
+       148.0
+      ],
+      "b": [
+       210,
+       148.0
+      ],
+      "bend": 0,
+      "color": "#e8ecf8",
+      "head": "end",
+      "from": {
+       "id": "o1",
+       "dx": 130,
+       "dy": 38.0,
+       "gap": 4,
+       "share": [
+        1,
+        0.5
+       ]
+      },
+      "to": {
+       "id": "o2",
+       "dx": 0,
+       "dy": 38.0,
+       "gap": 4,
+       "share": [
+        0,
+        0.5
+       ]
+      }
+     },
+     {
+      "id": "o8",
+      "type": "arrow",
+      "x": 0,
+      "y": 0,
+      "a": [
+       340,
+       148.0
+      ],
+      "b": [
+       420,
+       148.0
+      ],
+      "bend": 0,
+      "color": "#e8ecf8",
+      "head": "end",
+      "from": {
+       "id": "o2",
+       "dx": 130,
+       "dy": 38.0,
+       "gap": 4,
+       "share": [
+        1,
+        0.5
+       ]
+      },
+      "to": {
+       "id": "o3",
+       "dx": 0,
+       "dy": 38.0,
+       "gap": 4,
+       "share": [
+        0,
+        0.5
+       ]
+      }
+     },
+     {
+      "id": "o9",
+      "type": "arrow",
+      "x": 0,
+      "y": 0,
+      "a": [
+       550,
+       148.0
+      ],
+      "b": [
+       630,
+       148.0
+      ],
+      "bend": 0,
+      "color": "#e8ecf8",
+      "head": "end",
+      "from": {
+       "id": "o3",
+       "dx": 130,
+       "dy": 38.0,
+       "gap": 4,
+       "share": [
+        1,
+        0.5
+       ]
+      },
+      "to": {
+       "id": "o4",
+       "dx": 0,
+       "dy": 38.0,
+       "gap": 4,
+       "share": [
+        0,
+        0.5
+       ]
+      }
+     },
+     {
+      "id": "o10",
+      "type": "arrow",
+      "x": 0,
+      "y": 0,
+      "a": [
+       695.0,
+       186
+      ],
+      "b": [
+       695.0,
+       270
+      ],
+      "bend": 0,
+      "color": "#4fd69c",
+      "head": "end",
+      "text": "right",
+      "from": {
+       "id": "o4",
+       "dx": 65.0,
+       "dy": 76,
+       "gap": 4,
+       "share": [
+        0.5,
+        1
+       ]
+      },
+      "to": {
+       "id": "o5",
+       "dx": 70.0,
+       "dy": 0,
+       "gap": 4,
+       "share": [
+        0.5,
+        0
+       ]
+      }
+     },
+     {
+      "id": "o11",
+      "type": "arrow",
+      "x": 0,
+      "y": 0,
+      "a": [
+       695.0,
+       186
+      ],
+      "b": [
+       275.0,
+       186
+      ],
+      "bend": -80,
+      "color": "#ff7a86",
+      "head": "end",
+      "text": "wrong: you may try again",
+      "line": "dashed",
+      "from": {
+       "id": "o4",
+       "dx": 65.0,
+       "dy": 76,
+       "gap": 4,
+       "share": [
+        0.5,
+        1
+       ]
+      },
+      "to": {
+       "id": "o2",
+       "dx": 65.0,
+       "dy": 76,
+       "gap": 4,
+       "share": [
+        0.5,
+        1
+       ]
+      }
+     },
+     {
+      "id": "o12",
+      "type": "text",
+      "x": 0,
+      "y": 390,
+      "text": "A program is right only if it passes **every** test, and does so in time."
+     }
+    ],
+    "view": {
+     "x": 90,
+     "y": 110,
+     "z": 1
+    }
+   }
+  },
+  {
+   "id": "statement",
+   "type": "board",
+   "title": "The problem",
+   "board": {
+    "objs": [
+     {
+      "id": "o13",
+      "type": "text",
+      "x": 0,
+      "y": 0,
+      "text": "A hiker wrote down the height at $n$ points along a trail.\n\nFind the longest stretch of points in a row where the trail **never goes down**."
+     },
+     {
+      "id": "o14",
+      "type": "text",
+      "x": 0,
+      "y": 150,
+      "text": "### Input\nFirst line: $n$, where $1 \\le n \\le 10^5$.\nSecond line: $n$ heights, each from $1$ to $10^9$.\n\n### Output\nOne number, the length of that stretch."
+     },
+     {
+      "id": "o15",
+      "type": "shape",
+      "kind": "rect",
+      "x": 560,
+      "y": 150,
+      "w": 220,
+      "h": 84,
+      "color": "#e8ecf8",
+      "fill": true,
+      "text": "`7`\n`3 5 5 8 2 4 6`"
+     },
+     {
+      "id": "o16",
+      "type": "text",
+      "x": 560,
+      "y": 114,
+      "text": "Example input"
+     },
+     {
+      "id": "o17",
+      "type": "shape",
+      "kind": "rect",
+      "x": 560,
+      "y": 290,
+      "w": 220,
+      "h": 60,
+      "color": "#e8ecf8",
+      "fill": true,
+      "text": "`4`"
+     },
+     {
+      "id": "o18",
+      "type": "text",
+      "x": 560,
+      "y": 254,
+      "text": "Example output"
+     }
+    ],
+    "view": {
+     "x": 90,
+     "y": 110,
+     "z": 1
+    }
+   }
+  },
+  {
+   "id": "reading",
+   "type": "board",
+   "title": "Read it like a lawyer",
+   "board": {
+    "objs": [
+     {
+      "id": "o19",
+      "type": "text",
+      "x": 0,
+      "y": 0,
+      "text": "Small words decide the answer. Before any code, find these three:"
+     },
+     {
+      "id": "o20",
+      "type": "shape",
+      "kind": "rect",
+      "x": 0,
+      "y": 60,
+      "w": 230,
+      "h": 84,
+      "color": "#ffb547",
+      "fill": true,
+      "text": "\"never goes **down**\""
+     },
+     {
+      "id": "o21",
+      "type": "text",
+      "x": 260,
+      "y": 87,
+      "text": "Staying level is fine, so `5 5` counts."
+     },
+     {
+      "id": "o22",
+      "type": "shape",
+      "kind": "rect",
+      "x": 0,
+      "y": 170,
+      "w": 230,
+      "h": 84,
+      "color": "#ffb547",
+      "fill": true,
+      "text": "\"points **in a row**\""
+     },
+     {
+      "id": "o23",
+      "type": "text",
+      "x": 260,
+      "y": 197,
+      "text": "You can't skip points."
+     },
+     {
+      "id": "o24",
+      "type": "shape",
+      "kind": "rect",
+      "x": 0,
+      "y": 280,
+      "w": 230,
+      "h": 84,
+      "color": "#ffb547",
+      "fill": true,
+      "text": "$n \\le 10^5$"
+     },
+     {
+      "id": "o25",
+      "type": "text",
+      "x": 260,
+      "y": 293,
+      "text": "Up to 100 000 points, so checking every pair\nof points would be too slow."
+     },
+     {
+      "id": "o26",
+      "type": "text",
+      "x": 0,
+      "y": 400,
+      "text": "Then solve the example **by hand**. If you don't get 4, read again."
+     }
+    ],
+    "view": {
+     "x": 90,
+     "y": 110,
+     "z": 1
+    }
+   }
+  },
+  {
+   "id": "hand",
+   "type": "board",
+   "title": "By hand",
+   "board": {
+    "objs": [
+     {
+      "id": "o27",
+      "type": "array",
+      "x": 20,
+      "y": 50,
+      "name": "h",
+      "str": false,
+      "cells": [
+       "3",
+       "5",
+       "5",
+       "8",
+       "2",
+       "4",
+       "6"
+      ],
+      "pointers": [],
+      "marks": [
+       0,
+       1,
+       2,
+       3
+      ],
+      "base": 0
+     },
+     {
+      "id": "o28",
+      "type": "arrow",
+      "x": 0,
+      "y": 0,
+      "a": [
+       41,
+       46
+      ],
+      "b": [
+       167,
+       46
+      ],
+      "bend": -34,
+      "color": "#4fd69c",
+      "head": "end",
+      "text": "4 points"
+     },
+     {
+      "id": "o29",
+      "type": "arrow",
+      "x": 0,
+      "y": 0,
+      "a": [
+       209,
+       46
+      ],
+      "b": [
+       293,
+       46
+      ],
+      "bend": -28,
+      "color": "#5eb0ff",
+      "head": "end",
+      "text": "3"
+     },
+     {
+      "id": "o30",
+      "type": "text",
+      "x": 0,
+      "y": 150,
+      "text": "Walk from left to right and keep two numbers:\n- `run`: how long the stretch ending **here** is\n- `best`: the longest one so far\n\nAt 8 → 2 the trail goes down, so a new stretch starts with length 1."
+     }
+    ],
+    "view": {
+     "x": 90,
+     "y": 110,
+     "z": 1
+    }
+   }
+  },
+  {
+   "id": "code",
+   "type": "run",
+   "title": "Now as a program",
+   "code": "n = int(input())\nh = list(map(int, input().split()))\n\nbest = run = 1\nfor i in range(1, n):\n    if h[i] >= h[i - 1]:\n        run += 1\n    else:\n        run = 1\n    best = max(best, run)\nprint(best)\n",
+   "input": "7\n3 5 5 8 2 4 6",
+   "show": "changes",
+   "notes": {
+    "4#1": {
+     "say": "One point on its own is already a stretch, so both start at 1."
+    },
+    "7#1": {
+     "say": "$5 \\ge 3$, so the stretch grows."
+    },
+    "7#2": {
+     "ask": "Now $5$ and $5$. Does the stretch go on?",
+     "say": "Yes. The trail must not go **down**, and level is not down. That is why the code says `>=`."
+    },
+    "9#1": {
+     "ask": "From 8 to 2. What happens to `run` and `best`?",
+     "say": "`run` starts again at 1. `best` keeps the 4: we never throw away the best we have seen."
+    },
+    "7#5": {
+     "say": "This stretch reached 3, which is not enough to beat 4."
+    },
+    "11#1": {
+     "say": "It prints 4, the same as by hand. We looked at each point once."
+    }
+   }
+  },
+  {
+   "id": "wrong",
+   "type": "run",
+   "title": "One character off",
+   "code": "n = int(input())\nh = list(map(int, input().split()))\n\nbest = run = 1\nfor i in range(1, n):\n    if h[i] > h[i - 1]:\n        run += 1\n    else:\n        run = 1\n    best = max(best, run)\nprint(best)\n",
+   "input": "7\n3 5 5 8 2 4 6",
+   "show": "changes",
+   "notes": {
+    "4#1": {
+     "say": "The same program, except that line 6 says `>` instead of `>=`."
+    },
+    "9#1": {
+     "ask": "$5$ and $5$ again. What does this version do?",
+     "say": "It starts over. It is solving a different problem: the trail must always go **up**."
+    },
+    "11#1": {
+     "say": "It prints 3, and the answer is 4. The judge would say **Wrong answer**. The example caught it, so always run the examples before you submit."
+    }
+   }
+  },
+  {
+   "id": "verdicts",
+   "type": "board",
+   "title": "What the judge can say",
+   "board": {
+    "objs": [
+     {
+      "id": "o31",
+      "type": "text",
+      "x": 0,
+      "y": 0,
+      "text": "| Verdict | What it means | Where to look |\n|---|---|---|\n| Accepted | Every test passed | The next problem |\n| Wrong answer | Some output was wrong | A small word you missed, or an edge case |\n| Time limit exceeded | Too slow | The limits, then the idea |\n| Runtime error | It crashed | An index off the end, or dividing by 0 |\n| Compilation error | It never started | The language you chose |"
+     },
+     {
+      "id": "o32",
+      "type": "text",
+      "x": 0,
+      "y": 330,
+      "text": "The judge doesn't show you the test, so you have to find it yourself."
+     }
+    ],
+    "view": {
+     "x": 90,
+     "y": 110,
+     "z": 1
+    }
+   }
+  },
+  {
+   "id": "edges",
+   "type": "board",
+   "title": "Before you submit",
+   "board": {
+    "objs": [
+     {
+      "id": "o33",
+      "type": "text",
+      "x": 0,
+      "y": 0,
+      "text": "Try the inputs the example forgot:"
+     },
+     {
+      "id": "o34",
+      "type": "array",
+      "x": 20,
+      "y": 50,
+      "name": "h",
+      "str": false,
+      "cells": [
+       "7"
+      ],
+      "pointers": [],
+      "marks": [],
+      "base": 0
+     },
+     {
+      "id": "o35",
+      "type": "text",
+      "x": 330,
+      "y": 58,
+      "text": "the smallest one: the answer is 1"
+     },
+     {
+      "id": "o36",
+      "type": "array",
+      "x": 20,
+      "y": 130,
+      "name": "h",
+      "str": false,
+      "cells": [
+       "4",
+       "4",
+       "4",
+       "4"
+      ],
+      "pointers": [],
+      "marks": [
+       0,
+       1,
+       2,
+       3
+      ],
+      "base": 0
+     },
+     {
+      "id": "o37",
+      "type": "text",
+      "x": 330,
+      "y": 138,
+      "text": "all the same: 4"
+     },
+     {
+      "id": "o38",
+      "type": "array",
+      "x": 20,
+      "y": 210,
+      "name": "h",
+      "str": false,
+      "cells": [
+       "9",
+       "6",
+       "3",
+       "1"
+      ],
+      "pointers": [],
+      "marks": [],
+      "base": 0
+     },
+     {
+      "id": "o39",
+      "type": "text",
+      "x": 330,
+      "y": 218,
+      "text": "always down: 1"
+     },
+     {
+      "id": "o40",
+      "type": "text",
+      "x": 0,
+      "y": 300,
+      "text": "And one with $n = 10^5$, to see that it is fast enough.\n\n### Practice\n- [Watermelon](https://codeforces.com/problemset/problem/4/A): short, with one edge case\n- [Weird Algorithm](https://cses.fi/problemset/task/1068): do exactly what it says\n- [Kefa and First Steps](https://codeforces.com/problemset/problem/580/A): this lesson, with money\n- [Repetitions](https://cses.fi/problemset/task/1069): the same idea on letters"
+     }
+    ],
+    "view": {
+     "x": 90,
+     "y": 110,
+     "z": 1
+    }
+   }
+  }
+ ]
+}

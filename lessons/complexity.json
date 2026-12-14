@@ -1,0 +1,323 @@
+{
+ "name": "Will it be fast enough?",
+ "about": "How to know before you write the code. 9 pages, about 25 minutes live.",
+ "order": 2,
+ "pages": [
+  {
+   "id": "question",
+   "type": "board",
+   "title": "Two programs, one answer",
+   "board": {
+    "objs": [
+     {
+      "id": "o41",
+      "type": "text",
+      "x": 0,
+      "y": 0,
+      "text": "A shop changes its price every day. Buy on one day, sell on a **later** one.\nWhat is the most you can earn?"
+     },
+     {
+      "id": "o42",
+      "type": "array",
+      "x": 20,
+      "y": 120,
+      "name": "p",
+      "str": false,
+      "cells": [
+       "5",
+       "2",
+       "6",
+       "1",
+       "8"
+      ],
+      "pointers": [],
+      "marks": [
+       3,
+       4
+      ],
+      "base": 0
+     },
+     {
+      "id": "o43",
+      "type": "arrow",
+      "x": 0,
+      "y": 0,
+      "a": [
+       167,
+       116
+      ],
+      "b": [
+       209,
+       116
+      ],
+      "bend": -26,
+      "color": "#4fd69c",
+      "head": "end"
+     },
+     {
+      "id": "o44",
+      "type": "text",
+      "x": 260,
+      "y": 128,
+      "text": "Buy at 1, sell at 8: you earn 7."
+     },
+     {
+      "id": "o45",
+      "type": "text",
+      "x": 0,
+      "y": 220,
+      "text": "We will write it twice. Both programs are right.\n\nOnly one of them survives $n = 200\\,000$."
+     }
+    ],
+    "view": {
+     "x": 90,
+     "y": 110,
+     "z": 1
+    }
+   }
+  },
+  {
+   "id": "slow",
+   "type": "run",
+   "title": "Try every pair",
+   "code": "n = int(input())\np = list(map(int, input().split()))\n\nbest = steps = 0\nfor i in range(n):\n    for j in range(i + 1, n):\n        steps += 1\n        best = max(best, p[j] - p[i])\nprint(best)\n",
+   "input": "5\n5 2 6 1 8",
+   "show": "changes",
+   "notes": {
+    "4#1": {
+     "say": "`steps` is only there to count how often the inner loop runs."
+    },
+    "6#1": {
+     "say": "Buy on day `i`, sell on day `j`."
+    },
+    "5#2": {
+     "ask": "Day 0 took 4 steps. How many will day 1 take?",
+     "say": "3. Each start has one fewer day after it."
+    },
+    "5#4": {
+     "say": "$4 + 3 + 2$ so far."
+    },
+    "9#1": {
+     "say": "The answer is 7, after $4 + 3 + 2 + 1 = 10$ steps for 5 prices."
+    }
+   }
+  },
+  {
+   "id": "fast",
+   "type": "run",
+   "title": "Remember the lowest",
+   "code": "n = int(input())\np = list(map(int, input().split()))\n\nbest = steps = 0\nlow = p[0]\nfor j in range(1, n):\n    steps += 1\n    best = max(best, p[j] - low)\n    low = min(low, p[j])\nprint(best)\n",
+   "input": "5\n5 2 6 1 8",
+   "show": "changes",
+   "notes": {
+    "5#1": {
+     "ask": "When we sell on day `j`, which earlier day would we want to have bought on?",
+     "say": "The cheapest one. So we only need to remember one number, `low`."
+    },
+    "9#1": {
+     "say": "2 is cheaper, so from now on we would have bought here."
+    },
+    "8#2": {
+     "say": "Sell at 6: $6 - 2 = 4$."
+    },
+    "9#3": {
+     "say": "1 is cheaper still. Our best stays 4, because buying cheap doesn't earn anything yet."
+    },
+    "8#4": {
+     "say": "$8 - 1 = 7$."
+    },
+    "10#1": {
+     "say": "The same answer in 4 steps instead of 10."
+    }
+   }
+  },
+  {
+   "id": "grow",
+   "type": "board",
+   "title": "Now let it grow",
+   "board": {
+    "objs": [
+     {
+      "id": "o46",
+      "type": "text",
+      "x": 0,
+      "y": 0,
+      "text": "A small example hides the difference. Real tests don't."
+     },
+     {
+      "id": "o47",
+      "type": "text",
+      "x": 0,
+      "y": 50,
+      "text": "| $n$ | every pair: $\\frac{n(n-1)}{2}$ | one pass: $n - 1$ |\n|---|---|---|\n| 5 | 10 | 4 |\n| 1 000 | 499 500 | 999 |\n| 200 000 | about $2 \\cdot 10^{10}$ | 199 999 |"
+     },
+     {
+      "id": "o48",
+      "type": "text",
+      "x": 0,
+      "y": 260,
+      "text": "A fast language does roughly $10^8$ simple steps a second.\n- every pair: over **3 minutes**\n- one pass: about **2 milliseconds**\n\nA faster computer doesn't fix that. A better idea does."
+     }
+    ],
+    "view": {
+     "x": 90,
+     "y": 110,
+     "z": 1
+    }
+   }
+  },
+  {
+   "id": "bigo",
+   "type": "board",
+   "title": "Big O: keep what matters",
+   "board": {
+    "objs": [
+     {
+      "id": "o49",
+      "type": "text",
+      "x": 0,
+      "y": 0,
+      "text": "We don't need the exact count, only how it **grows**.\nKeep the part that grows fastest and drop the numbers in front."
+     },
+     {
+      "id": "o50",
+      "type": "text",
+      "x": 0,
+      "y": 90,
+      "text": "| Steps | We write | If $n$ doubles |\n|---|---|---|\n| $3n + 10$ | $O(n)$ | 2 times the work |\n| $\\frac{n(n-1)}{2}$ | $O(n^2)$ | 4 times |\n| $n^3 + 500n$ | $O(n^3)$ | 8 times |\n| $\\log_2 n$ | $O(\\log n)$ | one more step |"
+     },
+     {
+      "id": "o51",
+      "type": "text",
+      "x": 0,
+      "y": 340,
+      "text": "Why drop the $500n$? At $n = 1000$ it is 500 000, next to a billion."
+     }
+    ],
+    "view": {
+     "x": 90,
+     "y": 110,
+     "z": 1
+    }
+   }
+  },
+  {
+   "id": "halve",
+   "type": "run",
+   "title": "Cutting in half",
+   "code": "n = int(input())\n\nsteps = 0\nwhile n > 1:\n    n //= 2\n    steps += 1\nprint(steps)\n",
+   "input": "1000",
+   "show": "changes",
+   "notes": {
+    "3#1": {
+     "ask": "We start at 1000 and halve until we reach 1. How many steps, roughly?",
+     "say": "Let's count them."
+    },
+    "5#4": {
+     "say": "Division here rounds down, so 125 becomes 62."
+    },
+    "7#1": {
+     "say": "9 steps for 1000. For a million it is 19, and for $10^{18}$ it is only 59. That is $O(\\log n)$, and it is why binary search is so quick."
+    }
+   }
+  },
+  {
+   "id": "limits",
+   "type": "board",
+   "title": "The limits are a hint",
+   "board": {
+    "objs": [
+     {
+      "id": "o52",
+      "type": "text",
+      "x": 0,
+      "y": 0,
+      "text": "Whoever wrote the problem chose $n$ so that the idea they have in mind fits.\nRead it backwards:"
+     },
+     {
+      "id": "o53",
+      "type": "text",
+      "x": 0,
+      "y": 80,
+      "text": "| $n$ up to | What usually fits in a second or two |\n|---|---|\n| 10 | $O(n!)$, try every order |\n| 20 | $O(2^n \\cdot n)$, try every subset |\n| 400 | $O(n^3)$ |\n| 5 000 | $O(n^2)$ |\n| 200 000 | $O(n \\log n)$, sorting |\n| 10 000 000 | $O(n)$ |\n| $10^{18}$ | $O(\\log n)$, or a formula |"
+     },
+     {
+      "id": "o54",
+      "type": "text",
+      "x": 0,
+      "y": 425,
+      "text": "This is for C++. Plain Python is often 20 to 50 times slower."
+     }
+    ],
+    "view": {
+     "x": 90,
+     "y": 110,
+     "z": 1
+    }
+   }
+  },
+  {
+   "id": "hidden",
+   "type": "board",
+   "title": "Loops you can't see",
+   "board": {
+    "objs": [
+     {
+      "id": "o55",
+      "type": "text",
+      "x": 0,
+      "y": 0,
+      "text": "One line can be a loop in disguise. With a list `a` of $n$ items:"
+     },
+     {
+      "id": "o56",
+      "type": "text",
+      "x": 0,
+      "y": 50,
+      "text": "| Looks like one step | Really | Instead |\n|---|---|---|\n| `x in a` | $O(n)$ | a set: $O(1)$ on average |\n| `a.pop(0)` | $O(n)$ | a `deque` and `popleft()` |\n| `a.insert(0, x)` | $O(n)$ | a `deque` and `appendleft(x)` |\n| `a[1:]` | $O(n)$, it copies | an index that moves |\n| `sorted(a)` | $O(n \\log n)$ | sort once, outside the loop |"
+     },
+     {
+      "id": "o57",
+      "type": "text",
+      "x": 0,
+      "y": 310,
+      "text": "Put any of these inside a loop over $n$ and you are back at $O(n^2)$ or worse."
+     }
+    ],
+    "view": {
+     "x": 90,
+     "y": 110,
+     "z": 1
+    }
+   }
+  },
+  {
+   "id": "use",
+   "type": "board",
+   "title": "Do this every time",
+   "board": {
+    "objs": [
+     {
+      "id": "o58",
+      "type": "text",
+      "x": 0,
+      "y": 0,
+      "text": "1. Read the limits **before** you look for an idea.\n2. Think of a simple solution and count its steps for the largest $n$.\n3. Under about $10^8$? Write it. A simple solution that fits is the best one.\n4. Over? Ask what you are working out again and again."
+     },
+     {
+      "id": "o59",
+      "type": "text",
+      "x": 0,
+      "y": 170,
+      "text": "### Practice\n- [Missing Number](https://cses.fi/problemset/task/1083): can you avoid the second loop?\n- [Increasing Array](https://cses.fi/problemset/task/1094): one pass is enough\n- [Maximum Subarray Sum](https://cses.fi/problemset/task/1643): from $O(n^3)$ all the way to $O(n)$"
+     }
+    ],
+    "view": {
+     "x": 90,
+     "y": 110,
+     "z": 1
+    }
+   }
+  }
+ ]
+}

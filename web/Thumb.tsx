@@ -4,6 +4,7 @@ import { curveOf } from './board/arrows.ts'
 import { bounds, box, CELL, drawOrder, isErased, R } from './board/model.ts'
 import type { Obj, StrokeObj } from './board/model.ts'
 import { outline, strokeOf, textArea } from './board/shapes.ts'
+import { forest, hullOf, ROW, treeOf, UNIT } from './board/structures.ts'
 import { markColor, penColor } from './theme.ts'
 
 /** Formulas and Markdown as plain words; nobody reads them at this size. */
@@ -54,6 +55,37 @@ function Mini({ o }: { o: Obj }) {
         </g>
       )
     }
+    case 'seg': {
+      const t = treeOf(o)
+      return (
+        <g transform={`translate(${o.x} ${o.y})`}>
+          {t.bars.filter(b => !b.leaf).map(b => <g key={b.id}><rect x={b.l * CELL + 3} y={b.row * ROW} width={(b.r - b.l + 1) * CELL - 5} height={33} rx={7} className={b.use === 'take' ? 't-cell on' : 't-node'} /><text x={((b.l + b.r + 1) / 2) * CELL} y={b.row * ROW + 22} className="t-mono mid">{b.value.slice(0, 4 * (b.r - b.l + 1))}</text></g>)}
+          {o.cells.map((c, i) => <g key={i}><rect x={i * CELL} y={t.rows * ROW} width={CELL} height={CELL} className={`t-cell${t.bars.some(b => b.leaf && b.l === i && b.use === 'take') ? ' on' : ''}`} /><text x={i * CELL + CELL / 2} y={t.rows * ROW + CELL / 2 + 6} className="t-mono mid">{c.slice(0, 4)}</text></g>)}
+        </g>
+      )
+    }
+    case 'dsu': {
+      const { at, table } = forest(o)
+      return (
+        <g transform={`translate(${o.x} ${o.y})`}>
+          {o.parent.map((p, i) => { const a = at[i]!, b = at[p - 1]; return b && p !== i + 1 ? <line key={i} x1={a.x} y1={a.y} x2={b.x} y2={b.y} className="t-edge" /> : null })}
+          {at.map((p, i) => <g key={i}><circle cx={p.x} cy={p.y} r={R} className="t-node" /><text x={p.x} y={p.y + 5} className="t-mono mid">{i + 1}</text></g>)}
+          {[o.parent, o.size].map((v, r) => v.map((x, i) => <g key={`${r},${i}`}><rect x={i * CELL} y={table + r * CELL} width={CELL} height={CELL} className="t-cell" /><text x={i * CELL + CELL / 2} y={table + r * CELL + 27} className="t-mono mid">{x}</text></g>))}
+        </g>
+      )
+    }
+    case 'points': {
+      const at = ([x, y]: [number, number]) => `${(x - o.x0) * UNIT} ${(o.y1 - y) * UNIT}`
+      const x = Math.max(o.x0, 0), y = Math.max(o.y0, 0)
+      return (
+        <g transform={`translate(${o.x} ${o.y})`}>
+          <path d={`M${at([x, o.y1])}L${at([x, o.y0])}M${at([o.x0, y])}L${at([o.x1, y])}`} className="t-edge" />
+          {o.hull && o.pts.length > 1 && <path d={`M${hullOf(o.pts).map(at).join('L')}Z`} className="t-node" />}
+          {o.edges.map(([a, b], i) => (o.pts[a] && o.pts[b] ? <path key={i} d={`M${at(o.pts[a])}L${at(o.pts[b])}`} className="t-edge" /> : null))}
+          {o.pts.map((p, i) => <circle key={i} cx={(p[0] - o.x0) * UNIT} cy={(o.y1 - p[1]) * UNIT} r={6} className="t-mono" />)}
+        </g>
+      )
+    }
     case 'vars': return <text x={o.x} y={o.y + 22} className="t-mono">{o.vars.map(([k, v]) => `${k} = ${v}`).join('   ')}</text>
     case 'text': return <text className="t-note">{noteLines(o.text).map((l, i) => <tspan key={i} x={o.x} y={o.y + 20 + i * 27} className={l.bold ? 'b' : ''}>{l.text}</tspan>)}</text>
     case 'stroke': return <>{pieces(o).map((d, i) => <path key={i} d={d} className={`t-ink${o.hl ? ' hl' : ''}`} style={{ stroke: o.hl ? markColor(o.color) : penColor(o.color) }} />)}</>
@@ -68,7 +100,7 @@ function Mini({ o }: { o: Obj }) {
   }
 }
 
-const noteLines = (text: string) => text.split('\n').filter(l => l.trim() && !/^\|[-| ]+\|$/.test(l)).slice(0, 12).map(l => ({ bold: /^#+ |^\*\*/.test(l), text: plain(l.replace(/^#+ /, '').replace(/^- /, '• ')).slice(0, 60) }))
+const noteLines = (text: string) => text.split('\n').filter(l => l.trim() && !/^\|[-| ]+\|$/.test(l)).slice(0, 12).map(l => ({ bold: /^#+ |^\*\*/.test(l), text: plain(l.replace(/^#+ /, '').replace(/^- /, '• ').replace(/^\|\s*|\s*\|$/g, '').replace(/\s*\|\s*/g, '   ')).slice(0, 90) }))
 /** Notes are measured by what's drawn here, not by their Markdown. */
 const size = (o: Obj) => {
   if (o.type !== 'text') return box(o)

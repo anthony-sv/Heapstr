@@ -1,6 +1,7 @@
 {
  "name": "Two pointers and sliding window",
  "about": "Why a loop inside a loop can still be fast. 7 pages, about 15 minutes live.",
+ "order": 3,
  "pages": [
   {
    "id": "question",
