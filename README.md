@@ -22,11 +22,17 @@ When a C++ solution fails a test, **Debug run** tries it again with checks for b
 
 When a problem accepts several answers, write a small checker in any of the languages and Heapstr uses it to judge both tests and stress tests. Checkers made with `testlib.h` work too if you put a copy of it in `workspace/`.
 
+## A library
+
+60 C++ snippets and a few in Python, from a Fenwick tree to link-cut trees, general matching and polynomial multiplication. **Insert** puts one above `main`, along with anything it needs. The algorithms are tested against slow versions of themselves.
+
+Save your own next to them, or point **My folder** at code you already keep. They are ordinary files in [`library/`](library) and `workspace/_library/`, so they can be used without Heapstr too.
+
 ## Just a whiteboard
 
 A board doesn't need a problem. Use one to work out an idea or explain it to someone. Arrows hold on to nodes, cells and figures, and follow them when you move things. Notes and labels take Markdown and LaTeX, and code blocks run where they stand.
 
-Arrays can become segment trees or Fenwick trees that show which nodes a range uses. There is also union-find, with path compression as a separate step, and a grid for points, lines and convex hulls.
+Arrays can become segment trees or Fenwick trees that show which nodes a range uses. There is also union-find, tries with suffix links, flow networks that find one path at a time, subsets of a bitmask, and a grid for points, lines and convex hulls.
 
 Write an algorithm in a Python block, use your drawing as its input, and **Step through** draws its variables after every line.
 

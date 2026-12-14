@@ -8,6 +8,7 @@ import type { Notify } from './common.ts'
 import { Dock, Orb } from './Dock.tsx'
 import { Icon } from './icons.tsx'
 import type { IconName } from './icons.tsx'
+import { Library } from './Library.tsx'
 import { setTheme, useDark } from './theme.ts'
 import { Thumb } from './Thumb.tsx'
 
@@ -22,6 +23,7 @@ export function Home({ items, tools, notify, remove }: { items: Item[] | null; t
   const [tab, setTab] = useState<Tab>('all')
   const [busy, setBusy] = useState(false)
   const dark = useDark()
+  const [library, setLibrary] = useState(false)
   const [over, setOver] = useState(false)
   const [ready, setReady] = useState<Ready[]>([])
   const file = useRef<HTMLInputElement>(null)
@@ -75,6 +77,7 @@ export function Home({ items, tools, notify, remove }: { items: Item[] | null; t
   useEffect(() => {
     const on = (e: ClipboardEvent) => {
       const text = e.clipboardData?.getData('text/plain') ?? ''
+      if ((e.target as HTMLElement).closest?.('dialog')) return
       // A single line pasted into the field is a name or a search.
       if ((e.target as HTMLElement).closest?.('input') && !text.trim().includes('\n') && !isLink(text)) return
       e.preventDefault()
@@ -159,10 +162,12 @@ export function Home({ items, tools, notify, remove }: { items: Item[] | null; t
           <Orb icon="pen" label="New board" text tint disabled={busy} onClick={() => start('board')} />
           <Orb icon="lesson" label="New lesson" text tint disabled={busy} onClick={() => start('lesson')} />
           <Orb icon="open" label="Open file" text tint onClick={() => file.current!.click()} />
+          <Orb icon="library" label="Library" text tint onClick={() => setLibrary(true)} />
           <i />
           <Orb icon={dark ? 'sun' : 'moon'} label={dark ? 'Light' : 'Dark'} text onClick={() => setTheme(dark ? 'light' : 'dark')} />
         </Dock>
       </div>
+      {library && <Library lang="cpp" onClose={() => setLibrary(false)} />}
     </main>
   )
 }

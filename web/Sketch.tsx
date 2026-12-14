@@ -4,6 +4,7 @@ import { api, Saver } from './api.ts'
 import { Board } from './board/Board.tsx'
 import type { BoardData } from './board/model.ts'
 import { Icon } from './icons.tsx'
+import { Library } from './Library.tsx'
 import { Palette } from './Palette.tsx'
 import type { Action } from './Palette.tsx'
 
@@ -13,6 +14,7 @@ export function Sketch({ initial, tools, problems, onLeave, onConvert, remove, o
 }) {
   const [name, setName] = useState(initial.name)
   const [palette, setPalette] = useState(false)
+  const [library, setLibrary] = useState(false)
   const saver = useMemo(() => new Saver(), [])
   saver.onError = e => onError(`Not saved: ${e.message}`)
   const path = `problems/${initial.id}`
@@ -38,6 +40,7 @@ export function Sketch({ initial, tools, problems, onLeave, onConvert, remove, o
   }
   const actions: Action[] = [
     { label: 'Turn into a problem', run: () => void convert() },
+    { label: 'Open the library', run: () => setLibrary(true) },
     { label: 'Delete this board', run: () => void saver.flush().then(() => { location.hash = ''; remove(initial.id, name || 'Untitled') }) },
     { label: 'Back to home', run: () => { location.hash = '' } },
     ...problems.filter(q => q.id !== initial.id).map(q => ({ label: `Open: ${q.name}`, run: () => { location.hash = q.id } })),
@@ -54,6 +57,7 @@ export function Sketch({ initial, tools, problems, onLeave, onConvert, remove, o
       </header>
       <div className="sketch"><Board tools={tools} initial={initial.board as BoardData | null} onSave={save} onMakeTest={() => {}} canMakeTest={false} /></div>
       {palette && <Palette actions={actions} onClose={() => setPalette(false)} />}
+      {library && <Library lang="cpp" onClose={() => setLibrary(false)} />}
     </div>
   )
 }

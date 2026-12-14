@@ -5,6 +5,7 @@ import { extname, join, normalize, resolve, sep } from 'node:path'
 import type { Lang, Slot } from '../shared/types.ts'
 import { generateOne, runScratch, runTests, stress } from './judge.ts'
 import { openInEditor } from './open.ts'
+import { readLibrary, removeSnippet, saveSnippet, setFolder } from './library.ts'
 import * as store from './store.ts'
 import { canDebug, cleanup, debugCpp, langOf, listToolchains, tracePython } from './toolchains.ts'
 
@@ -84,6 +85,20 @@ async function api(req: IncomingMessage, res: ServerResponse, path: string) {
     const b = await body(req)
     if (typeof b.toolchain !== 'string' || typeof b.code !== 'string' || typeof b.input !== 'string') throw new Bad(400, 'Bad code')
     return json(res, await runScratch(b.toolchain, b.code, b.input))
+  }
+  if (a === 'library') {
+    if (!id && is('GET')) return json(res, readLibrary())
+    const b = await body(req)
+    const text = (...keys: string[]) => { if (keys.some(k => typeof b[k] !== 'string')) throw new Bad(400, 'Bad snippet') }
+    try {
+      if (id === 'folder' && is('PUT')) { text('path'); return json(res, setFolder(b.path)) }
+      if (id === 'own' && is('PUT')) {
+        text('title', 'about', 'code')
+        if (!store.LANGS.includes(b.lang) || !Array.isArray(b.needs) || !b.needs.every((n: unknown) => typeof n === 'string' && /^[\w./-]+$/.test(n)) || (b.file !== undefined && typeof b.file !== 'string')) throw new Bad(400, 'Bad snippet')
+        return json(res, { file: saveSnippet(b) })
+      }
+      if (id === 'own' && is('DELETE')) { text('file'); removeSnippet(b.file); return json(res, {}) }
+    } catch (e) { throw e instanceof Bad ? e : new Bad(400, (e as Error).message) }
   }
   if (a === 'trash' && id && is('POST')) return json(res, store.restore(id))
   if (a === 'problems') {

@@ -40,7 +40,10 @@ const colors = syntaxHighlighting(HighlightStyle.define([
   { tag: t.invalid, color: 'var(--bad)' },
 ]))
 
-export function Editor({ lang, initial, onChange, onRun, jump }: { lang: Lang; initial: string; onChange: (s: string) => void; onRun: () => void; /** a line to go to; a new object goes there again */ jump?: { line: number } | null }) {
+export type Put = { from: number; to: number; text: string }
+const placed = new WeakSet<Put>()
+
+export function Editor({ lang, initial, onChange, onRun, jump, put, picked, readOnly }: { lang: Lang; initial: string; onChange: (s: string) => void; onRun: () => void; /** a line to go to; a new object goes there again */ jump?: { line: number } | null; /** text to put in, once for each object */ put?: Put | null; /** always holds the selected text */ picked?: { current: string }; readOnly?: boolean }) {
   const host = useRef<HTMLDivElement>(null)
   const shown = useRef<EditorView>(null)
   const cb = useRef({ onChange, onRun })
@@ -55,8 +58,9 @@ export function Editor({ lang, initial, onChange, onRun, jump }: { lang: Lang; i
         extensions: [
           Prec.highest(keymap.of([{ key: 'Mod-Enter', run: () => { cb.current.onRun(); return true } }])),
           basicSetup, keymap.of([indentWithTab]), indentUnit.of('    '), EditorState.tabSize.of(4), LANG[lang](), look.of(theme(isDark())), colors,
+          ...(readOnly ? [EditorState.readOnly.of(true)] : []),
           EditorView.contentAttributes.of({ 'aria-label': 'Code' }),
-          EditorView.updateListener.of(u => { if (u.docChanged) cb.current.onChange(u.state.doc.toString()) }),
+          EditorView.updateListener.of(u => { if (u.docChanged) cb.current.onChange(u.state.doc.toString()); if (picked && u.selectionSet) { const { from, to } = u.state.selection.main; picked.current = u.state.sliceDoc(from, to) } }),
         ],
       }),
     })
@@ -71,5 +75,14 @@ export function Editor({ lang, initial, onChange, onRun, jump }: { lang: Lang; i
     view.dispatch({ selection: { anchor: from, head: to }, effects: EditorView.scrollIntoView(from, { y: 'center' }) })
     view.focus()
   }, [jump])
+  useEffect(() => {
+    const view = shown.current
+    if (!put || !view || placed.has(put)) return
+    placed.add(put)
+    const { from, to, text } = put, end = view.state.doc.length
+    view.dispatch({ changes: { from: Math.min(from, end), to: Math.min(to, end), insert: text }, userEvent: 'input.paste' })
+    view.dispatch({ selection: { anchor: from }, effects: EditorView.scrollIntoView(from, { y: 'start', yMargin: 30 }) })
+    view.focus()
+  }, [put])
   return <div className="editor" ref={host} />
 }

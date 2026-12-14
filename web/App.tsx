@@ -11,6 +11,10 @@ import type { BoardHandle } from './board/Board.tsx'
 import type { BoardData } from './board/model.ts'
 import { ContextStrip, Setup, understand } from './Context.tsx'
 import { Editor } from './Editor.tsx'
+import type { Put } from './Editor.tsx'
+import { isWhole, placeSnippet } from '../shared/snippet.ts'
+import type { Snippet } from '../shared/snippet.ts'
+import { fetchLibrary, Library } from './Library.tsx'
 import { CHECKERS, GENERATORS, TEMPLATES } from './templates.ts'
 import { Icon } from './icons.tsx'
 import { Palette } from './Palette.tsx'
@@ -121,6 +125,12 @@ function Workspace({ id, tools, problems, notify, remove, converted }: OpenProps
   const [palette, setPalette] = useState(false)
   const [rev, setRev] = useState(0)
   const [jump, setJump] = useState<{ line: number; slot: Slot } | null>(null)
+  const [put, setPut] = useState<Put & { slot: Slot } | null>(null)
+  /** open, and perhaps with code to save as a new snippet */
+  const [library, setLibrary] = useState<{ start?: string } | null>(null)
+  const [snippets, setSnippets] = useState<Snippet[]>([])
+  const picked = useRef('')
+  useEffect(() => { if (!library) fetchLibrary().then(l => setSnippets(l.snippets), () => { /* only missing from the commands */ }) }, [library])
   const [debuggable, setDebuggable] = useState(false)
   const [onSave, setOnSave] = useState(() => localStorage.getItem('run-on-save') !== 'off')
   const board = useRef<BoardHandle>(null)
@@ -326,6 +336,14 @@ function Workspace({ id, tools, problems, notify, remove, converted }: OpenProps
       if (r.line) { setSlot(which); setJump({ line: r.line, slot: which }) }
     } catch (e) { notify(message(e)) } finally { setBusy(null) }
   }
+  const insertSnippet = (s: Snippet, all: Snippet[]) => {
+    const now = p.code[slot][lang] ?? STARTERS[slot][lang]
+    if (isWhole(s)) return setPut({ from: 0, to: now.length, text: s.code, slot })
+    const place = placeSnippet(s, all, now)
+    if (!place) return notify(`${s.title} is already in your code.`)
+    setJump(null)
+    setPut({ from: place.at, to: place.at, text: place.text, slot })
+  }
   const openInVSCode = async () => {
     try {
       await saver.flush()
@@ -433,6 +451,8 @@ function Workspace({ id, tools, problems, notify, remove, converted }: OpenProps
     { label: 'Stress test against brute force', hint: 'Ctrl Shift Enter', run: () => void startStress() },
     { label: p.checker === 'custom' ? 'Edit the checker' : 'Use a custom checker', run: () => setChecker('custom') },
     { label: p.inputs === 'custom' ? 'Edit the generator' : 'Write your own generator', run: () => setInputs('custom') },
+    { label: 'Open the library', run: () => setLibrary({}) },
+    ...(picked.current.trim() ? [{ label: 'Save the selected code to my library', run: () => setLibrary({ start: picked.current }) }] : []),
     { label: 'Open in VS Code', run: () => void openInVSCode() },
     { label: onSave ? "Don't run the tests when I save in another editor" : 'Run the tests when I save in another editor', run: () => { localStorage.setItem('run-on-save', onSave ? 'off' : 'on'); setOnSave(!onSave) } },
     { label: 'Read the statement', run: () => setView('statement') },
@@ -444,6 +464,7 @@ function Workspace({ id, tools, problems, notify, remove, converted }: OpenProps
     { label: 'Delete this problem', run: () => void saver.flush().then(() => { location.hash = ''; remove(id, p.name || 'Untitled') }) },
     { label: 'All problems', run: () => { location.hash = '' } },
     ...problems.filter(q => q.id !== id).map(q => ({ label: `Open: ${q.name}`, run: () => { location.hash = q.id } })),
+    ...snippets.filter(s => s.lang === lang && !isWhole(s)).map(s => ({ label: `Insert: ${s.title}`, run: () => insertSnippet(s, snippets) })),
   ]
   const passed = p.tests.filter(t => results[t.id]?.verdict === 'AC').length
   const ran = Object.keys(results).length
@@ -474,12 +495,13 @@ function Workspace({ id, tools, problems, notify, remove, converted }: OpenProps
         <div className="right" ref={right} style={{ gridTemplateRows: `minmax(0, ${share}fr) minmax(0, ${1 - share}fr)` }}>
           <section className="code" aria-label="Code">
             <div className="tabs">
-              {slots.map(s => <button key={s} className={`tab${slot === s ? ' on' : ''}`} aria-pressed={slot === s} onClick={() => { setJump(null); setSlot(s) }}>{NAMES[s]}</button>)}
+              {slots.map(s => <button key={s} className={`tab${slot === s ? ' on' : ''}`} aria-pressed={slot === s} onClick={() => { setJump(null); picked.current = ''; setSlot(s) }}>{NAMES[s]}</button>)}
               <span className="grow" />
+              <button className="tab" title="Ready-made code, and your own" onClick={() => setLibrary({})}>Library</button>
               <button className="tab" title="Open this problem's folder in VS Code" onClick={() => void openInVSCode()}>VS Code</button>
               <select aria-label="Language" value={p.toolchain[slot]} onChange={e => setTool(e.target.value)}>{tools.map(t => <option key={t.id} value={t.id}>{t.label}</option>)}</select>
             </div>
-            <Editor key={`${slot}:${lang}:${rev}`} lang={lang} initial={text} onChange={setCode} onRun={() => void run()} jump={jump?.slot === slot ? jump : null} />
+            <Editor key={`${slot}:${lang}:${rev}`} lang={lang} initial={text} onChange={setCode} onRun={() => void run()} jump={jump?.slot === slot ? jump : null} put={put?.slot === slot ? put : null} picked={picked} />
           </section>
           <section className="bottom" aria-label="Statement and tests">
             <div className="divider" role="separator" aria-orientation="horizontal" aria-label="Resize code and statement" aria-valuemin={15} aria-valuemax={85} aria-valuenow={Math.round(share * 100)} tabIndex={0}
@@ -505,6 +527,7 @@ function Workspace({ id, tools, problems, notify, remove, converted }: OpenProps
         </div>
       </div>
       {palette && <Palette actions={actions} onClose={() => setPalette(false)} />}
+      {library && <Library lang={lang} into={{ lang, insert: insertSnippet }} start={library.start} onClose={() => setLibrary(null)} />}
     </div>
   )
 }
