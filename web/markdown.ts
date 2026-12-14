@@ -47,3 +47,5 @@ md.renderer.rules.link_open = (tokens, i, options, _env, self) => {
 }
 
 export const renderNote = (text: string): string => md.render(text)
+/** For short labels: bold, code and math, but "+ 3" stays "+ 3" instead of becoming a list. */
+export const renderLabel = (text: string): string => md.renderInline(text)

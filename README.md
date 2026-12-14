@@ -67,11 +67,16 @@ So far it has only been tested on Windows 11. It should work on macOS and Linux;
 | Ctrl+Enter | Run |
 | Ctrl+Shift+Enter | Stress test |
 | Ctrl+K | Commands, light and dark mode, and a calculator: `inv 3 998244353`, `C 50 25`, `factor 360360` |
-| V P T E H | Select, pen, text, eraser, pan |
+| V P A S T E H | Select, pen, arrow, figure, text, eraser, pan |
+| Shift while drawing a figure | Make it a true circle or square |
+| Enter, or double-click, on a figure or arrow | Type on it. `$math$` works; Enter finishes |
+| P again | Switch between the pen and the highlighter |
 | E again | Switch between erasing part of a drawing and deleting all of it |
 | I, with the pen | Pick a colour from the screen (Chrome and Edge) |
 | [ and ] | Eraser size |
 | C | Add a code block |
+| Ctrl+D | Duplicate what's selected |
+| Right-click something | Bring to front, send to back, lock, duplicate, delete |
 | Drag from the dock | Place an array, graph, tree, grid, table or code where you drop it |
 | F | Zoom to fit |
 | Shift+drag between nodes | Add or remove an edge |

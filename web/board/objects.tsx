@@ -2,9 +2,10 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import type { PointerEvent as RPointer, ReactNode } from 'react'
 import { arrayFacts, CELL, distances, graphFacts, layout, prefixSums, R, sortCells, uid } from './model.ts'
 import { renderNote } from '../markdown.ts'
+import { SIDES } from './shapes.ts'
 import type { ArrayObj, GraphObj, GridObj, Obj, TextObj, VarsObj } from './model.ts'
 
-export type Tool = 'select' | 'pen' | 'text' | 'erase' | 'rub' | 'pan'
+export type Tool = 'select' | 'pen' | /** highlighter */ 'mark' | 'arrow' | 'shape' | 'text' | 'erase' | 'rub' | 'pan'
 type Props<T> = {
   o: T
   tool: Tool
@@ -212,7 +213,7 @@ export function TextView({ o, change, remove }: Props<TextObj>) {
 }
 
 /** The tools that make sense for whatever is selected. */
-export function ObjectBar({ o, change, remove, add }: { o: Obj; change: (o: Obj) => void; remove: () => void; add: (o: Obj) => void }) {
+export function ObjectBar({ o, change, remove, add, write }: { o: Obj; change: (o: Obj) => void; remove: () => void; add: (o: Obj) => void; /** start typing on a figure or arrow */ write: () => void }) {
   let tools: ReactNode = null
   let facts: string[] = []
   const b = (label: string, run: () => void, title?: string) => <button key={label} onClick={run} title={title}>{label}</button>
@@ -229,6 +230,20 @@ export function ObjectBar({ o, change, remove, add }: { o: Obj; change: (o: Obj)
       {b(o.base === 0 ? 'Count from 1' : 'Count from 0', () => change({ ...o, base: o.base === 0 ? 1 : 0 }))}
       {b('+ Cell', () => change({ ...o, cells: [...o.cells, o.str ? 'a' : '0'] }))}
       {o.cells.length > 1 && b('− Cell', () => change({ ...o, cells: o.cells.slice(0, -1), pointers: o.pointers.map(p => ({ ...p, i: Math.min(p.i, o.cells.length - 2) })), marks: o.marks.filter(i => i < o.cells.length - 1) }))}
+    </>
+  } else if (o.type === 'shape') {
+    tools = <>
+      {b(o.text ? 'Edit text' : 'Add text', write, 'Enter, or double-click it')}
+      {b(o.fill ? 'No fill' : 'Fill', () => change({ ...o, fill: !o.fill || undefined }))}
+      {o.kind === 'polygon' && (o.sides ?? 5) < SIDES.max && b('+ Side', () => change({ ...o, sides: (o.sides ?? 5) + 1 }))}
+      {o.kind === 'polygon' && (o.sides ?? 5) > SIDES.min && b('− Side', () => change({ ...o, sides: (o.sides ?? 5) - 1 }))}
+    </>
+    facts = o.kind === 'polygon' ? [`${o.sides ?? 5} sides`] : o.kind === 'free' ? [`${o.points?.length ?? 0} corners`] : []
+  } else if (o.type === 'arrow') {
+    tools = <>
+      {b(o.text ? 'Edit text' : 'Add text', write, 'Enter, or double-click it')}
+      {b('Turn around', () => change({ ...o, a: o.b, b: o.a, from: o.to, to: o.from, bend: -o.bend }))}
+      {o.bend !== 0 && b('Straighten', () => change({ ...o, bend: 0 }))}
     </>
   } else if (o.type === 'graph') {
     facts = graphFacts(o)

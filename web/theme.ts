@@ -33,6 +33,9 @@ export function penColor(saved: string): string {
   return hex ? `light-dark(${visibleOn(hex, BOARD.light)}, ${visibleOn(hex, BOARD.dark)})` : `var(--pen-${Math.max(0, i)})`
 }
 
+/** Highlighter colours stay bright in both themes, since they are blended with what's under them. */
+export const markColor = (saved: string): string => (saved === PENS[0] ? 'light-dark(#98a5cc, #e8ecf8)' : parseHex(saved) ?? PENS[2]!)
+
 const RECENT = 4
 export const recentColors = (): string[] => { try { return (JSON.parse(localStorage.getItem('pen-recent') ?? '[]') as unknown[]).flatMap(c => (typeof c === 'string' && parseHex(c)) || []).slice(0, RECENT) } catch { return [] } }
 /** Remembers a custom colour once something has been drawn with it. */

@@ -1,8 +1,14 @@
 import { inferShape, parseShape, readInput } from '../../shared/shape.ts'
 import type { Case, Edge, Shape } from '../../shared/shape.ts'
 import type { Lang } from '../../shared/types.ts'
+import type { Kind, Look } from './shapes.ts'
 
-type Base = { id: string; x: number; y: number; /** came from a test, so the next test replaces it */ live?: boolean }
+type Base = {
+  id: string; x: number; y: number
+  /** came from a test, so the next test replaces it */ live?: boolean
+  /** can't be moved, changed or erased until unlocked */ locked?: boolean
+  /** raised above (or sunk below) the usual order by Bring to front and Send to back */ lift?: number
+}
 export type ArrayObj = Base & { type: 'array'; name: string; cells: string[]; str: boolean; pointers: { name: string; i: number }[]; marks: number[]; /** number of the first cell; 1 unless set */ base?: 0 | 1 }
 export type Node = { id: number; x: number; y: number }
 export type GEdge = { a: number; b: number; w?: string }
@@ -15,10 +21,18 @@ export type VarsObj = Base & { type: 'vars'; vars: [string, string][]; links?: R
 export type TextObj = Base & { type: 'text'; text: string }
 /** One sweep of the partial eraser: a path and its radius, relative to the stroke. */
 export type Cut = { r: number; p: number[][] }
-export type StrokeObj = Base & { type: 'stroke'; points: number[][]; color: string; cuts?: Cut[] }
+export type StrokeObj = Base & { type: 'stroke'; points: number[][]; color: string; cuts?: Cut[]; /** highlighter: wide, and blended so what it covers stays readable */ hl?: boolean }
+/** What an arrow's end is attached to, and where on it. */
+export type Hold = { id: string; dx: number; dy: number; gap: number; node?: number; /** on a figure: the place as a share of its size, so it survives resizing */ share?: [number, number] }
+/** Ends are relative to x and y. `bend` is how far the middle is pulled off the straight line. */
+export type ArrowObj = Base & Look & { type: 'arrow'; /** what the heads look like; a filled triangle unless set */ tip?: 'open' | 'dot'; /** Markdown and math, on the line */ text?: string; a: [number, number]; b: [number, number]; bend: number; color: string; head: 'end' | 'both' | 'none'; from?: Hold; to?: Hold }
+/** `sides` is for regular polygons, `points` for ones drawn corner by corner. */
+export type ShapeObj = Base & Look & { type: 'shape'; /** Markdown and math, in the middle */ text?: string; kind: Kind; w: number; h: number; color: string; fill?: boolean; sides?: number; points?: [number, number][] }
+export type InkObj = StrokeObj | ArrowObj | ShapeObj
 /** Keeps one text per language, so switching back and forth loses nothing. */
 export type CodeObj = Base & { type: 'code'; toolchain: string; lang: Lang; codes: Partial<Record<Lang, string>>; input: string; w: number; h: number }
-export type Obj = CodeObj | ArrayObj | GraphObj | GridObj | VarsObj | TextObj | StrokeObj
+export type Obj = CodeObj | ArrayObj | GraphObj | GridObj | VarsObj | TextObj | InkObj
+export const isInk = (o: Obj | null | undefined): o is InkObj => o?.type === 'stroke' || o?.type === 'arrow' || o?.type === 'shape'
 export type View = { x: number; y: number; z: number }
 export type BoardData = { objs: Obj[]; view: View }
 
@@ -30,7 +44,7 @@ export const emptyBoard = (): BoardData => ({ objs: [], view: { x: 90, y: 110, z
 export function box(o: Obj): { x: number; y: number; w: number; h: number } {
   switch (o.type) {
     case 'array': return { x: o.x, y: o.y, w: Math.max(1, o.cells.length) * CELL, h: CELL + 24 + (o.pointers.length ? 34 : 0) }
-    case 'code': return { x: o.x, y: o.y, w: o.w, h: o.h }
+    case 'code': case 'shape': return { x: o.x, y: o.y, w: o.w, h: o.h }
     case 'grid': return { x: o.x, y: o.y, w: (o.rows[0]?.length ?? 1) * CELL, h: o.rows.length * CELL }
     case 'vars': return { x: o.x, y: o.y, w: o.vars.length * 84, h: 36 }
     case 'text': { const l = o.text.split('\n'); return { x: o.x, y: o.y, w: Math.max(...l.map(s => s.length), 4) * 10, h: l.length * 26 } }
@@ -39,6 +53,13 @@ export function box(o: Obj): { x: number; y: number; w: number; h: number } {
       if (!xs.length) return { x: o.x, y: o.y, w: 80, h: 40 }
       const l = Math.min(...xs) - R, t = Math.min(...ys) - R
       return { x: o.x + l, y: o.y + t, w: Math.max(...xs) + R - l, h: Math.max(...ys) + R - t }
+    }
+    case 'arrow': {
+      // Both ends and the middle of the bend, which is close enough to the curve's own box.
+      const { a, b } = o, len = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1
+      const xs = [a[0], b[0], (a[0] + b[0]) / 2 - ((b[1] - a[1]) / len) * o.bend], ys = [a[1], b[1], (a[1] + b[1]) / 2 + ((b[0] - a[0]) / len) * o.bend]
+      const l = Math.min(...xs), t = Math.min(...ys)
+      return { x: o.x + l, y: o.y + t, w: Math.max(...xs) - l, h: Math.max(...ys) - t }
     }
     case 'stroke': {
       const xs = o.points.map(p => p[0]!), ys = o.points.map(p => p[1]!)
@@ -55,10 +76,14 @@ export function bounds(objs: Obj[], size: typeof box = box) {
   return { x, y, w: Math.max(...b.map(q => q.x + q.w)) - x, h: Math.max(...b.map(q => q.y + q.h)) - y }
 }
 
+const tier = (o: Obj) => (o.type === 'stroke' && o.hl ? 1 : isInk(o) ? 2 : 0)
+/** Back to front: things, then highlights, then ink and arrows, unless something was sent to the front or back. */
+export const drawOrder = (objs: Obj[]): Obj[] => objs.map((o, i) => ({ o, i })).sort((p, q) => (p.o.lift ?? 0) - (q.o.lift ?? 0) || tier(p.o) - tier(q.o) || p.i - q.i).map(p => p.o)
+
 /** Moves a new object right, past anything it would cover. */
 export function place<T extends Obj>(o: T, others: Obj[]): T {
   const gap = 40
-  const taken = others.filter(q => q.type !== 'stroke').map(box)
+  const taken = others.filter(q => !isInk(q)).map(box)
   let { x } = o
   for (let tries = 0; tries <= taken.length; tries++) {
     const b = box({ ...o, x } as Obj)
@@ -73,6 +98,9 @@ export function place<T extends Obj>(o: T, others: Obj[]): T {
 // Erasing hides parts of a stroke with a mask instead of splitting it, so what's left keeps its exact shape.
 
 export const INK = 2.5
+export const MARK = 11
+/** Half the width of a stroke. */
+const half = (s: StrokeObj) => (s.hl ? MARK : INK)
 const toSegment = (x: number, y: number, a: number[], b: number[]) => {
   const dx = b[0]! - a[0]!, dy = b[1]! - a[1]!, len = dx * dx + dy * dy
   const t = len ? Math.max(0, Math.min(1, ((x - a[0]!) * dx + (y - a[1]!) * dy) / len)) : 0
@@ -98,18 +126,29 @@ export const isErased = (s: StrokeObj, x: number, y: number) => !!s.cuts?.some(c
 
 /** Applies an eraser sweep (board coordinates) to every stroke it touches. Other objects are left alone. */
 export function rub(objs: Obj[], path: number[][], r: number): Obj[] {
-  const xs = path.map(p => p[0]!), ys = path.map(p => p[1]!), m = r + INK
+  const xs = path.map(p => p[0]!), ys = path.map(p => p[1]!), m = r + MARK
   const [l, t, right, bottom] = [Math.min(...xs) - m, Math.min(...ys) - m, Math.max(...xs) + m, Math.max(...ys) + m]
   return objs.map(o => {
-    if (o.type !== 'stroke') return o
+    if (o.type !== 'stroke' || o.locked) return o
     const b = box(o)
     if (b.x > right || b.x + b.w < l || b.y > bottom || b.y + b.h < t) return o
     const p = path.map(q => [Math.round((q[0]! - o.x) * 10) / 10, Math.round((q[1]! - o.y) * 10) / 10])
-    return along(o.points).some(q => toPath(q[0]!, q[1]!, p) < m) ? { ...o, cuts: [...(o.cuts ?? []), { r: Math.round(r * 10) / 10, p }] } : o
+    return along(o.points).some(q => toPath(q[0]!, q[1]!, p) < r + half(o)) ? { ...o, cuts: [...(o.cuts ?? []), { r: Math.round(r * 10) / 10, p }] } : o
   })
 }
 /** Removes strokes with nothing left to see. */
-export const dropErased = (objs: Obj[]): Obj[] => objs.filter(o => o.type !== 'stroke' || !o.cuts || !along(o.points).every(q => o.cuts!.some(c => toPath(q[0]!, q[1]!, c.p) <= c.r - 1)))
+export const dropErased = (objs: Obj[]): Obj[] => objs.filter(o => o.type !== 'stroke' || !o.cuts || !across(o).every(q => o.cuts!.some(c => toPath(q[0]!, q[1]!, c.p) <= c.r - 1)))
+/** Points over the whole width of a stroke, so a thin eraser through a highlight doesn't count as erasing it. */
+function across(s: StrokeObj): number[][] {
+  const mid = along(s.points)
+  if (!s.hl) return mid
+  const w = MARK - 3
+  return mid.flatMap((p, i) => {
+    const q = mid[i + 1] ?? p, o = mid[i - 1] ?? p, l = Math.hypot(q[0]! - o[0]!, q[1]! - o[1]!) || 1
+    const nx = (-(q[1]! - o[1]!) / l) * w, ny = ((q[0]! - o[0]!) / l) * w
+    return [p, [p[0]! + nx, p[1]! + ny], [p[0]! - nx, p[1]! - ny]]
+  })
+}
 
 // ---- graph layout and facts ----
 

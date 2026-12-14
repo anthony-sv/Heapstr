@@ -1,8 +1,10 @@
 import { memo } from 'react'
 import type { Preview } from '../shared/preview.ts'
-import { bounds, box, CELL, isErased, R } from './board/model.ts'
+import { curveOf } from './board/arrows.ts'
+import { bounds, box, CELL, drawOrder, isErased, R } from './board/model.ts'
 import type { Obj, StrokeObj } from './board/model.ts'
-import { penColor } from './theme.ts'
+import { outline, strokeOf, textArea } from './board/shapes.ts'
+import { markColor, penColor } from './theme.ts'
 
 /** Formulas and Markdown as plain words; nobody reads them at this size. */
 const plain = (s: string) => s
@@ -17,6 +19,12 @@ function pieces(s: StrokeObj): string[] {
     else if (out.at(-1)!.length) out.push([])
   }
   return out.filter(p => p.length > 1).map(p => `M${p.join('L')}`)
+}
+
+function Label({ text, x, y, over }: { text?: string; x: number; y: number; over?: boolean }) {
+  if (!text) return null
+  const lines = plain(text).split('\n').slice(0, 4).map(l => l.slice(0, 40))
+  return <text className={`t-note t-label${over ? ' over' : ''}`}>{lines.map((l, i) => <tspan key={i} x={x} y={y + 6 + (i - (lines.length - 1) / 2) * 24}>{l}</tspan>)}</text>
 }
 
 function Mini({ o }: { o: Obj }) {
@@ -48,7 +56,9 @@ function Mini({ o }: { o: Obj }) {
     }
     case 'vars': return <text x={o.x} y={o.y + 22} className="t-mono">{o.vars.map(([k, v]) => `${k} = ${v}`).join('   ')}</text>
     case 'text': return <text className="t-note">{noteLines(o.text).map((l, i) => <tspan key={i} x={o.x} y={o.y + 20 + i * 27} className={l.bold ? 'b' : ''}>{l.text}</tspan>)}</text>
-    case 'stroke': return <>{pieces(o).map((d, i) => <path key={i} d={d} className="t-ink" style={{ stroke: penColor(o.color) }} />)}</>
+    case 'stroke': return <>{pieces(o).map((d, i) => <path key={i} d={d} className={`t-ink${o.hl ? ' hl' : ''}`} style={{ stroke: o.hl ? markColor(o.color) : penColor(o.color) }} />)}</>
+    case 'shape': { const t = textArea(o); return <g transform={`translate(${o.x} ${o.y})`}><path d={outline(o)} className="t-ink" style={{ ...strokeOf(o, 4), stroke: penColor(o.color), fill: o.fill ? penColor(o.color) : 'none', fillOpacity: 0.2 }} /><Label text={o.text} x={t.x + t.w / 2} y={t.y + t.h / 2} /></g> }
+    case 'arrow': { const c = curveOf(o); return <g transform={`translate(${o.x} ${o.y})`}><g style={{ stroke: penColor(o.color), fill: penColor(o.color) }}><path d={c.line} className="t-ink" style={strokeOf(o, 4)} />{c.heads.map((h, i) => <path key={i} d={h} style={o.tip === 'open' ? { fill: 'none', strokeWidth: 4 } : undefined} />)}</g><Label text={o.text} x={c.mid[0]} y={c.mid[1]} over /></g> }
     case 'code': return (
       <g transform={`translate(${o.x} ${o.y})`}>
         <rect width={o.w} height={o.h} rx={10} className="t-block" />
@@ -73,7 +83,7 @@ export const Thumb = memo(function Thumb({ p }: { p: Preview }) {
     if (b) {
       // Never magnify a nearly empty board, and keep the picture's 16:10 shape.
       const w = Math.max(b.w + 80, (b.h + 60) * 1.6, 420), h = w / 1.6
-      return <svg className="thumb" viewBox={`${b.x + b.w / 2 - w / 2} ${b.y + b.h / 2 - h / 2} ${w} ${h}`} aria-hidden="true">{objs.map(o => <Mini key={o.id} o={o} />)}</svg>
+      return <svg className="thumb" viewBox={`${b.x + b.w / 2 - w / 2} ${b.y + b.h / 2 - h / 2} ${w} ${h}`} aria-hidden="true">{drawOrder(objs).map(o => <Mini key={o.id} o={o} />)}</svg>
     }
   }
   if (p?.kind === 'code') return <pre className="thumb code" aria-hidden="true">{p.lines.join('\n')}</pre>

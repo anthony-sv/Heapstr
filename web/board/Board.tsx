@@ -5,23 +5,28 @@ import type { Case, Shape } from '../../shared/shape.ts'
 import { parseHex, toHex } from '../color.ts'
 import type { Rgb } from '../color.ts'
 import type { Toolchain } from '../../shared/types.ts'
+import { bendAt, bendTo, curveOf, follow, naturalBend, nearArrow, snap } from './arrows.ts'
+import type { P } from './arrows.ts'
+import { contains, cornersOf, fromCorners, KINDS, outline, SIDES, spanning, strokeOf, textArea, touches } from './shapes.ts'
+import type { Kind, Look } from './shapes.ts'
 import { CodeBlock, pickTool } from './CodeBlock.tsx'
-import { bounds, box, caseToObjs, dropErased, emptyBoard, isErased, objsToCase, place, rub, syncSizes, textToObjs, uid } from './model.ts'
-import type { BoardData, Obj, StrokeObj, View } from './model.ts'
+import { bounds, box, caseToObjs, drawOrder, dropErased, emptyBoard, isErased, isInk, MARK, objsToCase, place, rub, syncSizes, textToObjs, uid } from './model.ts'
+import type { ArrowObj, BoardData, InkObj, Obj, ShapeObj, StrokeObj, View } from './model.ts'
 import { ArrayView, drag, GraphView, GridView, ObjectBar, TextView, VarsView } from './objects.tsx'
 import type { Tool } from './objects.tsx'
 import { Dock, Glass, Orb } from '../Dock.tsx'
 import { Icon } from '../icons.tsx'
 import type { IconName } from '../icons.tsx'
 import { canPickPixel, ColorPicker, pickPixel } from '../ColorPicker.tsx'
-import { penColor, PENS, recentColors, usedColor } from '../theme.ts'
+import { renderLabel } from '../markdown.ts'
+import { markColor as markPaint, penColor, PENS, recentColors, usedColor } from '../theme.ts'
 
 export type BoardHandle = { show: (c: Case, shape: Shape) => void; read: () => Case }
 
 type Item = { label: string; icon: IconName; run: () => void }
 const ItemLabel = ({ i }: { i: Item }) => <><Icon name={i.icon} size={17} />{i.label}</>
 
-function ContextMenu({ at, items, close }: { at: { x: number; y: number }; items: Item[]; close: (back?: boolean) => void }) {
+function ContextMenu({ at, label, items, close }: { at: { x: number; y: number }; label: string; items: Item[]; close: (back?: boolean) => void }) {
   const ref = useRef<HTMLDivElement>(null)
   const [pos, setPos] = useState(at)
   useLayoutEffect(() => {
@@ -31,7 +36,7 @@ function ContextMenu({ at, items, close }: { at: { x: number; y: number }; items
     el.querySelector('button')?.focus()
   }, [at])
   return (
-    <div ref={ref} className="menu context" role="menu" aria-label="Insert" style={{ left: pos.x, top: pos.y }} onPointerDown={e => e.stopPropagation()} onContextMenu={e => { e.preventDefault(); e.stopPropagation() }}
+    <div ref={ref} className="menu context" role="menu" aria-label={label} style={{ left: pos.x, top: pos.y }} onPointerDown={e => e.stopPropagation()} onContextMenu={e => { e.preventDefault(); e.stopPropagation() }}
       onBlur={e => { if (!e.currentTarget.contains(e.relatedTarget)) close() }}
       onKeyDown={e => {
         const step = e.key === 'ArrowDown' ? 1 : e.key === 'ArrowUp' ? -1 : 0
@@ -46,16 +51,16 @@ function ContextMenu({ at, items, close }: { at: { x: number; y: number }; items
   )
 }
 
-const TOOLS: [Tool, string, string][] = [['select', 'Select', 'V'], ['pen', 'Pen', 'P'], ['text', 'Text', 'T'], ['rub', 'Eraser', 'E'], ['pan', 'Pan', 'H']]
+const TOOLS: [Tool, string, string][] = [['select', 'Select', 'V'], ['pen', 'Pen', 'P'], ['arrow', 'Arrow', 'A'], ['shape', 'Figure', 'S'], ['text', 'Text', 'T'], ['rub', 'Eraser', 'E'], ['pan', 'Pan', 'H']]
 
-export const strokePath = (points: number[][], last = true) => {
-  const p = getStroke(points, { size: 4.5, thinning: 0.4, smoothing: 0.6, streamline: 0.45, simulatePressure: true, last })
+export const strokePath = (points: number[][], last = true, hl = false) => {
+  const p = getStroke(points, hl ? { size: MARK * 2, thinning: 0, smoothing: 0.6, streamline: 0.5, simulatePressure: false, last } : { size: 4.5, thinning: 0.4, smoothing: 0.6, streamline: 0.45, simulatePressure: true, last })
   if (!p.length) return ''
   return p.reduce((d, [x, y], i) => { const [a, b] = p[(i + 1) % p.length]!; return `${d}${x!.toFixed(1)} ${y!.toFixed(1)} ${((x! + a!) / 2).toFixed(1)} ${((y! + b!) / 2).toFixed(1)} ` }, `M${p[0]![0]} ${p[0]![1]}Q`) + 'Z'
 }
 
-const Paint = ({ c, label, on, pick }: { c: string; label: string; on: boolean; pick: () => void }) => (
-  <button type="button" className={`orb paint${on ? ' on' : ''}`} style={{ '--c': penColor(c) } as React.CSSProperties} aria-label={label} aria-pressed={on} onClick={pick}><span className="orb-face" /></button>
+const Paint = ({ c, mark, label, on, pick }: { c: string; mark: boolean; label: string; on: boolean; pick: () => void }) => (
+  <button type="button" className={`orb paint${on ? ' on' : ''}`} style={{ '--c': mark ? markPaint(c) : penColor(c) } as React.CSSProperties} aria-label={label} aria-pressed={on} onClick={pick}><span className="orb-face" /></button>
 )
 /** What a preset looks like right now, so the picker opens on the colour you see. */
 function getComputedHex(preset: string): string {
@@ -67,22 +72,82 @@ function getComputedHex(preset: string): string {
   return n ? toHex(n.slice(0, 3).map(Number) as Rgb) : preset
 }
 
-const Ink = memo(function Ink({ s, selected, onDown }: { s: StrokeObj; selected: boolean; onDown: (e: RPointer, s: StrokeObj) => void }) {
-  const d = useMemo(() => strokePath(s.points), [s.points])
-  const b = box(s), pad = 8
+const Ink = memo(function Ink({ s, selected, live, onDown }: { s: StrokeObj; selected: boolean; /** still being drawn */ live: boolean; onDown: (e: RPointer, s: InkObj) => void }) {
+  const d = useMemo(() => strokePath(s.points, !live, s.hl), [s.points, s.hl, live])
+  const b = box(s), pad = MARK + 6
   const area = { x: b.x - s.x - pad, y: b.y - s.y - pad, width: b.w + pad * 2, height: b.h + pad * 2 }
   return (
-    <g transform={`translate(${s.x} ${s.y})`}>
+    <g data-id={s.id} transform={`translate(${s.x} ${s.y})`} className={s.locked ? 'locked' : undefined}>
       {s.cuts && (
         <mask id={`cut-${s.id}`} maskUnits="userSpaceOnUse" {...area}>
           <rect {...area} fill="#fff" />
           {s.cuts.map((c, i) => <path key={i} d={`M${c.p[0]!.join(' ')}L${(c.p.length > 1 ? c.p.slice(1) : c.p).map(q => q.join(' ')).join(' ')}`} fill="none" stroke="#000" strokeWidth={c.r * 2} strokeLinecap="round" strokeLinejoin="round" />)}
         </mask>
       )}
-      <path d={d} fill={penColor(s.color)} mask={s.cuts && `url(#cut-${s.id})`} className={selected ? 'sel' : ''} onPointerDown={e => onDown(e, s)} />
+      <path d={d} fill={s.hl ? markPaint(s.color) : penColor(s.color)} mask={s.cuts && `url(#cut-${s.id})`} className={selected ? 'sel' : ''} onPointerDown={e => onDown(e, s)} />
     </g>
   )
 })
+
+/** Text on a figure or arrow. Safe to inject: renderLabel never passes raw HTML through. */
+const Label = memo(function Label({ text }: { text: string }) {
+  const html = useMemo(() => renderLabel(text), [text])
+  return <div className="ink-label"><span dangerouslySetInnerHTML={{ __html: html }} /></div>
+})
+/** Where that text is centred, and how wide it may get, in board coordinates. */
+function labelSpot(o: ArrowObj | ShapeObj): { x: number; y: number; w: number } {
+  if (o.type === 'arrow') { const m = curveOf(o).mid; return { x: o.x + m[0], y: o.y + m[1], w: 260 } }
+  const t = textArea(o)
+  return { x: o.x + t.x + t.w / 2, y: o.y + t.y + t.h / 2, w: t.w }
+}
+
+function LabelEditor({ o, done }: { o: ArrowObj | ShapeObj; done: (text: string) => void }) {
+  const ref = useRef<HTMLTextAreaElement>(null), at = labelSpot(o)
+  const grow = (t: HTMLTextAreaElement) => { const l = t.value.split('\n'); t.rows = l.length; t.cols = Math.max(8, ...l.map(r => r.length + 2)) }
+  useEffect(() => { const t = setTimeout(() => { ref.current?.focus({ preventScroll: true }); ref.current?.select() }); return () => clearTimeout(t) }, [])
+  useLayoutEffect(() => grow(ref.current!), [])
+  return <textarea ref={ref} className="note editing label-edit" style={{ left: at.x, top: at.y }} defaultValue={o.text} maxLength={400} aria-label={o.type === 'arrow' ? 'Text on the arrow' : 'Text in the figure'} title="Enter to finish, Shift+Enter for a new line. $math$ works."
+    onPointerDown={e => e.stopPropagation()} onInput={e => grow(e.currentTarget)}
+    onKeyDown={e => { e.stopPropagation(); if (e.nativeEvent.isComposing) return; if (e.key === 'Escape' || (e.key === 'Enter' && !e.shiftKey)) { e.preventDefault(); /* so shortcuts work straight away; leaving the field saves it */ e.currentTarget.closest<HTMLElement>('.board')!.focus({ preventScroll: true }) } }}
+    onBlur={e => done(e.target.value.trim())} />
+}
+
+const Arrow = memo(function Arrow({ o, selected, typing, onDown }: { o: ArrowObj; selected: boolean; /** its text is being edited */ typing: boolean; onDown: (e: RPointer, s: InkObj) => void }) {
+  const c = useMemo(() => curveOf(o), [o])
+  return (
+    <g data-id={o.id} transform={`translate(${o.x} ${o.y})`} className={`arrow-ink${selected ? ' sel' : ''}${o.locked ? ' locked' : ''}`} style={{ '--c': penColor(o.color) } as React.CSSProperties} onPointerDown={e => onDown(e, o)}>
+      <path d={c.line} className="arrow-hit" />
+      <path d={c.line} className="arrow-line" style={strokeOf(o, 3.2)} />
+      {c.heads.map((h, i) => <path key={i} d={h} className={`arrow-head${o.tip === 'open' ? ' open' : ''}`} style={o.tip === 'open' ? { strokeWidth: strokeOf(o, 3.2).strokeWidth } : undefined} />)}
+      {o.text && !typing && <foreignObject x={c.mid[0] - 130} y={c.mid[1] - 100} width={260} height={200}><Label text={o.text} /></foreignObject>}
+    </g>
+  )
+})
+
+const Figure = memo(function Figure({ o, selected, typing, onDown }: { o: ShapeObj; selected: boolean; typing: boolean; onDown: (e: RPointer, s: InkObj) => void }) {
+  const d = useMemo(() => outline(o), [o]), t = textArea(o)
+  return (
+    <g data-id={o.id} transform={`translate(${o.x} ${o.y})`} className={`figure${o.fill ? ' filled' : ''}${selected ? ' sel' : ''}${o.locked ? ' locked' : ''}`} style={{ '--c': penColor(o.color) } as React.CSSProperties} onPointerDown={e => onDown(e, o)}>
+      <path d={d} className="figure-hit" />
+      <path d={d} className="figure-line" style={strokeOf(o)} />
+      {o.text && !typing && <foreignObject x={t.x} y={t.y} width={Math.max(1, t.w)} height={Math.max(1, t.h)}><Label text={o.text} /></foreignObject>}
+    </g>
+  )
+})
+
+const LINES: [string, Look['line'], string][] = [['Solid', undefined, 'M2 12h24'], ['Dashed', 'dashed', 'M3 12h4.500M12 12h4.500M21 12h4.500'], ['Dotted', 'dotted', 'M3 12h.01M8.500 12h.01M14 12h.01M19.500 12h.01M25 12h.01']]
+const TIPS: [string, ArrowObj['tip'], string][] = [['Filled head', undefined, 'M2 12h14M15 6.500l10 5.500-10 5.500z'], ['Open head', 'open', 'M2 12h23M16 5.500l9 6.500-9 6.500'], ['Dot', 'dot', 'M2 12h14M16 12a4.500 4.500 0 109 0 4.500 4.500 0 10-9 0z']]
+const ENDS: [string, ArrowObj['head'], string][] = [['Head at the end', 'end', 'M2 12h23M18 6l7 6-7 6'], ['Heads at both ends', 'both', 'M3 12h22M18 6l7 6-7 6M10 6l-7 6 7 6'], ['No head', 'none', 'M3 12h22']]
+/** A choice drawn as the line it makes. */
+const Choice = ({ label, d, on, pick, fill, width = 2.4 }: { label: string; d: string; on: boolean; pick: () => void; fill?: boolean; width?: number }) => (
+  <button type="button" className={`pill line${on ? ' on' : ''}`} aria-label={label} title={label} aria-pressed={on} onClick={pick}>
+    <svg width={28} height={24} viewBox="0 0 28 24" fill={fill ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth={width} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={d} /></svg>
+  </button>
+)
+
+const ICON_OF: Record<Tool, IconName> = { select: 'select', pen: 'pen', mark: 'pen', arrow: 'arrow', shape: 'shapes', text: 'text', erase: 'erase', rub: 'erase', pan: 'pan' }
+const isMark = (o: Obj) => o.type === 'stroke' && !!o.hl
+const KIND_NAME: Record<Kind, string> = { rect: 'Rectangle', ellipse: 'Circle', triangle: 'Triangle', diamond: 'Diamond', polygon: 'Regular polygon', free: 'Your own, corner by corner' }
 
 const INSERT: [string, IconName, (at: { x: number; y: number }) => Obj][] = [
   ['Array', 'array', at => ({ id: uid(), ...at, type: 'array', name: 'a', str: false, cells: ['3', '1', '4', '1', '5'], pointers: [], marks: [] })],
@@ -100,19 +165,70 @@ export const Board = forwardRef<BoardHandle, { tools: Toolchain[] | null; initia
     const [data, setData] = useState<BoardData>(() => (initial && Array.isArray(initial.objs) ? initial : emptyBoard()))
     const [tool, setTool] = useState<Tool>('select')
     const [color, setColorRaw] = useState(() => parseHex(localStorage.getItem('pen') ?? '') ?? PENS[0]!)
-    const setColor = (c: string) => { setColorRaw(c); localStorage.setItem('pen', c) }
+    // The highlighter keeps a colour of its own: the pen's is usually too dark or too pale for it.
+    const [markColor, setMarkColor] = useState(() => parseHex(localStorage.getItem('mark') ?? '') ?? PENS[2]!)
     const [recent, setRecent] = useState(recentColors)
     const [picking, setPicking] = useState(false)
-    const custom = !PENS.includes(color)
     const [sel, setSel] = useState<string | null>(null)
-    const [live, setLive] = useState<StrokeObj | null>(null)
+    const [live, setLive] = useState<InkObj | null>(null)
     const [inserting, setInserting] = useState(false)
     /** something being dragged out of the dock */
     const [ghost, setGhost] = useState<{ icon: IconName; x: number; y: number } | null>(null)
-    const [menu, setMenu] = useState<{ x: number; y: number } | null>(null)
+    const [menu, setMenu] = useState<{ x: number; y: number; on?: string } | null>(null)
     const [size, setSizeRaw] = useState(() => { const v = Number(localStorage.getItem('eraser')); return v >= 6 && v <= 160 ? v : 28 })
     const setSize = (v: number) => { const s = Math.max(6, Math.min(160, v)); setSizeRaw(s); localStorage.setItem('eraser', String(s)) }
     const erasing = tool === 'rub' || tool === 'erase'
+    const inking = tool === 'pen' || tool === 'mark' || tool === 'arrow' || tool === 'shape'
+    const { view, objs } = data
+    const selected = objs.find(o => o.id === sel && !o.locked)
+    /** a drawing or arrow picked with the select tool, which the palette then recolours */
+    const inked = tool === 'select' && isInk(selected) ? selected : null
+    const inkColor = tool === 'mark' ? markColor : color
+    const shownColor = inked?.color ?? inkColor
+    const marking = inked ? isMark(inked) : tool === 'mark'
+    const custom = !PENS.includes(shownColor)
+    const [kind, setKind] = useState<Kind>('rect')
+    const [sides, setSides] = useState(5)
+    const [filled, setFilled] = useState(false)
+    /** what new figures and arrows look like; a selected one shows and changes its own */
+    const [look, setLook] = useState<Look>({})
+    const [heads, setHeads] = useState<Pick<ArrowObj, 'head' | 'tip'>>({ head: 'end' })
+    const lined = inked && inked.type !== 'stroke' ? inked : null
+    const pointed = lined?.type === 'arrow' ? lined : null
+    const restyle = (l: Look) => (lined ? change({ ...lined, ...l }) : setLook({ ...look, ...l }))
+    const rehead = (h: Partial<typeof heads>) => (pointed ? change({ ...pointed, ...h }) : setHeads({ ...heads, ...h }))
+    const shownLook: Look = lined ?? look, shownHeads = pointed ?? heads
+    /** the figure or arrow whose text is being typed */
+    const [typing, setTyping] = useState<string | null>(null)
+    const written = objs.find((o): o is ArrowObj | ShapeObj => o.id === typing && (o.type === 'shape' || o.type === 'arrow'))
+    const write = (id: string) => { setSel(id); setTyping(id) }
+    const wrote = (id: string, text: string) => {
+      setTyping(null)
+      const now = cur.current.objs.find(o => o.id === id)
+      if ((now?.type === 'shape' || now?.type === 'arrow') && text !== (now.text ?? '')) change({ ...now, text: text || undefined })
+    }
+    /** corners placed so far of a free polygon, in board coordinates */
+    const [corners, setCorners] = useState<P[]>([])
+    useEffect(() => { setCorners([]); setLive(null) }, [tool, kind])
+    useEffect(() => { if (!corners.length) setLive(null) }, [corners.length])
+    const freeShape = (pts: P[], id: string): ShapeObj => ({ id, type: 'shape', kind: 'free', color, ...look, ...(filled ? { fill: true } : {}), ...fromCorners(pts) })
+    const closeShape = () => {
+      setCorners([])
+      setLive(null)
+      if (corners.length < 3) return
+      setRecent(usedColor(color))
+      setObjs([...cur.current.objs, freeShape(corners, uid())])
+    }
+    const recolouring = useRef<ReturnType<typeof setTimeout>>(undefined)
+    const setColor = (c: string) => {
+      if (inked) {
+        // Dragging through the picker is one undo step, not hundreds.
+        change({ ...inked, color: c }, true)
+        clearTimeout(recolouring.current)
+        recolouring.current = setTimeout(() => { if (gesture.current) commit() }, 400)
+      } else if (tool === 'mark') { setMarkColor(c); localStorage.setItem('mark', c) }
+      else { setColorRaw(c); localStorage.setItem('pen', c) }
+    }
     const ring = useRef<HTMLDivElement>(null)
     const root = useRef<HTMLDivElement>(null)
     const cur = useRef(data)
@@ -125,7 +241,7 @@ export const Board = forwardRef<BoardHandle, { tools: Toolchain[] | null; initia
     const setObjs = useCallback((objs: Obj[], transient = false) => {
       if (transient) gesture.current ??= cur.current.objs
       else { past.current = [...past.current.slice(-99), gesture.current ?? cur.current.objs]; gesture.current = null; future.current = [] }
-      put({ ...cur.current, objs: syncSizes(objs) })
+      put({ ...cur.current, objs: follow(syncSizes(objs)) })
     }, [put])
     const commit = useCallback(() => setObjs(cur.current.objs), [setObjs])
     const change = (o: Obj, transient?: boolean) => setObjs(cur.current.objs.map(q => (q.id === o.id ? o : q)), transient)
@@ -136,6 +252,12 @@ export const Board = forwardRef<BoardHandle, { tools: Toolchain[] | null; initia
       setSel(s => (s === id ? null : s))
     }
     const add = (...o: Obj[]) => { setObjs([...cur.current.objs, ...o]); setSel(o.length === 1 ? o[0]!.id : null) }
+    const measured = (o: Obj) => {
+      const el = o.type === 'text' ? root.current!.querySelector<HTMLElement>(`[data-id="${o.id}"]`) : null
+      return el ? { x: o.x, y: o.y, w: el.offsetWidth, h: el.offsetHeight } : box(o)
+    }
+    const lifts = () => cur.current.objs.map(o => o.lift ?? 0)
+    const copy = (o: Obj) => add({ ...structuredClone(o), id: uid(), x: o.x + 26, y: o.y + 26, live: undefined, ...(o.type === 'arrow' ? { from: undefined, to: undefined } : {}) } as Obj)
     const undo = useCallback((back: boolean) => {
       const from = back ? past : future, to = back ? future : past
       const prev = from.current.pop()
@@ -210,16 +332,25 @@ export const Board = forwardRef<BoardHandle, { tools: Toolchain[] | null; initia
       if (t.closest(WIDGET)) return
       const k = e.key.toLowerCase()
       if ((e.ctrlKey || e.metaKey) && (k === 'z' || k === 'y')) { e.preventDefault(); undo(k === 'z' && !e.shiftKey); return }
+      if ((e.ctrlKey || e.metaKey) && k === 'd' && selected) { e.preventDefault(); return copy(selected) }
       if (e.ctrlKey || e.metaKey || e.altKey) return
       if (e.code === 'Space' && t.tagName !== 'BUTTON') { e.preventDefault(); space.current = true }
       if ((k === 'delete' || k === 'backspace') && sel) { e.preventDefault(); remove(sel) }
-      if (k === 'i' && tool === 'pen' && canPickPixel) return void pickPixel().then(h => h && setColor(h))
+      if (k === 'enter' && lined && t.tagName !== 'BUTTON') { e.preventDefault(); return write(lined.id) }
+      if (k === 'i' && inking && canPickPixel) return void pickPixel().then(h => h && setColor(h))
+      if (k === 'escape' && corners.length) { setCorners([]); setLive(null); return }
       if (k === 'escape') { setMenu(null); setPicking(false); setSel(null); setTool('select'); setInserting(false) }
       if (k === 'f') fit(cur.current.objs)
       if (k === 'c') { e.preventDefault(); addCode() }
       if (erasing && (k === '[' || k === ']')) setSize(size + (k === ']' ? 6 : -6))
       // E again swaps between rubbing out parts and deleting whole things.
       if (k === 'e' && erasing) return setTool(tool === 'rub' ? 'erase' : 'rub')
+      if (corners.length) {
+        if (k === 'enter') { e.preventDefault(); return closeShape() }
+        if (k === 'backspace') { e.preventDefault(); return setCorners(c => c.slice(0, -1)) }
+      }
+      // P again swaps between the pen and the highlighter.
+      if (k === 'p' && (tool === 'pen' || tool === 'mark')) return setTool(tool === 'pen' ? 'mark' : 'pen')
       const hit = TOOLS.find(q => q[2].toLowerCase() === k)
       if (hit) setTool(hit[0])
     }
@@ -256,8 +387,8 @@ export const Board = forwardRef<BoardHandle, { tools: Toolchain[] | null; initia
       drag(e, 1, (dx, dy) => setView({ ...cur.current.view, x: v.x + dx, y: v.y + dy }), moved => { if (!moved) setSel(null) })
     }
     const eraseAt = (cx: number, cy: number) => {
-      const p = toWorld(cx, cy)
-      const left = cur.current.objs.filter(o => o.type !== 'stroke' || !o.points.some(q => Math.hypot(q[0]! + o.x - p.x, q[1]! + o.y - p.y) < 10 / cur.current.view.z + 4 && !isErased(o, q[0]! + o.x, q[1]! + o.y)))
+      const p = toWorld(cx, cy), words = document.elementFromPoint(cx, cy)?.closest('.ink-label')?.closest<SVGElement>('[data-id]')?.dataset.id
+      const left = cur.current.objs.filter(o => o.locked || (o.id === words ? false : o.type === 'arrow' ? !nearArrow(o, p.x, p.y, 8) : o.type === 'shape' ? !touches(o, p.x, p.y, 8) : o.type !== 'stroke' || !o.points.some(q => Math.hypot(q[0]! + o.x - p.x, q[1]! + o.y - p.y) < 10 / cur.current.view.z + 4 && !isErased(o, q[0]! + o.x, q[1]! + o.y))))
       if (left.length !== cur.current.objs.length) setObjs(left, true)
     }
 
@@ -268,10 +399,43 @@ export const Board = forwardRef<BoardHandle, { tools: Toolchain[] | null; initia
       setMenu(null)
       if (e.button === 1 || tool === 'pan' || space.current) { e.preventDefault(); return pan(e) }
       if (e.button !== 0) return
-      if (tool === 'pen') {
+      if (tool === 'shape') {
+        setPicking(false)
+        const w = toWorld(e.clientX, e.clientY), a: P = [w.x, w.y]
+        if (kind === 'free') {
+          const first = corners[0]
+          if (first && corners.length > 2 && (e.detail > 1 || Math.hypot(first[0] - a[0], first[1] - a[1]) < 13 / cur.current.view.z)) return closeShape()
+          return e.detail > 1 ? undefined : setCorners([...corners, a])
+        }
+        const make = (ev: PointerEvent, id: string): ShapeObj => {
+          const b = toWorld(ev.clientX, ev.clientY)
+          return { id, type: 'shape', kind, color, ...look, ...spanning(a, [b.x, b.y], ev.shiftKey), ...(kind === 'polygon' ? { sides } : {}), ...(filled ? { fill: true } : {}) }
+        }
+        return drag(e, 1, (_x, _y, ev) => setLive(make(ev, 'live')), (moved, ev) => {
+          setLive(null)
+          const o = make(ev, uid())
+          if (!moved || (o.w < 8 && o.h < 8)) return
+          setRecent(usedColor(color))
+          setObjs([...cur.current.objs, o])
+        })
+      }
+      if (tool === 'arrow') {
+        setPicking(false)
+        const at = (ev: { clientX: number; clientY: number }) => { const p = toWorld(ev.clientX, ev.clientY); return snap([p.x, p.y], cur.current.objs, measured) }
+        const a = at(e)
+        const make = (b: ReturnType<typeof snap>): ArrowObj => ({ id: 'live', type: 'arrow', x: 0, y: 0, a: a.at, b: b.at, from: a.hold, to: b.hold, color, ...look, ...heads, bend: naturalBend(a.at, b.at, a.hold, b.hold, cur.current.objs) })
+        return drag(e, 1, (_x, _y, ev) => setLive(make(at(ev))), (moved, ev) => {
+          setLive(null)
+          const o = make(at(ev))
+          if (!moved || Math.hypot(o.a[0] - o.b[0], o.a[1] - o.b[1]) < 10) return
+          setRecent(usedColor(color))
+          setObjs([...cur.current.objs, { ...o, id: uid() }])
+        })
+      }
+      if (tool === 'pen' || tool === 'mark') {
         setPicking(false)
         const start = toWorld(e.clientX, e.clientY)
-        let s: StrokeObj = { id: uid(), type: 'stroke', x: 0, y: 0, color, points: [[start.x, start.y, e.pressure]] }
+        let s: StrokeObj = { id: uid(), type: 'stroke', x: 0, y: 0, color: inkColor, ...(tool === 'mark' ? { hl: true } : {}), points: [[start.x, start.y, e.pressure]] }
         setLive(s)
         const move = (ev: PointerEvent) => {
           const evs = ev.getCoalescedEvents?.() ?? []
@@ -281,7 +445,7 @@ export const Board = forwardRef<BoardHandle, { tools: Toolchain[] | null; initia
         const up = () => {
           for (const n of ['pointermove', 'pointerup', 'pointercancel'] as const) window.removeEventListener(n, n === 'pointermove' ? move : up)
           setLive(null)
-          setRecent(usedColor(color))
+          setRecent(usedColor(inkColor))
           setObjs([...cur.current.objs, { ...s, points: s.points.map(p => p.map(v => Math.round(v * 100) / 100)) }])
         }
         window.addEventListener('pointermove', move)
@@ -325,14 +489,14 @@ export const Board = forwardRef<BoardHandle, { tools: Toolchain[] | null; initia
     }
 
     const onObject = (e: RPointer, o: Obj) => {
-      if (e.button !== 0 || space.current || tool === 'pan' || tool === 'pen') return
+      if (e.button !== 0 || space.current || tool === 'pan' || inking) return
       if (tool === 'erase') { e.stopPropagation(); return remove(o.id) }
       if (tool !== 'select') return
       e.stopPropagation()
       if (!(e.target as HTMLElement).closest(WIDGET)) root.current!.focus({ preventScroll: true })
       setSel(o.id)
       setInserting(false)
-      drag(e, cur.current.view.z, (dx, dy) => { const now = cur.current.objs.find(q => q.id === o.id); if (now) change({ ...now, x: o.x + dx, y: o.y + dy }, true) }, moved => {
+      drag(e, cur.current.view.z, (dx, dy) => { const now = cur.current.objs.find(q => q.id === o.id); if (now) change({ ...now, x: o.x + dx, y: o.y + dy, ...(now.type === 'arrow' ? { from: undefined, to: undefined } : {}) } as Obj, true) }, moved => {
         if (!moved) return
         commit()
         // Swallow the click that follows a drag so it doesn't also toggle a cell.
@@ -343,13 +507,13 @@ export const Board = forwardRef<BoardHandle, { tools: Toolchain[] | null; initia
     }
 
     // Stable, so drawing or erasing one stroke doesn't redraw the others.
-    const onInk = useRef<(e: RPointer, s: StrokeObj) => void>(() => {})
+    const onInk = useRef<(e: RPointer, s: InkObj) => void>(() => {})
     onInk.current = (e, s) => {
       if (tool !== 'select') return
       const p = toWorld(e.clientX, e.clientY)
-      if (!isErased(s, p.x, p.y)) onObject(e, s)
+      if (s.type !== 'stroke' || !isErased(s, p.x, p.y)) onObject(e, s)
     }
-    const inkDown = useCallback((e: RPointer, s: StrokeObj) => onInk.current(e, s), [])
+    const inkDown = useCallback((e: RPointer, s: InkObj) => onInk.current(e, s), [])
 
     /** Everything that can be put on the board; used by the + button and the right-click menu. */
     const items = (at?: { x: number; y: number }, middle = false): Item[] => {
@@ -382,51 +546,133 @@ export const Board = forwardRef<BoardHandle, { tools: Toolchain[] | null; initia
           })
         }} />
     ))
+    /** Double-click a figure or arrow, or anywhere inside an empty figure, to type in it. */
+    const onDouble = (e: React.MouseEvent) => {
+      const t = e.target as HTMLElement
+      if (tool !== 'select' || t.closest(`${WIDGET}, .obj, .glass, .objbar, .menu, button`)) return
+      const id = t.closest('.grip') ? sel : t.closest<HTMLElement>('[data-id]')?.dataset.id, p = toWorld(e.clientX, e.clientY)
+      const o = id ? objs.find(q => q.id === id) : drawOrder(objs).reverse().find(q => q.type === 'shape' && !q.locked && contains(q, p.x, p.y))
+      if (o?.type === 'shape' || o?.type === 'arrow') write(o.id)
+    }
     const onMenu = (e: React.MouseEvent) => {
       if ((e.target as HTMLElement).closest(WIDGET)) return
       e.preventDefault()
       const r = root.current!.getBoundingClientRect()
       setInserting(false)
-      setMenu({ x: e.clientX - r.left, y: e.clientY - r.top })
+      setMenu({ x: e.clientX - r.left, y: e.clientY - r.top, on: under(e) })
     }
-
-    const { view, objs } = data
-    const selected = objs.find(o => o.id === sel)
-    const strokes = objs.filter(o => o.type === 'stroke')
+    /** What was right-clicked. Locked things ignore the mouse, so those are found by position. */
+    const under = (e: React.MouseEvent): string | undefined => {
+      const p = toWorld(e.clientX, e.clientY), id = (e.target as HTMLElement).closest<HTMLElement>('[data-id]')?.dataset.id
+      // The topmost of the two wins, so a locked thing lying on another can still be unlocked.
+      return drawOrder(cur.current.objs).reverse().find(o => {
+        if (o.type === 'stroke' && isErased(o, p.x, p.y)) return false
+        if (!o.locked) return o.id === id
+        if (o.type === 'arrow') return nearArrow(o, p.x, p.y, 9)
+        if (o.type === 'shape') return touches(o, p.x, p.y, 9)
+        if (o.type === 'stroke') return o.points.some(q => Math.hypot(q[0]! + o.x - p.x, q[1]! + o.y - p.y) < (o.hl ? MARK : 9))
+        const b = measured(o)
+        return p.x >= b.x && p.x <= b.x + b.w && p.y >= b.y && p.y <= b.y + b.h
+      })?.id
+    }
+    const actions = (o: Obj): Item[] => [
+      ...(o.locked ? [] : [
+        { label: 'Bring to front', icon: 'front', run: () => change({ ...o, lift: Math.max(0, ...lifts()) + 1 }) },
+        { label: 'Send to back', icon: 'back', run: () => change({ ...o, lift: Math.min(0, ...lifts()) - 1 }) },
+        { label: 'Duplicate', icon: 'copy', run: () => copy(o) },
+      ] satisfies Item[]),
+      // Locking a code block would also stop you from running it.
+      ...(o.type === 'code' ? [] : [{ label: o.locked ? 'Unlock' : 'Lock', icon: o.locked ? 'unlock' : 'lock', run: () => { change({ ...o, locked: !o.locked || undefined }); setSel(null) } }] satisfies Item[]),
+      ...(o.locked ? [] : [{ label: 'Delete', icon: 'trash', run: () => remove(o.id) }] satisfies Item[]),
+    ]
+    // Neighbouring ink shares one drawing surface; highlights need their own, because they are blended.
+    const layers: (Exclude<Obj, InkObj> | InkObj[])[] = []
+    for (const o of drawOrder(live ? [...objs, live] : objs)) {
+      const top = layers.at(-1)
+      if (!isInk(o)) layers.push(o)
+      else if (Array.isArray(top) && isMark(top[0]!) === isMark(o)) top.push(o)
+      else layers.push([o])
+    }
+    /** Corner handles: free polygons move one corner, the rest resize from the opposite one. Shift keeps it even. */
+    const stretch = (o: ShapeObj, i: number) => (e: RPointer) => {
+      if (e.button !== 0) return
+      e.stopPropagation()
+      const pts = cornersOf(o).map(([x, y]): P => [x + o.x, y + o.y])
+      const far: P = [o.x + (i === 0 || i === 3 ? o.w : 0), o.y + (i < 2 ? o.h : 0)]
+      drag(e, 1, (_x, _y, ev) => {
+        const w = toWorld(ev.clientX, ev.clientY), p: P = [w.x, w.y]
+        change({ ...o, ...(o.kind === 'free' ? fromCorners(pts.map((q, k) => (k === i ? p : q))) : spanning(far, p, ev.shiftKey)) }, true)
+      }, moved => { if (moved) commit() })
+    }
+    const grab = (o: ArrowObj, end: 'a' | 'b' | 'mid') => (e: RPointer) => {
+      if (e.button !== 0) return
+      e.stopPropagation()
+      drag(e, 1, (_x, _y, ev) => {
+        const w = toWorld(ev.clientX, ev.clientY), p: P = [w.x, w.y]
+        const now = cur.current.objs.find((q): q is ArrowObj => q.id === o.id && q.type === 'arrow')
+        if (!now) return
+        if (end === 'mid') return change({ ...now, bend: bendTo(now, p) }, true)
+        const s = snap(p, cur.current.objs, measured), at: P = [s.at[0] - now.x, s.at[1] - now.y]
+        change(end === 'a' ? { ...now, a: at, from: s.hold } : { ...now, b: at, to: s.hold }, true)
+      }, moved => { if (moved) commit() })
+    }
     const bar = selected && box(selected)
+    // An arrow that hangs down has its tools below it, so they don't cover what it connects.
+    const sagging = selected?.type === 'arrow' && curveOf(selected).mid[1] > Math.max(selected.a[1], selected.b[1])
+    const menuOn = menu?.on ? objs.find(o => o.id === menu.on) : undefined
     return (
-      <div ref={root} className={`board tool-${tool}`} tabIndex={0} aria-label="Whiteboard" onPointerDown={onDown} onKeyDown={onKey} onPaste={onPaste} onContextMenu={onMenu}
-        onPointerMove={e => { if (tool === 'rub' && ring.current) { const r = root.current!.getBoundingClientRect(); ring.current.style.translate = `${e.clientX - r.left}px ${e.clientY - r.top}px` } }}
+      <div ref={root} className={`board tool-${tool}`} tabIndex={0} aria-label="Whiteboard" onPointerDown={onDown} onKeyDown={onKey} onPaste={onPaste} onContextMenu={onMenu} onDoubleClick={onDouble}
+        onPointerMove={e => {
+          if (corners.length) { const w = toWorld(e.clientX, e.clientY); setLive(freeShape([...corners, [w.x, w.y]], 'live')) }
+          if (tool === 'rub' && ring.current) { const r = root.current!.getBoundingClientRect(); ring.current.style.translate = `${e.clientX - r.left}px ${e.clientY - r.top}px` } }}
         onPointerLeave={() => { if (ring.current) ring.current.style.translate = '-999px 0' }}
         style={{ backgroundPosition: `${view.x}px ${view.y}px`, backgroundSize: `${28 * view.z}px ${28 * view.z}px` }}>
         <div className="world" style={{ transform: `translate(${view.x}px, ${view.y}px) scale(${view.z})` }}>
-          {objs.map(o => {
-            if (o.type === 'stroke') return null
+          {layers.map(o => {
+            if (Array.isArray(o)) return (
+              <svg key={`ink-${o[0]!.id}`} className={`ink${isMark(o[0]!) ? ' marks' : ''}`} width={1} height={1} overflow="visible">
+                {o.map(s => (s.type === 'shape' ? <Figure key={s.id} o={s} selected={sel === s.id} typing={typing === s.id} onDown={inkDown} /> : s.type === 'arrow' ? <Arrow key={s.id} o={s} selected={sel === s.id} typing={typing === s.id} onDown={inkDown} /> : <Ink key={s.id} s={s} selected={sel === s.id} live={s === live} onDown={inkDown} />))}
+              </svg>
+            )
             if (o.type === 'code') return (
-              <div key={o.id} data-id={o.id} className={`obj${sel === o.id ? ' sel' : ''}`} style={{ left: o.x, top: o.y }} onPointerDown={e => onObject(e, o)}>
+              <div key={o.id} data-id={o.id} className={`obj${sel === o.id ? ' sel' : ''}${o.locked ? ' locked' : ''}`} style={{ left: o.x, top: o.y }} onPointerDown={e => onObject(e, o)}>
                 <CodeBlock o={o} tools={tools} tool={tool} zoom={view.z} change={change} commit={() => { if (gesture.current) commit() }} remove={() => remove(o.id)} select={() => setSel(o.id)} />
               </div>
             )
             const p = { tool, zoom: view.z, change, commit, remove: () => remove(o.id), select: () => { setSel(o.id); root.current!.focus({ preventScroll: true }) } }
             return (
-              <div key={o.id} data-id={o.id} className={`obj${sel === o.id ? ' sel' : ''}`} style={{ left: o.x, top: o.y }} onPointerDown={e => onObject(e, o)}>
+              <div key={o.id} data-id={o.id} className={`obj${sel === o.id ? ' sel' : ''}${o.locked ? ' locked' : ''}`} style={{ left: o.x, top: o.y }} onPointerDown={e => onObject(e, o)}>
                 {o.type === 'array' ? <ArrayView o={o} {...p} /> : o.type === 'grid' ? <GridView o={o} {...p} /> : o.type === 'graph' ? <GraphView o={o} {...p} /> :
                   o.type === 'vars' ? <VarsView o={o} {...p} /> : <TextView o={o} {...p} />}
               </div>
             )
           })}
-          <svg className="ink" width={1} height={1} overflow="visible">
-            {strokes.map(s => <Ink key={s.id} s={s} selected={sel === s.id} onDown={inkDown} />)}
-            {live && <path d={strokePath(live.points, false)} fill={penColor(live.color)} />}
-          </svg>
+          {inked?.type === 'shape' && (
+            <svg className="ink" width={1} height={1} overflow="visible">
+              <g transform={`translate(${inked.x} ${inked.y})`}>
+                {(inked.kind === 'free' ? cornersOf(inked) : [[0, 0], [inked.w, 0], [inked.w, inked.h], [0, inked.h]] as P[]).map((p, i) => <circle key={i} cx={p[0]} cy={p[1]} r={6.5 / view.z} className="grip" onPointerDown={stretch(inked, i)} />)}
+              </g>
+            </svg>
+          )}
+          {corners.length > 0 && (
+            <svg className="ink" width={1} height={1} overflow="visible">{corners.map((p, i) => <circle key={i} cx={p[0]} cy={p[1]} r={(i ? 4.5 : 7) / view.z} className={`grip${i ? ' mid' : ''}`} style={{ pointerEvents: 'none' }} />)}</svg>
+          )}
+          {inked?.type === 'arrow' && (
+            <svg className="ink" width={1} height={1} overflow="visible">
+              <g transform={`translate(${inked.x} ${inked.y})`}>
+                {([['a', curveOf(inked).start, 'Start of the arrow'], ['mid', curveOf(inked).at(bendAt(inked)), 'Drag to bend'], ['b', curveOf(inked).end, 'End of the arrow']] as const).map(([k, p, label]) => <circle key={k} cx={p[0]} cy={p[1]} r={(k === 'mid' ? 6 : 7) / view.z} className={`grip ${k}`} onPointerDown={grab(inked, k)}><title>{label}</title></circle>)}
+              </g>
+            </svg>
+          )}
+          {written && <LabelEditor key={written.id} o={written} done={text => wrote(written.id, text)} />}
         </div>
 
         {tool === 'select' && selected && bar && selected.type !== 'text' && selected.type !== 'code' && (
-          <div className="objbar-at" style={{ left: Math.max(12, bar.x * view.z + view.x), top: selected.type === 'graph'
+          <div className="objbar-at" style={{ left: Math.max(12, bar.x * view.z + view.x), top: selected.type === 'graph' || sagging
               ? Math.max(62, Math.min((bar.y + bar.h) * view.z + view.y + 16, (root.current?.clientHeight ?? 600) - 140))
-              : Math.max(62, bar.y * view.z + view.y - (selected.type === 'stroke' || selected.type === 'vars' ? 46 : 96)),
+              : Math.max(62, bar.y * view.z + view.y - (isInk(selected) || selected.type === 'vars' ? 46 : 96)),
           }}>
-            <ObjectBar o={selected} change={o => change(o)} remove={() => remove(selected.id)} add={o => add(o)} />
+            <ObjectBar o={selected} change={o => change(o)} remove={() => remove(selected.id)} add={o => add(o)} write={() => write(selected.id)} />
           </div>
         )}
 
@@ -438,16 +684,43 @@ export const Board = forwardRef<BoardHandle, { tools: Toolchain[] | null; initia
         )}
 
         {tool === 'rub' && <div ref={ring} className="ring" style={{ width: size, height: size, margin: -size / 2 }} />}
-        {menu && <ContextMenu at={menu} items={items(toWorld(menu.x + root.current!.getBoundingClientRect().left, menu.y + root.current!.getBoundingClientRect().top))} close={back => { setMenu(null); if (back) root.current!.focus({ preventScroll: true }) }} />}
+        {menu && <ContextMenu at={menu} label={menu.on ? 'Object' : 'Insert'} items={menuOn ? actions(menuOn) : items(toWorld(menu.x + root.current!.getBoundingClientRect().left, menu.y + root.current!.getBoundingClientRect().top))} close={back => { setMenu(null); if (back) root.current!.focus({ preventScroll: true }) }} />}
 
         <div className="board-dock">
-          {tool === 'pen' && picking && <ColorPicker value={custom ? color : getComputedHex(color)} onChange={setColor} />}
-          {tool === 'pen' && (
-            <Dock label="Pen colours" className="options">
-              {PENS.map((c, k) => <Paint key={c} c={c} label={`Pen colour ${k + 1}`} on={c === color} pick={() => setColor(c)} />)}
+          {(inking || inked) && picking && <ColorPicker key={inked?.id ?? tool} value={custom ? shownColor : getComputedHex(shownColor)} onChange={setColor} />}
+          {tool === 'shape' && (
+            <Dock label="Figures" className="options figures">
+              {KINDS.map(k => <button key={k} type="button" className={`pill${kind === k ? ' on' : ''}`} aria-label={KIND_NAME[k]} aria-pressed={kind === k} title={KIND_NAME[k]} onClick={() => setKind(k)}><Icon name={k} size={19} /></button>)}
               <i />
-              {recent.map(c => <Paint key={c} c={c} label={`Your colour ${c}`} on={c === color} pick={() => setColor(c)} />)}
-              <button type="button" className={`orb paint any${custom && !recent.includes(color) ? ' on' : ''}`} style={{ '--c': custom ? penColor(color) : 'transparent' } as React.CSSProperties} aria-label="Choose any colour" title="Choose any colour" aria-expanded={picking} onClick={() => setPicking(!picking)}><span className="orb-face" /></button>
+              {kind === 'polygon' && <span className="steps"><button type="button" className="pill" aria-label="Fewer sides" disabled={sides <= SIDES.min} onClick={() => setSides(sides - 1)}>−</button>{sides} sides<button type="button" className="pill" aria-label="More sides" disabled={sides >= SIDES.max} onClick={() => setSides(sides + 1)}>+</button></span>}
+              {kind === 'free' && <span className="steps">{corners.length > 2 ? <button type="button" className="pill on" onClick={closeShape}>Finish</button> : 'Click each corner'}</span>}
+              <button type="button" className={`pill${filled ? ' on' : ''}`} aria-pressed={filled} onClick={() => setFilled(!filled)}>Fill</button>
+            </Dock>
+          )}
+          {(tool === 'arrow' || pointed) && (
+            <Dock label="Arrow heads" className="options figures">
+              {ENDS.map(([label, v, d]) => <Choice key={label} label={label} d={d} on={shownHeads.head === v} pick={() => rehead({ head: v })} />)}
+              {shownHeads.head !== 'none' && <><i />{TIPS.map(([label, v, d]) => <Choice key={label} label={label} d={d} fill={v !== 'open'} on={shownHeads.tip === v} pick={() => rehead({ tip: v })} />)}</>}
+            </Dock>
+          )}
+          {(inking || inked) && (
+            <Dock label="Colours" className="options">
+              {(tool === 'pen' || tool === 'mark') && <>
+                <button type="button" className={`pill${tool === 'pen' ? ' on' : ''}`} aria-pressed={tool === 'pen'} title="Write and draw (P)" onClick={() => setTool('pen')}>Pen</button>
+                <button type="button" className={`pill${tool === 'mark' ? ' on' : ''}`} aria-pressed={tool === 'mark'} title="Mark things without covering them (P)" onClick={() => setTool('mark')}>Highlighter</button>
+                <i />
+              </>}
+              {PENS.map((c, k) => <Paint key={c} c={c} mark={marking} label={`Pen colour ${k + 1}`} on={c === shownColor} pick={() => setColor(c)} />)}
+              <i />
+              <div className="dock-set recent">{recent.map(c => <Paint key={c} c={c} mark={marking} label={`Your colour ${c}`} on={c === shownColor} pick={() => setColor(c)} />)}</div>
+              <button type="button" className={`orb paint any${custom && !recent.includes(shownColor) ? ' on' : ''}`} style={{ '--c': custom ? penColor(shownColor) : 'transparent' } as React.CSSProperties} aria-label="Choose any colour" title="Choose any colour" aria-expanded={picking} onClick={() => setPicking(!picking)}><span className="orb-face" /></button>
+              {(tool === 'arrow' || tool === 'shape' || lined) && <>
+                <i />
+                <div className="looks">
+                  {LINES.map(([label, v, d]) => <Choice key={label} label={label} d={d} on={shownLook.line === v} pick={() => restyle({ line: v })} />)}
+                  <Choice label="Thick" d="M4 12h20" width={6} on={!!shownLook.thick} pick={() => restyle({ thick: !shownLook.thick || undefined })} />
+                </div>
+              </>}
             </Dock>
           )}
           {erasing && (
@@ -459,7 +732,7 @@ export const Board = forwardRef<BoardHandle, { tools: Toolchain[] | null; initia
           )}
           {inserting && <Dock label="Add to the board" className="options">{adds}</Dock>}
           <Dock label="Whiteboard tools">
-            {TOOLS.map(([t, label, key]) => <Orb key={t} icon={t === 'rub' ? 'erase' : t} label={label} hint={key} on={tool === t || (t === 'rub' && erasing)} onClick={() => setTool(t)} />)}
+            {TOOLS.map(([t, label, key]) => <Orb key={t} icon={ICON_OF[t]} label={label} hint={key} on={tool === t || (t === 'rub' && erasing) || (t === 'pen' && tool === 'mark')} onClick={() => setTool(t)} />)}
             <i />
             <div className="dock-set adds">{adds}</div>
             <div className="only-narrow"><Orb icon="plus" label="Add" tint expanded={inserting} onClick={() => setInserting(!inserting)} /></div>
@@ -478,7 +751,7 @@ export const Board = forwardRef<BoardHandle, { tools: Toolchain[] | null; initia
             <button className="fit" title="Zoom to fit (F)" disabled={!objs.length} onClick={() => fit(cur.current.objs)}><Icon name="fit" size={16} />Fit</button>
           </div>
         </Glass>
-        {canMakeTest && objs.some(o => !['stroke', 'text', 'code'].includes(o.type)) && <button className="make-test" onPointerDown={e => e.stopPropagation()} onClick={onMakeTest}>Add board as test</button>}
+        {canMakeTest && objs.some(o => !isInk(o) && o.type !== 'text' && o.type !== 'code') && <button className="make-test" onPointerDown={e => e.stopPropagation()} onClick={onMakeTest}>Add board as test</button>}
       </div>
     )
   },
