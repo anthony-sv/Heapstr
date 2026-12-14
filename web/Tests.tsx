@@ -33,13 +33,17 @@ export function StressView({ s, custom, onShow, onSave, onClose }: { s: NonNulla
   )
 }
 
-export function Tests({ tests, results, selected, select, save, add, remove, show, fill, presets, onPreset, canFill, busy, custom, onCustom, lead, summary, children }: {
+export function Tests({ tests, results, selected, select, save, add, remove, show, fill, presets, onPreset, canFill, busy, custom, onCustom, onDebug, ownGenerator, onOwnGenerator, onMake, lead, summary, children }: {
   tests: Test[]; results: Record<string, RunResult>; selected: string | null; select: (id: string) => void; save: (t: Test) => void; add: () => void
   remove: (id: string) => void; show: (t: Test) => void; fill: (t: Test) => void; presets: Preset[] | null; onPreset: (p: Preset) => void; canFill: boolean; busy: boolean; custom: boolean; onCustom: () => void
+  /** runs a test with every check on; absent when the language or the computer can't */
+  onDebug?: (t: Test) => void; ownGenerator: boolean; onOwnGenerator: () => void; /** one test of this size from your generator */ onMake: (size: number) => void
   /** tabs shown before the tests, and what they display; without children the selected test is shown */
   lead: React.ReactNode; summary: React.ReactNode; children: React.ReactNode
 }) {
   const [menu, setMenu] = useState(false)
+  const [size, setSize] = useState('10')
+  const make = () => { const n = Number(size); if (n >= 1) { onMake(n); setMenu(false) } }
   const t = tests.find(x => x.id === selected) ?? tests[0]
   const r = t && results[t.id]
   return (
@@ -55,6 +59,12 @@ export function Tests({ tests, results, selected, select, save, add, remove, sho
           <button className={`tab${menu ? ' on' : ''}`} aria-expanded={menu} onClick={() => setMenu(!menu)}>Generate</button>
           {menu && (
             <div className="pop generate">
+              {ownGenerator ? (
+                <form onSubmit={e => { e.preventDefault(); make() }}>
+                  <label>From your generator, size<input type="number" min={1} max={1e9} value={size} autoFocus onChange={e => setSize(e.target.value)} /></label>
+                  <button className="primary" disabled={busy}>Make a test</button>
+                </form>
+              ) : <button onClick={() => { onOwnGenerator(); setMenu(false) }}><strong>Write your own generator</strong><span>For inputs with a special structure</span></button>}
               {presets ? presets.map(p => <button key={p.id} onClick={() => { onPreset(p); setMenu(false) }}><strong>{p.label}</strong><span>{p.why}</span></button>)
                 : <p>Describe the input format under Constraints, and Heapstr can generate tests for it.</p>}
             </div>
@@ -69,6 +79,7 @@ export function Tests({ tests, results, selected, select, save, add, remove, sho
             {r ? <strong className={r.verdict === 'AC' ? 'good' : r.verdict === 'RAN' ? '' : 'bad'}>{VERDICT[r.verdict]} <span className="quiet">{r.ms} ms</span></strong> : <span className="quiet">{t.note ?? 'Not run yet'}</span>}
             {r?.verdict === 'WA' && !custom && <button className="link" onClick={onCustom}>Are several answers right?</button>}
             <span className="grow" />
+            {r && r.verdict !== 'AC' && r.verdict !== 'JE' && onDebug && <button disabled={busy} title="Runs again with checks for bad indexes, overflow and memory errors" onClick={() => onDebug(t)}>Debug run</button>}
             <button onClick={() => show(t)}>Show on board</button>
             {!t.output.trim() && canFill && <button disabled={busy} onClick={() => fill(t)}>Answer from brute force</button>}
             <button onClick={() => remove(t.id)}>Delete</button>

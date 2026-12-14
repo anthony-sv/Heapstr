@@ -3,15 +3,16 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync 
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import type { Trace } from '../shared/lesson.ts'
-import type { Lang, Toolchain } from '../shared/types.ts'
+import type { DebugResult, Lang, Toolchain } from '../shared/types.ts'
 import { exec, WslShell } from './exec.ts'
+import { explainDebug } from './debug.ts'
 import type { ExecResult } from './exec.ts'
 
-/** `files` are written next to the program, and their names are passed to it as arguments. */
-type RunOptions = { input: string; timeout: number; memoryMb: number; files?: [name: string, text: string][] }
+/** `files` are written next to the program, and their names are passed to it as arguments. `args` are plain numbers passed instead. */
+type RunOptions = { input: string; timeout: number; memoryMb: number; files?: [name: string, text: string][]; args?: number[] }
 export type Program = { run(o: RunOptions): Promise<ExecResult> }
 export type Built = { ok: true; program: Program } | { ok: false; log: string }
-type Impl = Toolchain & { build(source: string, dir: string): Promise<Built> }
+type Impl = Toolchain & { /** the compiler's name inside WSL */ gpp?: string; build(source: string, dir: string): Promise<Built> }
 
 const work = mkdtempSync(join(tmpdir(), 'heapstr-'))
 const wsl = new WslShell()
@@ -20,14 +21,14 @@ const COMPILE_MS = 60_000
 
 const first = (s: string) => s.trim().split(/\r?\n/)[0] ?? ''
 const quick = (cmd: string, args: string[], timeout = 15_000) => exec(cmd, args, { timeout })
-const which = async (cmd: string) => {
+export const which = async (cmd: string) => {
   const r = await quick(win ? 'where.exe' : 'which', [cmd])
   return r.exit === 0 ? r.stdout.trim().split(/\r?\n/).filter(p => !p.includes('WindowsApps'))[0] ?? null : null
 }
 const native = (cmd: string, args: (o: RunOptions) => string[], cwd: string): Program => ({
   run: o => {
     for (const [name, text] of o.files ?? []) writeFileSync(join(cwd, name), text)
-    return exec(cmd, [...args(o), ...(o.files ?? []).map(f => f[0])], { cwd, input: o.input, timeout: o.timeout })
+    return exec(cmd, [...args(o), ...(o.files ?? []).map(f => f[0]), ...(o.args ?? []).map(String)], { cwd, input: o.input, timeout: o.timeout })
   },
 })
 const fail = (r: ExecResult): Built => ({ ok: false, log: (r.timedOut ? 'The compiler took too long.\n' : '') + (r.stderr + r.stdout).trim() })
@@ -54,14 +55,45 @@ async function wslGcc(): Promise<Impl | null> {
   const [gpp, v] = first(probe.stdout).split(' ')
   if (probe.exit !== 0 || !gpp || !v) return null
   return {
-    id: 'wsl-gcc', lang: 'cpp', label: `C++23 · GCC ${v} (WSL)`,
+    id: 'wsl-gcc', lang: 'cpp', label: `C++23 · GCC ${v} (WSL)`, gpp,
     async build(source) {
       const id = createHash('sha1').update(source).digest('hex').slice(0, 16)
       const r = await wsl.run(id, `${gpp} -std=gnu++23 -O2 -Wall -Wextra -fdiagnostics-color=never -o main main.cpp`, { timeout: COMPILE_MS, files: [['main.cpp', source]] })
       if (r.exit !== 0) return fail(r)
-      return { ok: true, program: { run: o => wsl.run(id, ['./main', ...(o.files ?? []).map(f => f[0])].join(' '), o) } }
+      return { ok: true, program: { run: o => wsl.run(id, ['./main', ...(o.files ?? []).map(f => f[0]), ...(o.args ?? []).map(Number)].join(' '), o) } }
     },
   }
+}
+
+const CHECKED = ['-std=gnu++23', '-O1', '-g', '-fno-omit-frame-pointer', '-D_GLIBCXX_DEBUG', '-fsanitize=address,undefined', '-fno-sanitize-recover=undefined', '-fdiagnostics-color=never']
+const CHECKED_ENV = { ASAN_OPTIONS: 'handle_abort=1:detect_leaks=0:color=never', UBSAN_OPTIONS: 'print_stacktrace=1' }
+const DEBUG_MS = 20_000
+const onWsl = () => impls().then(l => l.find(t => t.id === 'wsl-gcc'))
+/** The sanitizers need GCC on Linux or a Mac, which on Windows means WSL. */
+export const canDebug = async () => (win ? !!(await onWsl()) : (await impls()).some(t => t.id === 'gcc'))
+
+/** Runs C++ with bounds, overflow and memory checks on. Far slower than a normal run, so nothing is judged. */
+export async function debugCpp(source: string, input: string): Promise<DebugResult> {
+  const bad = (r: ExecResult): DebugResult => ({ found: true, line: null, title: 'This version with extra checks did not compile', log: (r.stderr + r.stdout).trim() || 'The compiler took too long.' })
+  if (win) {
+    const gpp = (await onWsl())?.gpp
+    if (!gpp) throw new Error('Debug runs need GCC in WSL, and none was found.')
+    const id = 'debug-' + createHash('sha1').update(source).digest('hex').slice(0, 16)
+    const c = await wsl.run(id, `${gpp} ${CHECKED.join(' ')} -o main main.cpp`, { timeout: COMPILE_MS, files: [['main.cpp', source]] })
+    if (c.exit !== 0) return bad(c)
+    // The sanitizer can't start under the unlimited stack the shell has, nor under a memory limit.
+    const vars = Object.entries(CHECKED_ENV).map(([k, v]) => `${k}=${v}`).join(' ')
+    return explainDebug(await wsl.run(id, `bash -c 'ulimit -Ss 262144; ${vars} exec ./main'`, { input, timeout: DEBUG_MS }), DEBUG_MS)
+  }
+  const gpp = await which('g++')
+  if (!gpp) throw new Error('Debug runs need GCC, and none was found.')
+  const dir = mkdtempSync(join(work, 'debug-'))
+  try {
+    writeFileSync(join(dir, 'main.cpp'), source)
+    const c = await exec(gpp, [...CHECKED, '-o', 'main', 'main.cpp'], { cwd: dir, timeout: COMPILE_MS })
+    if (c.exit !== 0) return bad(c)
+    return explainDebug(await exec(join(dir, 'main'), [], { cwd: dir, input, timeout: DEBUG_MS, env: { ...process.env, ...CHECKED_ENV } }), DEBUG_MS)
+  } finally { rmSync(dir, { recursive: true, force: true }) }
 }
 
 /** Contest code includes <bits/stdc++.h>, which only GCC has, so Visual Studio gets an equivalent. */

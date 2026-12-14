@@ -244,6 +244,10 @@ progress { width: 100%; height: 6px; accent-color: var(--accent); }
 .generate button:hover, .menu button:hover { background: var(--hover); }
 .generate span { color: var(--muted); font-size: 13px; }
 .generate p { margin: 8px; }
+.generate form { display: flex; align-items: end; gap: 8px; padding: 8px 10px; }
+.generate form label { flex: 1; color: var(--muted); font-size: 13px; }
+.generate form input { width: 100%; margin-top: 4px; }
+.generate form button { width: auto; padding: 6px 12px; background: var(--accent-deep); }
 
 /* Statement */
 .pane > .statement { flex: 1; min-height: 0; overflow: auto; padding: 6px 18px 24px; }
@@ -338,6 +342,7 @@ input.varval { width: 90px; padding: 0 5px; }
 .md h2 { font-size: 23px; }
 .md h3 { font-size: 19px; }
 .md ul, .md ol { padding-left: 24px; }
+.md code, .ink-label code { font-variant-ligatures: none; } /* beginners need to see the >= they have to type */
 .md code { font-size: .86em; padding: 1px 5px; border-radius: 4px; background: var(--raised); }
 .md pre { padding: 9px 12px; border-radius: 7px; background: var(--raised); white-space: pre; }
 .md pre code { padding: 0; font-size: 14px; }
@@ -453,7 +458,7 @@ textarea.note { font-family: var(--ui); background: none; border: 1px dashed var
 .lines > div { display: flex; min-width: max-content; border-left: 3px solid transparent; padding-right: 16px; }
 .lines .now { background: var(--now); border-color: var(--amber); }
 .lines i { flex: 0 0 2.6em; padding-right: 1em; text-align: right; font-style: normal; color: var(--faint); }
-.lines code { font: inherit; white-space: pre; }
+.lines code { font: inherit; font-variant-ligatures: none; white-space: pre; }
 .tok-keyword, .tok-operatorKeyword { color: var(--code-keyword); }
 .tok-number, .tok-bool, .tok-atom { color: var(--code-number); }
 .tok-string, .tok-string2 { color: var(--code-string); }

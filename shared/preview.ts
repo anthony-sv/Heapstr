@@ -11,6 +11,16 @@ const oneOf = (v: unknown, ...ok: unknown[]) => v === undefined || ok.includes(v
 /** The parts figures and arrows have in common. */
 const drawn = (o: Loose) => str(o.color) && (o.text === undefined || str(o.text)) && oneOf(o.line, 'dashed', 'dotted')
 
+const index = (v: unknown) => Number.isInteger(v) && (v as number) >= 0
+const sized = (v: unknown) => (v as unknown[]).length > 0 && (v as unknown[]).length <= 400
+const span = (a: unknown, b: unknown) => Number.isInteger(a) && Number.isInteger(b) && (b as number) > (a as number) && (b as number) - (a as number) <= 100
+/** Parents, numbered from 1, that always lead to a root. */
+const rooted = (v: unknown) => all(v, p => index(p) && (p as number) >= 1 && (p as number) <= (v as number[]).length) && sized(v) && (v as number[]).every((_, i, l) => {
+  let x = i + 1
+  for (let steps = 0; steps < l.length && l[x - 1] !== x; steps++) x = l[x - 1]!
+  return l[x - 1] === x
+})
+
 /** Keeps the board objects that are well formed. Boards can come from other people's files. */
 export function cleanObjs(board: unknown): Loose[] {
   const objs = rec(board) ? board.objs : null
@@ -22,6 +32,9 @@ export function cleanObjs(board: unknown): Loose[] {
       case 'array': return str(o.name) && all(o.cells, str) && all(o.marks, num) && all(o.pointers, p => rec(p) && str(p.name) && num(p.i))
       case 'grid': return str(o.name) && all(o.rows, r => all(r, str)) && all(o.marks, str) && str(o.palette)
       case 'graph': return str(o.name) && all(o.nodes, n => rec(n) && num(n.id) && num(n.x) && num(n.y)) && all(o.edges, e => rec(e) && num(e.a) && num(e.b))
+      case 'seg': return all(o.cells, str) && sized(o.cells) && ['sum', 'min', 'max', 'gcd'].includes(o.op as string) && (o.q === undefined || (all(o.q, index) && (o.q as unknown[]).length === 2)) && (o.source === undefined || (rec(o.source) && str(o.source.id) && str(o.source.name)))
+      case 'dsu': return rooted(o.parent) && all(o.size, num) && (o.size as unknown[]).length === (o.parent as unknown[]).length
+      case 'points': return span(o.x0, o.x1) && span(o.y0, o.y1) && all(o.pts, p => all(p, num) && (p as unknown[]).length === 2) && all(o.edges, e => all(e, index) && (e as unknown[]).length === 2)
       case 'vars': return all(o.vars, v => all(v, str) && (v as unknown[]).length === 2)
       case 'stroke': return str(o.color) && all(o.points, p => all(p, num) && (p as unknown[]).length >= 2) && (o.points as unknown[]).length > 0
       case 'shape': return drawn(o) && num(o.w) && num(o.h) && ['rect', 'ellipse', 'triangle', 'diamond', 'polygon', 'free'].includes(o.kind as string) && (o.kind !== 'free' || (all(o.points, p => all(p, num) && (p as unknown[]).length === 2) && (o.points as unknown[]).length > 2)) && (o.sides === undefined || (num(o.sides) && (o.sides as number) >= 3 && (o.sides as number) <= 12))

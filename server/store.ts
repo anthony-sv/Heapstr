@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, watch, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import type { Item, Lang, Meta, Problem, Slot, Test } from '../shared/types.ts'
 import { cleanUrl, judgeOf, problemKey } from '../shared/links.ts'
@@ -13,7 +13,7 @@ import { inferShape } from '../shared/shape.ts'
 
 export const ROOT = resolve(process.env.HEAPSTR_WORKSPACE ?? 'workspace')
 export const LANGS: Lang[] = ['cpp', 'python', 'csharp', 'java']
-export const SLOTS: Slot[] = ['solution', 'brute', 'checker']
+export const SLOTS: Slot[] = ['solution', 'brute', 'checker', 'generator']
 const EXT: Record<Lang, string> = { cpp: 'cpp', python: 'py', csharp: 'cs', java: 'java' }
 
 export class NotFound extends Error {}
@@ -32,14 +32,15 @@ const write = (path: string, data: string) => {
 }
 
 const DEFAULTS: Omit<Meta, 'id' | 'created'> = {
-  kind: 'problem', name: 'Untitled', group: '', url: '', timeLimit: 2000, memoryLimit: 256, constraints: '', shape: '', checker: 'tokens',
-  toolchain: { solution: '', brute: '', checker: '' },
+  kind: 'problem', name: 'Untitled', group: '', url: '', timeLimit: 2000, memoryLimit: 256, constraints: '', shape: '', checker: 'tokens', inputs: 'format',
+  toolchain: { solution: '', brute: '', checker: '', generator: '' },
 }
 
 export function readMeta(id: string): Meta {
   const p = join(dirOf(id), 'problem.json')
   if (!existsSync(p)) throw new NotFound('No such problem')
-  return { ...DEFAULTS, created: '', ...JSON.parse(readFileSync(p, 'utf8')), id: moved.get(id) ?? id }
+  const saved = JSON.parse(readFileSync(p, 'utf8'))
+  return { ...DEFAULTS, created: '', ...saved, toolchain: { ...DEFAULTS.toolchain, ...saved.toolchain }, id: moved.get(id) ?? id }
 }
 
 export function list(): Meta[] {
@@ -60,6 +61,7 @@ export function patchMeta(id: string, patch: Partial<Omit<Meta, 'toolchain'>> & 
   if (patch.kind === 'problem' || patch.kind === 'board' || patch.kind === 'lesson') meta.kind = patch.kind
   if (typeof patch.trusted === 'boolean') meta.trusted = patch.trusted
   if (patch.checker === 'tokens' || patch.checker === 'float' || patch.checker === 'custom') meta.checker = patch.checker
+  if (patch.inputs === 'format' || patch.inputs === 'custom') meta.inputs = patch.inputs
   if (patch.toolchain) meta.toolchain = { ...meta.toolchain, ...patch.toolchain }
   const { id: _, ...rest } = meta // keeps `folder` too
   write(join(dirOf(id), 'problem.json'), JSON.stringify(rest, null, 2))
@@ -103,7 +105,45 @@ export const readCode = (id: string, slot: Slot, lang: Lang): string | undefined
 }
 export function writeCode(id: string, slot: Slot, lang: Lang, text: string) {
   readMeta(id)
-  write(join(dirOf(id), `${slot}.${EXT[lang]}`), text)
+  const path = join(dirOf(id), `${slot}.${EXT[lang]}`)
+  ours.set(path, text)
+  write(path, text)
+}
+
+/** The last text Heapstr itself saved to each file, to tell its own saves from another editor's. */
+const ours = new Map<string, string>()
+/** Problems open in another editor. Renaming their folder would pull it out from under that editor. */
+const elsewhere = new Set<string>()
+/** The folder and file to open in another editor. An empty solution is started from `starter`. */
+export function openElsewhere(id: string, slot: Slot, lang: Lang, starter: string): { dir: string; file: string } {
+  const real = readMeta(id).id
+  if (readCode(real, slot, lang) === undefined) writeCode(real, slot, lang, starter)
+  elsewhere.add(real)
+  return { dir: dirOf(real), file: join(dirOf(real), `${slot}.${EXT[lang]}`) }
+}
+
+const CODE_FILE = new RegExp(`^([a-z0-9][a-z0-9-]*)[\\\\/](${SLOTS.join('|')})\\.(${Object.values(EXT).join('|')})$`)
+/** Reports code saved by anything other than Heapstr. */
+export function watchCode(on: (e: { id: string; slot: Slot; lang: Lang }) => void) {
+  mkdirSync(ROOT, { recursive: true })
+  const timers = new Map<string, ReturnType<typeof setTimeout>>()
+  const w = watch(ROOT, { recursive: true }, (_, name) => {
+    const m = CODE_FILE.exec(String(name ?? ''))
+    if (!m) return
+    const path = join(ROOT, m[0])
+    // Editors save in several steps, so wait until the file has settled.
+    clearTimeout(timers.get(path))
+    timers.set(path, setTimeout(() => {
+      timers.delete(path)
+      let text: string
+      try { text = readFileSync(path, 'utf8') } catch { return }
+      if (ours.get(path) === text) return
+      ours.set(path, text)
+      on({ id: m[1]!, slot: m[2] as Slot, lang: LANGS.find(l => EXT[l] === m[3])! })
+    }, 120))
+  })
+  w.on('error', () => w.close())
+  return w
 }
 export function writeBoard(id: string, board: unknown) {
   readMeta(id)
@@ -148,15 +188,16 @@ function previewOf(m: Meta): Preview {
 /** Everything on the home screen, most recently changed first. */
 export const library = (): Item[] => list().map(m => {
   const dir = dirOf(m.id)
-  const times = readdirSync(dir).filter(f => /^(board|lesson)\.json$|^statement\.md$|^(solution|brute|checker)\./.test(f)).map(f => statSync(join(dir, f)).mtimeMs)
+  const times = readdirSync(dir).filter(f => /^(board|lesson)\.json$|^statement\.md$|^(solution|brute|checker|generator)\./.test(f)).map(f => statSync(join(dir, f)).mtimeMs)
   return { ...m, updated: Math.round(Math.max(Date.parse(m.created) || 0, ...times)), preview: previewOf(m) }
 }).sort((a, b) => b.updated - a.updated)
 
 export type Shipped = { file: string; name: string; about: string; preview: Preview }
+/** In the order they build on each other. One without a place goes last. */
 export const shippedLessons = (): Shipped[] => (existsSync(SHIPPED) ? readdirSync(SHIPPED) : []).filter(f => /^[\w-]+\.json$/.test(f)).flatMap(f => {
-  const x = readJson(join(SHIPPED, f)) as { name?: string; about?: string } | null
-  return x?.name ? [{ file: f, name: x.name, about: x.about ?? '', preview: ofLesson(checkLesson(x)) }] : []
-})
+  const x = readJson(join(SHIPPED, f)) as { name?: string; about?: string; order?: number } | null
+  return x?.name ? [{ order: typeof x.order === 'number' ? x.order : 999, file: f, name: x.name, about: x.about ?? '', preview: ofLesson(checkLesson(x)) }] : []
+}).sort((a, b) => a.order - b.order).map(({ order: _, ...l }) => l)
 export function copyLesson(file: string): Meta {
   const s = shippedLessons().find(x => x.file === file)
   const lesson = s && checkLesson(readJson(join(SHIPPED, file)))
@@ -191,8 +232,8 @@ const move = (from: string, to: string) => {
 export function tidyFolders() {
   for (const m of list()) {
     const { folder } = m as Meta & { folder?: string }
-    const ours = folder ? folder === m.id : /^untitled(-\d+)?$/.test(m.id)
-    if (!ours || !m.name.trim()) continue
+    const auto = folder ? folder === m.id : /^untitled(-\d+)?$/.test(m.id)
+    if (!auto || !m.name.trim() || elsewhere.has(m.id)) continue
     const slug = slugOf(m.name)
     if (m.id === slug || (m.id.startsWith(`${slug}-`) && /^\d+$/.test(m.id.slice(slug.length + 1)))) continue
     const id = freeId(slug, m.id)

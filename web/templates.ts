@@ -78,6 +78,77 @@ public class Main {
 `,
 }
 
+/** Starting points for a generator: they read the seed and the size, and print one input. */
+export const GENERATORS: Record<Lang, string> = {
+  cpp: `// Prints one random input for stress testing.
+// It gets two numbers: a seed and a size. The size grows from 1 to 10.
+// The same seed and size must always give the same input.
+#include <bits/stdc++.h>
+using namespace std;
+
+mt19937_64 rng;
+long long rnd(long long lo, long long hi) { return uniform_int_distribution<long long>(lo, hi)(rng); }
+
+int main(int argc, char** argv) {
+    rng.seed(atoll(argv[1]));
+    int size = atoi(argv[2]);
+
+    // Example: n, then n numbers.
+    int n = rnd(1, size);
+    cout << n << "\\n";
+    for (int i = 0; i < n; i++) cout << rnd(1, 10) << " \\n"[i == n - 1];
+}
+`,
+  python: `# Prints one random input for stress testing.
+# It gets two numbers: a seed and a size. The size grows from 1 to 10.
+# The same seed and size must always give the same input.
+import sys
+from random import randint, seed
+
+seed(int(sys.argv[1]))
+size = int(sys.argv[2])
+
+# Example: n, then n numbers.
+n = randint(1, size)
+print(n)
+print(*[randint(1, 10) for _ in range(n)])
+`,
+  csharp: `// Prints one random input for stress testing.
+// It gets two numbers: a seed and a size. The size grows from 1 to 10.
+// The same seed and size must always give the same input.
+var rng = new Random(int.Parse(args[0]));
+int size = int.Parse(args[1]);
+int Rnd(int lo, int hi) => rng.Next(lo, hi + 1);
+
+// Example: n, then n numbers.
+int n = Rnd(1, size);
+Console.WriteLine(n);
+Console.WriteLine(string.Join(" ", Enumerable.Range(0, n).Select(_ => Rnd(1, 10))));
+`,
+  java: `// Prints one random input for stress testing.
+// It gets two numbers: a seed and a size. The size grows from 1 to 10.
+// The same seed and size must always give the same input.
+import java.util.*;
+
+public class Main {
+    static Random rng;
+    static int rnd(int lo, int hi) { return lo + rng.nextInt(hi - lo + 1); }
+
+    public static void main(String[] args) {
+        rng = new Random(Long.parseLong(args[0]));
+        int size = Integer.parseInt(args[1]);
+
+        // Example: n, then n numbers.
+        int n = rnd(1, size);
+        StringJoiner a = new StringJoiner(" ");
+        for (int i = 0; i < n; i++) a.add("" + rnd(1, 10));
+        System.out.println(n);
+        System.out.println(a);
+    }
+}
+`,
+}
+
 export const TEMPLATES: Record<Lang, string> = {
   cpp: `#include <bits/stdc++.h>
 using namespace std;

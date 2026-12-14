@@ -1,4 +1,4 @@
-import { layout } from '../board/model.ts'
+import { layout, R } from '../board/model.ts'
 import type { GEdge, Node } from '../board/model.ts'
 import type { Trace, Val, Vars } from '../../shared/lesson.ts'
 
@@ -25,15 +25,33 @@ export function asGraph(name: string, v: Val): Graph | null {
   return { first, n, edges, directed }
 }
 
-/** Node positions from the finished graph, so nodes stay put while it is being built. */
-export function placeGraphs(t: Trace): Record<string, Map<number, Node>> {
-  const out: Record<string, Map<number, Node>> = {}
-  const most: Record<string, Graph> = {}
+export type Places = Record<string, Map<number, Node>>
+type Sketch = { nodes: Node[]; edges: GEdge[]; directed: boolean }
+const keysOf = (edges: GEdge[], directed: boolean) => new Set(edges.map(e => (directed || e.a < e.b ? `${e.a},${e.b}` : `${e.b},${e.a}`)))
+/** The same nodes and edges, wherever they are drawn. */
+function matches(g: Graph, d: Sketch) {
+  if (d.directed !== g.directed || d.nodes.length !== g.n - g.first || !d.nodes.every(n => n.id >= g.first && n.id < g.n)) return false
+  const a = keysOf(g.edges, g.directed), b = keysOf(d.edges, g.directed)
+  return a.size === b.size && [...a].every(k => b.has(k))
+}
+
+/** Node positions from the finished graph, so nodes stay put while it is being built. A graph that is also in `drawn` keeps its places from there. */
+export function placeGraphs(t: Trace, drawn: Sketch[] = []): Places {
+  const out: Places = {}
+  const most: Record<string, Graph> = {}, like: Record<string, Sketch> = {}
   for (const s of t.steps) for (const [k, v] of Object.entries(s.vars)) {
     const g = asGraph(k, v)
     if (g && g.edges.length >= (most[k]?.edges.length ?? 0)) most[k] = g
+    // While both directions are being filled in, a graph briefly looks directed, so any moment may be the one that matches.
+    if (g && !like[k]) { const d = drawn.find(x => matches(g, x)); if (d) like[k] = d }
   }
   for (const [k, g] of Object.entries(most)) {
+    const mine = like[k]
+    if (mine) {
+      const l = Math.min(...mine.nodes.map(n => n.x)), top = Math.min(...mine.nodes.map(n => n.y))
+      out[k] = new Map(mine.nodes.map(n => [n.id, { ...n, x: n.x - l + R, y: n.y - top + R }]))
+      continue
+    }
     const nodes = Array.from({ length: g.n - g.first }, (_, i) => ({ id: i + g.first, x: 0, y: 0 }))
     const tree = g.edges.length === nodes.length - 1
     out[k] = new Map(layout(nodes, g.edges, tree ? 'tree' : 'spread', g.first).map(p => [p.id, p]))

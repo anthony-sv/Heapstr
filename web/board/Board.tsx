@@ -14,6 +14,8 @@ import { bounds, box, caseToObjs, drawOrder, dropErased, emptyBoard, isErased, i
 import type { ArrowObj, BoardData, InkObj, Obj, ShapeObj, StrokeObj, View } from './model.ts'
 import { ArrayView, drag, GraphView, GridView, ObjectBar, TextView, VarsView } from './objects.tsx'
 import type { Tool } from './objects.tsx'
+import { isStructure, newDsu, newPoints, newTree, replace, syncTrees } from './structures.ts'
+import { StructureBar, StructureView } from './Structures.tsx'
 import { Dock, Glass, Orb } from '../Dock.tsx'
 import { Icon } from '../icons.tsx'
 import type { IconName } from '../icons.tsx'
@@ -155,7 +157,12 @@ const INSERT: [string, IconName, (at: { x: number; y: number }) => Obj][] = [
   ['Tree', 'tree', at => caseToObjs({ edges: { k: 'graph', n: 7, directed: false, edges: [[1, 2], [1, 3], [2, 4], [2, 5], [3, 6], [3, 7]] } }, at, false)[0]!],
   ['Grid', 'grid', at => ({ id: uid(), ...at, type: 'grid', name: 'g', nums: false, rows: Array.from({ length: 4 }, () => Array(6).fill('.')), palette: '.#', marks: [] })],
   ['DP table', 'table', at => ({ id: uid(), ...at, type: 'grid', name: 'dp', nums: true, rows: Array.from({ length: 4 }, () => Array(6).fill('0')), palette: '', marks: [] })],
+  ['Segment tree', 'segtree', newTree],
+  ['Union-find', 'sets', newDsu],
+  ['Points', 'points', newPoints],
 ]
+/** One click further away, so the dock stays short. */
+const MORE = ['Segment tree', 'Union-find', 'Points']
 
 /** Things that take typing and clicks for themselves. */
 const WIDGET = 'input, textarea, select, .cm-editor'
@@ -241,10 +248,10 @@ export const Board = forwardRef<BoardHandle, { tools: Toolchain[] | null; initia
     const setObjs = useCallback((objs: Obj[], transient = false) => {
       if (transient) gesture.current ??= cur.current.objs
       else { past.current = [...past.current.slice(-99), gesture.current ?? cur.current.objs]; gesture.current = null; future.current = [] }
-      put({ ...cur.current, objs: follow(syncSizes(objs)) })
+      put({ ...cur.current, objs: follow(syncTrees(syncSizes(objs))) })
     }, [put])
     const commit = useCallback(() => setObjs(cur.current.objs), [setObjs])
-    const change = (o: Obj, transient?: boolean) => setObjs(cur.current.objs.map(q => (q.id === o.id ? o : q)), transient)
+    const change = (o: Obj, transient?: boolean) => setObjs(replace(cur.current.objs, o), transient)
     const remove = (id: string) => {
       // Typing still in progress becomes its own undo step, so undoing a delete brings it all back.
       if (gesture.current) commit()
@@ -360,8 +367,19 @@ export const Board = forwardRef<BoardHandle, { tools: Toolchain[] | null; initia
       const put = place(o, cur.current.objs)
       add(put)
       setTool('select')
-      const b = box(put), v = cur.current.view, r = root.current!
-      if ((b.x + b.w) * v.z + v.x > r.clientWidth || b.x * v.z + v.x < 0) fit(cur.current.objs)
+      reveal(put)
+    }
+    /** Zooms out when something new is partly out of view. */
+    const reveal = (o: Obj) => {
+      const b = box(o), v = cur.current.view, r = root.current!
+      if ((b.x + b.w) * v.z + v.x > r.clientWidth || b.x * v.z + v.x < 0 || (isStructure(o) && (b.y + b.h) * v.z + v.y > r.clientHeight - 110)) fit(cur.current.objs)
+    }
+    /** Adds things that already have their place, zooming out if some of them are out of view. */
+    const putAll = (made: Obj[]) => {
+      add(...made)
+      setTool('select')
+      const b = bounds(made)!, v = cur.current.view, r = root.current!
+      if ((b.x + b.w) * v.z + v.x > r.clientWidth || (b.y + b.h) * v.z + v.y > r.clientHeight || b.x * v.z + v.x < 0 || b.y * v.z + v.y < 0) fit(cur.current.objs)
     }
     const addCode = (spot?: { x: number; y: number }) => {
       const t = pickTool(tools, localStorage.getItem('toolchain'))
@@ -531,7 +549,7 @@ export const Board = forwardRef<BoardHandle, { tools: Toolchain[] | null; initia
     }
     /** Click to add in a free spot, or drag out of the dock to choose the spot. */
     // Notes are left out: the Text tool beside them does the same.
-    const adds = items().filter(i => i.label !== 'Note').map(i => (
+    const adds = (more: boolean) => items().filter(i => i.label !== 'Note' && MORE.includes(i.label) === more).map(i => (
       <Orb key={i.label} icon={i.icon} label={i.label} hint={i.label === 'Code' ? 'C' : undefined} tint onClick={() => { i.run(); setInserting(false) }}
         onPointerDown={e => {
           if (e.button !== 0) return
@@ -619,6 +637,9 @@ export const Board = forwardRef<BoardHandle, { tools: Toolchain[] | null; initia
     const bar = selected && box(selected)
     // An arrow that hangs down has its tools below it, so they don't cover what it connects.
     const sagging = selected?.type === 'arrow' && curveOf(selected).mid[1] > Math.max(selected.a[1], selected.b[1])
+    // Below a structure, or above it when there's no room left there.
+    const beneath = bar ? (bar.y + bar.h) * view.z + view.y + 16 : 0, floor = (root.current?.clientHeight ?? 600) - 196
+    const low = !bar || !selected || !isStructure(selected) || beneath <= floor || bar.y * view.z + view.y < 150
     const menuOn = menu?.on ? objs.find(o => o.id === menu.on) : undefined
     return (
       <div ref={root} className={`board tool-${tool}`} tabIndex={0} aria-label="Whiteboard" onPointerDown={onDown} onKeyDown={onKey} onPaste={onPaste} onContextMenu={onMenu} onDoubleClick={onDouble}
@@ -636,14 +657,14 @@ export const Board = forwardRef<BoardHandle, { tools: Toolchain[] | null; initia
             )
             if (o.type === 'code') return (
               <div key={o.id} data-id={o.id} className={`obj${sel === o.id ? ' sel' : ''}${o.locked ? ' locked' : ''}`} style={{ left: o.x, top: o.y }} onPointerDown={e => onObject(e, o)}>
-                <CodeBlock o={o} tools={tools} tool={tool} zoom={view.z} change={change} commit={() => { if (gesture.current) commit() }} remove={() => remove(o.id)} select={() => setSel(o.id)} />
+                <CodeBlock o={o} objs={objs} picked={sel} put={putAll} tools={tools} tool={tool} zoom={view.z} change={change} commit={() => { if (gesture.current) commit() }} remove={() => remove(o.id)} select={() => setSel(o.id)} />
               </div>
             )
             const p = { tool, zoom: view.z, change, commit, remove: () => remove(o.id), select: () => { setSel(o.id); root.current!.focus({ preventScroll: true }) } }
             return (
               <div key={o.id} data-id={o.id} className={`obj${sel === o.id ? ' sel' : ''}${o.locked ? ' locked' : ''}`} style={{ left: o.x, top: o.y }} onPointerDown={e => onObject(e, o)}>
                 {o.type === 'array' ? <ArrayView o={o} {...p} /> : o.type === 'grid' ? <GridView o={o} {...p} /> : o.type === 'graph' ? <GraphView o={o} {...p} /> :
-                  o.type === 'vars' ? <VarsView o={o} {...p} /> : <TextView o={o} {...p} />}
+                  isStructure(o) ? <StructureView o={o} {...p} selected={sel === o.id} /> : o.type === 'vars' ? <VarsView o={o} {...p} /> : <TextView o={o} {...p} />}
               </div>
             )
           })}
@@ -668,11 +689,12 @@ export const Board = forwardRef<BoardHandle, { tools: Toolchain[] | null; initia
         </div>
 
         {tool === 'select' && selected && bar && selected.type !== 'text' && selected.type !== 'code' && (
-          <div className="objbar-at" style={{ left: Math.max(12, bar.x * view.z + view.x), top: selected.type === 'graph' || sagging
-              ? Math.max(62, Math.min((bar.y + bar.h) * view.z + view.y + 16, (root.current?.clientHeight ?? 600) - 140))
+          <div className="objbar-at" style={{ left: Math.max(12, bar.x * view.z + view.x), top: selected.type === 'graph' || sagging || (isStructure(selected) && low)
+              ? Math.max(62, Math.min((bar.y + bar.h) * view.z + view.y + 16, (root.current?.clientHeight ?? 600) - (isStructure(selected) ? 196 : 140)))
               : Math.max(62, bar.y * view.z + view.y - (isInk(selected) || selected.type === 'vars' ? 46 : 96)),
           }}>
-            <ObjectBar o={selected} change={o => change(o)} remove={() => remove(selected.id)} add={o => add(o)} write={() => write(selected.id)} />
+            {isStructure(selected) ? <StructureBar o={selected} change={o => change(o)} remove={() => remove(selected.id)} />
+              : <ObjectBar o={selected} change={o => change(o)} remove={() => remove(selected.id)} add={o => { add(o); if (isStructure(o)) reveal(o) }} write={() => write(selected.id)} />}
           </div>
         )}
 
@@ -730,12 +752,12 @@ export const Board = forwardRef<BoardHandle, { tools: Toolchain[] | null; initia
               {tool === 'rub' && <input className="eraser-size" type="range" min={6} max={160} value={size} aria-label="Eraser size" title={`Size ${size}. Use [ and ]`} onChange={e => setSize(e.target.valueAsNumber)} />}
             </Dock>
           )}
-          {inserting && <Dock label="Add to the board" className="options">{adds}</Dock>}
+          {inserting && <Dock label="Add to the board" className="options"><div className="only-narrow">{adds(false)}</div>{adds(true)}</Dock>}
           <Dock label="Whiteboard tools">
             {TOOLS.map(([t, label, key]) => <Orb key={t} icon={ICON_OF[t]} label={label} hint={key} on={tool === t || (t === 'rub' && erasing) || (t === 'pen' && tool === 'mark')} onClick={() => setTool(t)} />)}
             <i />
-            <div className="dock-set adds">{adds}</div>
-            <div className="only-narrow"><Orb icon="plus" label="Add" tint expanded={inserting} onClick={() => setInserting(!inserting)} /></div>
+            <div className="dock-set adds">{adds(false)}</div>
+            <Orb icon="plus" label="More to add" tint expanded={inserting} onClick={() => setInserting(!inserting)} />
             <i />
             <Orb icon="undo" label="Undo" hint="Ctrl Z" disabled={!past.current.length} onClick={() => undo(true)} />
             <Orb icon="redo" label="Redo" hint="Ctrl Shift Z" disabled={!future.current.length} onClick={() => undo(false)} />
@@ -751,7 +773,7 @@ export const Board = forwardRef<BoardHandle, { tools: Toolchain[] | null; initia
             <button className="fit" title="Zoom to fit (F)" disabled={!objs.length} onClick={() => fit(cur.current.objs)}><Icon name="fit" size={16} />Fit</button>
           </div>
         </Glass>
-        {canMakeTest && objs.some(o => !isInk(o) && o.type !== 'text' && o.type !== 'code') && <button className="make-test" onPointerDown={e => e.stopPropagation()} onClick={onMakeTest}>Add board as test</button>}
+        {canMakeTest && objs.some(o => !isInk(o) && o.type !== 'text' && o.type !== 'code' && !isStructure(o)) && <button className="make-test" onPointerDown={e => e.stopPropagation()} onClick={onMakeTest}>Add board as test</button>}
       </div>
     )
   },

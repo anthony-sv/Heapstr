@@ -6,6 +6,7 @@ import { CELL, R } from '../board/model.ts'
 import type { Node } from '../board/model.ts'
 import { renderNote } from '../markdown.ts'
 import { asGraph, placeGraphs, pointersInto, windowOf } from './draw.ts'
+import type { Places } from './draw.ts'
 
 type Changed = Frame['changed']
 const hot = (c: Changed, k: string, i: number) => c[k] === true || (Array.isArray(c[k]) && (c[k] as number[]).includes(i))
@@ -83,8 +84,8 @@ function GraphPic({ t, vars, name, v, at, changed }: { t: Trace; vars: Vars; nam
 }
 
 /** Draws what the variables hold: lists as arrays, neighbour lists as graphs, the rest as values. */
-function Drawing({ t, vars, changed }: { t: Trace; vars: Vars; changed: Changed }) {
-  const places = useMemo(() => placeGraphs(t), [t])
+export function Drawing({ t, vars, changed, at }: { t: Trace; vars: Vars; changed: Changed; /** where the nodes go, when that is already decided */ at?: Places }) {
+  const places = useMemo(() => at ?? placeGraphs(t), [t, at])
   const isPointer = new Set(t.pointers.map(p => p[1])), isList = new Set(t.pointers.map(p => p[0]))
   const names = Object.keys(vars).filter(k => k !== '_')
   const chips = names.filter(k => { const v = vars[k]!; return v.t === 'scalar' && !(v.chars && isList.has(k)) })
@@ -105,7 +106,7 @@ function Drawing({ t, vars, changed }: { t: Trace; vars: Vars; changed: Changed 
 }
 
 /** Scales its contents up to fill the space, and never grows back mid-page, so nothing jumps between steps. */
-function Fit({ max, reset, children }: { max: number; reset: string; children: React.ReactNode }) {
+export function Fit({ max, reset, children }: { max: number; reset: string; children: React.ReactNode }) {
   const outer = useRef<HTMLDivElement>(null), inner = useRef<HTMLDivElement>(null)
   const low = useRef({ reset: '', z: Infinity })
   const [z, setZ] = useState(1)
@@ -134,7 +135,14 @@ export function CodeLines({ code, line }: { code: string; line: number | null })
     return out
   }, [code])
   const at = useRef<HTMLDivElement>(null)
-  useLayoutEffect(() => { at.current?.scrollIntoView({ block: 'nearest' }) }, [line])
+  // Only the code itself may scroll: on a board, scrollIntoView would move the whole board too.
+  useLayoutEffect(() => {
+    const el = at.current, box = el?.parentElement?.parentElement
+    if (!el || !box) return
+    const a = el.getBoundingClientRect(), b = box.getBoundingClientRect(), zoom = b.height / box.offsetHeight || 1
+    if (a.top < b.top) box.scrollTop -= (b.top - a.top) / zoom
+    else if (a.bottom > b.bottom) box.scrollTop += (a.bottom - b.bottom) / zoom
+  }, [line])
   return <div className="lines" style={{ '--lines': lines.length } as React.CSSProperties}>{lines.map((l, i) => <div key={i} ref={i + 1 === line ? at : undefined} className={i + 1 === line ? 'now' : ''}><i>{i + 1}</i><code>{l.length ? l : ' '}</code></div>)}</div>
 }
 

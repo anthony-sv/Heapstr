@@ -40,8 +40,9 @@ const colors = syntaxHighlighting(HighlightStyle.define([
   { tag: t.invalid, color: 'var(--bad)' },
 ]))
 
-export function Editor({ lang, initial, onChange, onRun }: { lang: Lang; initial: string; onChange: (s: string) => void; onRun: () => void }) {
+export function Editor({ lang, initial, onChange, onRun, jump }: { lang: Lang; initial: string; onChange: (s: string) => void; onRun: () => void; /** a line to go to; a new object goes there again */ jump?: { line: number } | null }) {
   const host = useRef<HTMLDivElement>(null)
+  const shown = useRef<EditorView>(null)
   const cb = useRef({ onChange, onRun })
   cb.current = { onChange, onRun }
   // The parent remounts this (via key) when the file changes, so the document is only read once.
@@ -59,8 +60,16 @@ export function Editor({ lang, initial, onChange, onRun }: { lang: Lang; initial
         ],
       }),
     })
+    shown.current = view
     const stop = onTheme(() => view.dispatch({ effects: look.reconfigure(theme(isDark())) }))
     return () => { stop(); view.destroy() }
   }, [])
+  useEffect(() => {
+    const view = shown.current
+    if (!jump || !view || jump.line > view.state.doc.lines) return
+    const { from, to } = view.state.doc.line(jump.line)
+    view.dispatch({ selection: { anchor: from, head: to }, effects: EditorView.scrollIntoView(from, { y: 'center' }) })
+    view.focus()
+  }, [jump])
   return <div className="editor" ref={host} />
 }

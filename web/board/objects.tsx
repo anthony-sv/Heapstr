@@ -3,6 +3,7 @@ import type { PointerEvent as RPointer, ReactNode } from 'react'
 import { arrayFacts, CELL, distances, graphFacts, layout, prefixSums, R, sortCells, uid } from './model.ts'
 import { renderNote } from '../markdown.ts'
 import { SIDES } from './shapes.ts'
+import { canTree, pointsFrom, treeFrom } from './structures.ts'
 import type { ArrayObj, GraphObj, GridObj, Obj, TextObj, VarsObj } from './model.ts'
 
 export type Tool = 'select' | 'pen' | /** highlighter */ 'mark' | 'arrow' | 'shape' | 'text' | 'erase' | 'rub' | 'pan'
@@ -37,7 +38,7 @@ export function drag(e: RPointer, zoom: number, move: (dx: number, dy: number, e
   window.addEventListener('pointercancel', onUp)
 }
 
-function Cell({ value, className, onCommit, editable = true, label, onClick, style }: {
+export function Cell({ value, className, onCommit, editable = true, label, onClick, style }: {
   value: string; className: string; onCommit: (v: string) => void; editable?: boolean; label: string; onClick?: () => void; style?: React.CSSProperties
 }) {
   const [draft, setDraft] = useState<string | null>(null)
@@ -226,6 +227,7 @@ export function ObjectBar({ o, change, remove, add, write }: { o: Obj; change: (
     tools = <>
       {free && b('Add pointer', () => change({ ...o, pointers: [...o.pointers, { name: free, i: Math.min(o.pointers.length, o.cells.length - 1) }] }))}
       {sums && b('Prefix sums', () => derive(`pre_${o.name}`, sums))}
+      {canTree(o) && b('Segment tree', () => add(treeFrom(o, o.y + (o.pointers.length ? 190 : 160))), 'A segment tree or Fenwick tree that follows this array')}
       {b('Sorted copy', () => derive(`sorted_${o.name}`, sortCells(o.cells)))}
       {b(o.base === 0 ? 'Count from 1' : 'Count from 0', () => change({ ...o, base: o.base === 0 ? 1 : 0 }))}
       {b('+ Cell', () => change({ ...o, cells: [...o.cells, o.str ? 'a' : '0'] }))}
@@ -253,16 +255,18 @@ export function ObjectBar({ o, change, remove, add, write }: { o: Obj; change: (
       {b('Tree', () => change({ ...o, nodes: layout(o.nodes, o.edges, 'tree', o.root ?? 1) }), 'Lay out as a tree from the selected node')}
       {b('Spread', () => change({ ...o, nodes: layout(o.nodes, o.edges, 'spread') }))}
       {b('Circle', () => change({ ...o, nodes: layout(o.nodes, o.edges, 'circle') }))}
-      {b('+ Node', () => change({ ...o, nodes: [...o.nodes, { id: o.nodes.length + 1, x: Math.max(0, ...o.nodes.map(n => n.x)) + 64, y: R }] }))}
+      {b('+ Node', () => change({ ...o, nodes: [...o.nodes, { id: Math.max(0, ...o.nodes.map(n => n.id)) + 1, x: Math.max(0, ...o.nodes.map(n => n.x)) + 64, y: R }] }))}
       {b(o.directed ? 'Undirected' : 'Directed', () => change({ ...o, directed: !o.directed }))}
       {b(weighted ? 'No weights' : 'Weights', () => change({ ...o, edges: o.edges.map(({ a, b }) => (weighted ? { a, b } : { a, b, w: '1' })) }))}
     </>
   } else if (o.type === 'grid') {
     const h = o.rows.length, w = o.rows[0]?.length ?? 0
     const blank = o.nums ? '0' : '.'
+    const plotted = o.nums ? pointsFrom(o.rows, { x: o.x + w * CELL + 90, y: o.y }) : null
     facts = [`${h} × ${w}`]
     if (!o.nums) for (const ch of new Set(o.rows.flat())) facts.push(`${ch} ×${o.rows.flat().filter(x => x === ch).length}`)
     tools = <>
+      {plotted && b('Plot as points', () => add(plotted))}
       {b('+ Row', () => change({ ...o, rows: [...o.rows, Array(w).fill(blank)] }))}
       {h > 1 && b('− Row', () => change({ ...o, rows: o.rows.slice(0, -1) }))}
       {!o.fields && b('+ Column', () => change({ ...o, rows: o.rows.map(r => [...r, blank]) }))}

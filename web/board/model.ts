@@ -2,8 +2,10 @@ import { inferShape, parseShape, readInput } from '../../shared/shape.ts'
 import type { Case, Edge, Shape } from '../../shared/shape.ts'
 import type { Lang } from '../../shared/types.ts'
 import type { Kind, Look } from './shapes.ts'
+import { structureBox } from './structures.ts'
+import type { Structure } from './structures.ts'
 
-type Base = {
+export type Base = {
   id: string; x: number; y: number
   /** came from a test, so the next test replaces it */ live?: boolean
   /** can't be moved, changed or erased until unlocked */ locked?: boolean
@@ -31,7 +33,7 @@ export type ShapeObj = Base & Look & { type: 'shape'; /** Markdown and math, in 
 export type InkObj = StrokeObj | ArrowObj | ShapeObj
 /** Keeps one text per language, so switching back and forth loses nothing. */
 export type CodeObj = Base & { type: 'code'; toolchain: string; lang: Lang; codes: Partial<Record<Lang, string>>; input: string; w: number; h: number }
-export type Obj = CodeObj | ArrayObj | GraphObj | GridObj | VarsObj | TextObj | InkObj
+export type Obj = Structure | CodeObj | ArrayObj | GraphObj | GridObj | VarsObj | TextObj | InkObj
 export const isInk = (o: Obj | null | undefined): o is InkObj => o?.type === 'stroke' || o?.type === 'arrow' || o?.type === 'shape'
 export type View = { x: number; y: number; z: number }
 export type BoardData = { objs: Obj[]; view: View }
@@ -46,6 +48,7 @@ export function box(o: Obj): { x: number; y: number; w: number; h: number } {
     case 'array': return { x: o.x, y: o.y, w: Math.max(1, o.cells.length) * CELL, h: CELL + 24 + (o.pointers.length ? 34 : 0) }
     case 'code': case 'shape': return { x: o.x, y: o.y, w: o.w, h: o.h }
     case 'grid': return { x: o.x, y: o.y, w: (o.rows[0]?.length ?? 1) * CELL, h: o.rows.length * CELL }
+    case 'seg': case 'dsu': case 'points': return structureBox(o)
     case 'vars': return { x: o.x, y: o.y, w: o.vars.length * 84, h: 36 }
     case 'text': { const l = o.text.split('\n'); return { x: o.x, y: o.y, w: Math.max(...l.map(s => s.length), 4) * 10, h: l.length * 26 } }
     case 'graph': {

@@ -16,11 +16,19 @@ This solution passes both samples. Compare it with a slow brute force and Heapst
 
 The inputs come from the constraints you pasted. You can also generate single tests this way: the largest case, a long path, a star, all values equal, and so on.
 
+If a problem needs inputs with a special structure, write your own generator. It gets a seed and a size, and prints one input.
+
+When a C++ solution fails a test, **Debug run** tries it again with checks for bad indexes, overflow and memory errors, and takes you to the line. On Windows this needs GCC inside WSL.
+
 When a problem accepts several answers, write a small checker in any of the languages and Heapstr uses it to judge both tests and stress tests. Checkers made with `testlib.h` work too if you put a copy of it in `workspace/`.
 
 ## Just a whiteboard
 
 A board doesn't need a problem. Use one to work out an idea or explain it to someone. Arrows hold on to nodes, cells and figures, and follow them when you move things. Notes and labels take Markdown and LaTeX, and code blocks run where they stand.
+
+Arrays can become segment trees or Fenwick trees that show which nodes a range uses. There is also union-find, with path compression as a separate step, and a grid for points, lines and convex hulls.
+
+Write an algorithm in a Python block, use your drawing as its input, and **Step through** draws its variables after every line.
 
 ![A board about trading with a rest day: three states joined by labelled arrows, a highlighted price array, and a Python block that has been run](docs/board.png)
 
@@ -30,7 +38,7 @@ A lesson is a series of boards and programs that you go through one step at a ti
 
 ![A lesson step: an array with l and r pointers, the running total, and the line of Python being run, with a question underneath](docs/lesson.png)
 
-**Present** fills the screen. Arrow keys and presentation clickers move between steps, and you can draw over any of them while you talk. One lesson is included, on two pointers and the sliding window.
+**Present** fills the screen. Arrow keys and presentation clickers move between steps, and you can draw over any of them while you talk. Five lessons are included: your first contest problem, complexity, two pointers, stacks and queues, and sets, dictionaries and heaps.
 
 **Export** saves a lesson as one file. Someone else can open it from their home screen, and Heapstr won't run its code until they allow it. The lessons in `lessons/` use the same format, so to contribute one, add the file there and open a pull request.
 
@@ -66,7 +74,7 @@ So far it has only been tested on Windows 11. It should work on macOS and Linux;
 | --- | --- |
 | Ctrl+Enter | Run |
 | Ctrl+Shift+Enter | Stress test |
-| Ctrl+K | Commands, light and dark mode, and a calculator: `inv 3 998244353`, `C 50 25`, `factor 360360` |
+| Ctrl+K | Commands, light and dark mode, and a calculator: `inv 3 998244353`, `C 50 25`, `factor 360360`, `crt 2 3 3 5` |
 | V P A S T E H | Select, pen, arrow, figure, text, eraser, pan |
 | Shift while drawing a figure | Make it a true circle or square |
 | Enter, or double-click, on a figure or arrow | Type on it. `$math$` works; Enter finishes |
@@ -96,7 +104,7 @@ graph n m w
 
 ## Your files
 
-Each problem is a folder in `workspace/` containing ordinary files such as `solution.cpp`, `statement.md` and `tests/01.in`, so you can keep using your own editor. Git ignores that folder. Deleted problems move to `workspace/.trash`.
+Each problem is a folder in `workspace/` containing ordinary files such as `solution.cpp`, `statement.md` and `tests/01.in`, so you can keep using your own editor. The **VS Code** button opens the folder there. Whenever you save a solution in another editor, the tests run in Heapstr. Git ignores that folder. Deleted problems move to `workspace/.trash`.
 
 | Variable | Default | |
 | --- | --- | --- |

@@ -76,11 +76,11 @@ async function prepare(meta: Meta, slot: Slot, emit: (e: RunEvent & StressEvent)
   const lang = await langOf(tc)
   const source = lang && readCode(meta.id, slot, lang)
   if (!source?.trim()) {
-    emit({ type: 'error', message: slot === 'brute' ? 'Write a brute force first. It can be slow, as long as it is right.' : slot === 'checker' ? 'Write the checker first, or compare answers another way under Constraints.' : 'Write a solution first.' })
+    emit({ type: 'error', message: slot === 'generator' ? 'Write the generator first, or let Heapstr make the inputs from the input format.' : slot === 'brute' ? 'Write a brute force first. It can be slow, as long as it is right.' : slot === 'checker' ? 'Write the checker first, or compare answers another way under Constraints.' : 'Write a solution first.' })
     return null
   }
   emit({ type: 'compiling', slot })
-  const b = await build(tc, slot === 'checker' ? withTestlib(source) : source)
+  const b = await build(tc, slot === 'checker' || slot === 'generator' ? withTestlib(source) : source)
   if (b.ok) return b.program
   emit({ type: 'compile-error', slot, log: b.log })
   return null
@@ -120,14 +120,47 @@ export async function runScratch(toolchain: string, code: string, input: string)
 const ARR: ArrayStyle[] = ['random', 'random', 'random', 'few', 'equal', 'inc', 'dec', 'zigzag']
 const TREE: TreeStyle[] = ['random', 'random', 'path', 'star', 'binary', 'caterpillar']
 
+const GENERATE_MS = 10_000
+type Made = { input: string } | { error: string }
+
+/** Your generator is given a seed and a size, and prints one input. */
+async function runGenerator(g: Program, seed: number, size: number): Promise<Made> {
+  const r = await g.run({ input: '', timeout: GENERATE_MS, memoryMb: 1024, args: [seed, size] })
+  if (r.timedOut) return { error: `The generator took over ${GENERATE_MS / 1000} s with seed ${seed} and size ${size}.` }
+  if (r.exit !== 0 || r.truncated) return { error: `The generator crashed with seed ${seed} and size ${size}.\n${explain(r)}` }
+  if (!r.stdout.trim()) return { error: `The generator printed nothing with seed ${seed} and size ${size}.` }
+  return { input: r.stdout.replace(/\r\n/g, '\n') }
+}
+
+/** One input from your generator, to save as a test. */
+export async function generateOne(meta: Meta, seed: number, size: number): Promise<{ input: string } | { error: string; log?: string }> {
+  let error = '', log: string | undefined
+  const g = await prepare(meta, 'generator', e => { if (e.type === 'compile-error') { error = "The generator doesn't compile"; log = e.log } else if (e.type === 'error') error = e.message })
+  return g ? runGenerator(g, seed, size) : { error, log }
+}
+
+/** Where stress testing gets its inputs: your generator, or the input format. */
+async function inputsFor(meta: Meta, emit: (e: StressEvent) => void): Promise<((rng: Rng, cap: number, valueCap: number) => Promise<Made>) | null> {
+  if (meta.inputs === 'custom') {
+    const g = await prepare(meta, 'generator', emit as (e: RunEvent & StressEvent) => void)
+    return g && ((rng, cap) => runGenerator(g, rng.int(1, 1e9), cap))
+  }
+  const shape = parseShape(meta.shape)
+  if (!shape.items.length) { emit({ type: 'error', message: 'Describe the input format first, so tests can be generated.' }); return null }
+  const c = parseConstraints(meta.constraints)
+  return async (rng, cap, valueCap) => ({ input: generate(shape, c, {
+    seed: rng.next(), size: 'small', cap, valueCap,
+    array: ARR[rng.int(0, ARR.length - 1)]!, tree: TREE[rng.int(0, TREE.length - 1)]!,
+  }) })
+}
+
 /**
  * Inputs start tiny and grow, so the first failure is already close to minimal.
  * After a failure it keeps trying inputs no larger than the best one to shrink it further.
  */
 export async function stress(meta: Meta, total: number, emit: (e: StressEvent) => void, stopped: () => boolean) {
-  const shape = parseShape(meta.shape)
-  if (!shape.items.length) return emit({ type: 'error', message: 'Describe the input format first, so tests can be generated.' })
-  const c = parseConstraints(meta.constraints)
+  const inputs = await inputsFor(meta, emit)
+  if (!inputs) return
   const solution = await prepare(meta, 'solution', emit)
   if (!solution) return
   const brute = await prepare(meta, 'brute', emit)
@@ -143,16 +176,15 @@ export async function stress(meta: Meta, total: number, emit: (e: StressEvent) =
   const attempt = async (i: number, cap: number): Promise<Failure | 'ok' | 'stop'> => {
     const rng = new Rng(seed0 + i * 7919)
     const valueCap = valueCaps[rng.int(0, valueCaps.length - 1)]!
-    const input = generate(shape, c, {
-      seed: rng.next(), size: 'small', cap, valueCap,
-      array: ARR[rng.int(0, ARR.length - 1)]!, tree: TREE[rng.int(0, TREE.length - 1)]!,
-    })
+    const made = await inputs(rng, cap, valueCap)
+    if ('error' in made) { emit({ type: 'error', message: made.error }); return 'stop' }
+    const { input } = made
     const runBrute = () => brute.run({ input, timeout: 3000, memoryMb: Math.max(512, meta.memoryLimit) })
     let want = await runBrute()
     // A busy computer can make one run slow, so time limits only count when they're missed twice.
-    if (want.timedOut && valueCap === valueCaps[0]) want = await runBrute()
+    if (want.timedOut && (meta.inputs === 'custom' || valueCap === valueCaps[0])) want = await runBrute()
     if (want.timedOut || want.exit !== 0 || want.truncated) {
-      if (valueCap > valueCaps[0]!) { valueCaps = valueCaps.filter(v => v < valueCap); return 'ok' }
+      if (meta.inputs !== 'custom' && valueCap > valueCaps[0]!) { valueCaps = valueCaps.filter(v => v < valueCap); return 'ok' }
       emit({ type: 'error', message: `The brute force ${want.timedOut ? 'took over 3 s' : 'crashed'} on this input:\n${input.slice(0, 1000)}\n${explain(want)}` })
       return 'stop'
     }

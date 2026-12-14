@@ -3,14 +3,15 @@ import { generate, presets } from '../shared/generate.ts'
 import type { Preset } from '../shared/generate.ts'
 import { cleanUrl, judgeOf } from '../shared/links.ts'
 import { inferShape, readInput, writeInput } from '../shared/shape.ts'
-import type { Item, Lang, Meta, Problem, RunEvent, RunResult, Slot, StressEvent, Test, Toolchain } from '../shared/types.ts'
+import type { DebugResult, Item, Lang, Meta, Problem, RunEvent, RunResult, Slot, StressEvent, Test, Toolchain } from '../shared/types.ts'
 import { api, Saver, stream } from './api.ts'
+import { listen } from './events.ts'
 import { Board } from './board/Board.tsx'
 import type { BoardHandle } from './board/Board.tsx'
 import type { BoardData } from './board/model.ts'
 import { ContextStrip, Setup, understand } from './Context.tsx'
 import { Editor } from './Editor.tsx'
-import { CHECKERS, TEMPLATES } from './templates.ts'
+import { CHECKERS, GENERATORS, TEMPLATES } from './templates.ts'
 import { Icon } from './icons.tsx'
 import { Palette } from './Palette.tsx'
 import type { Action } from './Palette.tsx'
@@ -29,7 +30,10 @@ const idFromUrl = () => decodeURIComponent(location.hash.slice(1)) || null
 /** Saves still running for a workspace that was just closed. Home waits for them before listing. */
 let leaving: Promise<unknown> = Promise.resolve()
 
-const NAMES: Record<Slot, string> = { solution: 'Solution', brute: 'Brute force', checker: 'Checker' }
+const NAMES: Record<Slot, string> = { solution: 'Solution', brute: 'Brute force', checker: 'Checker', generator: 'Generator' }
+const STARTERS: Record<Slot, Record<Lang, string>> = { solution: TEMPLATES, brute: TEMPLATES, checker: CHECKERS, generator: GENERATORS }
+/** Code saved in another editor, as the server reports it. */
+type CodeSaved = { id: string; slot: Slot; lang: Lang }
 /** Share of the right column given to the code. */
 const SHARE = 0.52
 /** Names Heapstr made up, which a real one may replace. */
@@ -53,9 +57,11 @@ export function App() {
     api<Toolchain[]>('GET', 'toolchains').then(setTools, e => notify(message(e)))
     const onHash = () => setId(idFromUrl())
     window.addEventListener('hashchange', onHash)
-    const events = new EventSource('/api/events')
-    events.onmessage = e => { const d = JSON.parse(e.data); if (d.type === 'imported') location.hash = d.id }
-    return () => { window.removeEventListener('hashchange', onHash); events.close() }
+    const stop = listen(d => {
+      if (d.type === 'imported') location.hash = d.id
+      if (d.type === 'code') window.dispatchEvent(new CustomEvent<CodeSaved>('code-saved', { detail: d }))
+    })
+    return () => { window.removeEventListener('hashchange', onHash); stop() }
   }, [notify])
   useEffect(() => { if (!toast) return; const t = setTimeout(() => setToast(null), toast.action ? 12000 : 6000); return () => clearTimeout(t) }, [toast])
   useEffect(() => { if (!id) document.title = 'Heapstr'; void refresh() }, [id, refresh])
@@ -109,11 +115,14 @@ function Workspace({ id, tools, problems, notify, remove, converted }: OpenProps
   const [results, setResults] = useState<Record<string, RunResult>>({})
   const [selected, setSelected] = useState<string | null>(null)
   const [busy, setBusy] = useState<string | null>(null)
-  const [log, setLog] = useState<{ title: string; text: string } | null>(null)
+  const [log, setLog] = useState<{ title: string; text: string; /** nothing is wrong */ fine?: boolean } | null>(null)
   const [stressing, setStressing] = useState<StressState>(null)
   const [setup, setSetup] = useState(false)
   const [palette, setPalette] = useState(false)
   const [rev, setRev] = useState(0)
+  const [jump, setJump] = useState<{ line: number; slot: Slot } | null>(null)
+  const [debuggable, setDebuggable] = useState(false)
+  const [onSave, setOnSave] = useState(() => localStorage.getItem('run-on-save') !== 'off')
   const board = useRef<BoardHandle>(null)
   const abort = useRef<AbortController | null>(null)
   const latest = useRef<Problem | null>(null)
@@ -129,15 +138,15 @@ function Workspace({ id, tools, problems, notify, remove, converted }: OpenProps
       const saved = localStorage.getItem('toolchain')
       const fallback = tools.find(t => t.id === saved) ?? tools[0]
       const fix = (s: string) => (tools.some(t => t.id === s) ? s : fallback?.id ?? '')
-      const toolchain = { solution: fix(q.toolchain.solution), brute: fix(q.toolchain.brute), checker: fix(q.toolchain.checker || q.toolchain.solution) }
+      const toolchain = { solution: fix(q.toolchain.solution), brute: fix(q.toolchain.brute), checker: fix(q.toolchain.checker || q.toolchain.solution), generator: fix(q.toolchain.generator || q.toolchain.solution) }
       if (JSON.stringify(toolchain) !== JSON.stringify(q.toolchain)) void api('PATCH', path, { toolchain })
-      document.title = `${q.name} · Heapstr`
       setP({ ...q, toolchain })
       // Start on the statement until there is code to come back to.
       const fresh = !Object.values(q.code.solution).some(c => c?.trim())
       if (fresh) setView('statement')
       setSetup(!fresh && !q.constraints.trim() && q.tests.length > 0)
     }, () => alive && setMissing(true))
+    api<{ available: boolean }>('GET', 'debug').then(d => alive && setDebuggable(d.available), () => { /* stays hidden */ })
     return () => {
       alive = false
       abort.current?.abort()
@@ -146,37 +155,50 @@ function Workspace({ id, tools, problems, notify, remove, converted }: OpenProps
     }
   }, [])
 
-  // Pick up edits made in another editor when coming back to this window.
+  // Pick up edits made in another editor: as they are saved, and when coming back to this window.
   useEffect(() => {
-    const onFocus = async () => {
-      if (saver.busy || !latest.current) return
+    const reload = async () => {
+      const before = latest.current?.code
+      if (saver.busy || !before) return
       const q = await api<Problem>('GET', path).catch(() => null)
-      if (!q || saver.busy || !latest.current) return
-      if (JSON.stringify(q.code) === JSON.stringify(latest.current.code)) return
+      // Typed here in the meantime: what's on screen wins.
+      if (!q || saver.busy || latest.current?.code !== before) return
+      if (JSON.stringify(q.code) === JSON.stringify(before)) return
+      latest.current = { ...latest.current, code: q.code }
       setP(o => o && { ...o, code: q.code })
+      setJump(null)
       setRev(r => r + 1)
     }
+    const onFocus = () => void reload()
+    const onSaved = (e: Event) => {
+      const saved = (e as CustomEvent<CodeSaved>).detail
+      if (saved.id !== latest.current?.id) return
+      void reload().then(() => keys.current.saved(saved))
+    }
+    window.addEventListener('code-saved', onSaved)
     const onLeave = () => { void saver.flush() }
     window.addEventListener('focus', onFocus)
     window.addEventListener('blur', onLeave)
     window.addEventListener('pagehide', onLeave)
-    return () => { window.removeEventListener('focus', onFocus); window.removeEventListener('blur', onLeave); window.removeEventListener('pagehide', onLeave) }
+    return () => { window.removeEventListener('code-saved', onSaved); window.removeEventListener('focus', onFocus); window.removeEventListener('blur', onLeave); window.removeEventListener('pagehide', onLeave) }
   }, [])
 
   const saveBoard = useCallback((b: BoardData) => saver.queue('board', () => api('PUT', `${path}/board`, b), 600), [])
   const u = useMemo(() => understand(p?.constraints ?? '', p?.shape ?? ''), [p?.constraints, p?.shape])
   const gens = useMemo(() => (u.shape ? presets(u.shape) : null), [u.shape])
 
-  const run = async () => {
+  /** Set when the solution was saved elsewhere during a run, so the newest code always gets the last word. */
+  const again = useRef(false)
+  const run = async (which: Slot = slot) => {
     const q = latest.current
     if (!q || busy) return
     if (!q.tests.length) return notify('Add a test first.')
-    setBusy('Compiling'); setLog(null); setResults({}); setStressing(null); setView('test')
+    setBusy('Compiling'); setLog(null); setResults({}); setStressing(null); setView('test'); setJump(null)
     const ctl = (abort.current = new AbortController())
     let firstBad: string | null = null
     try {
       await saver.flush()
-      await stream<RunEvent>(`${path}/run`, { slot: slot === 'checker' ? 'solution' : slot }, e => {
+      await stream<RunEvent>(`${path}/run`, { slot: which === 'brute' ? 'brute' : 'solution' }, e => {
         if (e.type === 'compile-error') { setLog({ title: `The ${NAMES[e.slot].toLowerCase()} doesn't compile`, text: e.log }); setSlot(e.slot); setView('result') }
         else if (e.type === 'error') notify(e.message)
         else if (e.type === 'result') {
@@ -189,8 +211,9 @@ function Workspace({ id, tools, problems, notify, remove, converted }: OpenProps
   }
 
   const startStress = async () => {
-    if (!latest.current || busy) return
-    if (!u.shape) { setSetup(true); return notify('Describe the input format first, so tests can be generated.') }
+    const q = latest.current
+    if (!q || busy) return
+    if (q.inputs !== 'custom' && !u.shape) { setSetup(true); return notify('Describe the input format first, so tests can be generated. Or write your own generator.') }
     if (!code('brute').trim() || code('brute') === TEMPLATES[langFor('brute')]) { setSlot('brute'); return notify('Write a brute force here first. It can be slow, as long as it is right.') }
     setBusy('Stress testing'); setLog(null); setStressing({ status: 'Compiling' }); setView('result')
     const ctl = (abort.current = new AbortController())
@@ -207,8 +230,27 @@ function Workspace({ id, tools, problems, notify, remove, converted }: OpenProps
     } catch (e) { if (!ctl.signal.aborted) notify(message(e)) } finally { setBusy(null); if (!ended) setStressing(null) }
   }
 
-  const keys = useRef({ run, startStress })
-  keys.current = { run, startStress }
+  /** After a save in another editor. Runs the solution, and switches language if that's a different file. */
+  const saved = ({ slot: s, lang: l }: CodeSaved) => {
+    const q = latest.current
+    if (!q || s !== 'solution' || !onSave || !q.tests.length || !q.code.solution[l]?.trim()) return
+    if (langFor('solution') !== l) {
+      const t = tools.find(x => x.lang === l)
+      if (!t) return
+      const toolchain = { ...q.toolchain, solution: t.id }
+      latest.current = { ...q, toolchain }
+      setP(o => o && { ...o, toolchain })
+      saver.queue('meta:toolchain', () => api('PATCH', path, { toolchain }), 0)
+    }
+    if (!busy) return void run('solution')
+    if (stressing) return // a stress test keeps the code it started with
+    again.current = true
+    abort.current?.abort()
+  }
+  useEffect(() => { if (!busy && again.current) { again.current = false; void run('solution') } }, [busy])
+
+  const keys = useRef({ run, startStress, saved })
+  keys.current = { run, startStress, saved }
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (!(e.ctrlKey || e.metaKey)) return
@@ -218,6 +260,12 @@ function Workspace({ id, tools, problems, notify, remove, converted }: OpenProps
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [])
+
+  // Shows the result in the tab too, for when you work in another window.
+  const done = p ? p.tests.filter(t => results[t.id]?.verdict === 'AC').length : 0
+  const known = p ? p.tests.filter(t => t.output.trim()).length : 0
+  const score = !busy && known && Object.keys(results).length ? `${done}/${known} passed · ` : ''
+  useEffect(() => { if (p) document.title = `${score}${p.name || 'Untitled'} · Heapstr` }, [score, p?.name])
 
   const langFor = (s: Slot): Lang => tools.find(t => t.id === latest.current?.toolchain[s])?.lang ?? 'cpp'
   const code = (s: Slot): string => latest.current?.code[s][langFor(s)] ?? ''
@@ -243,6 +291,47 @@ function Workspace({ id, tools, problems, notify, remove, converted }: OpenProps
     setSlot('checker')
     setSetup(false)
     notify('Edit the checker to fit the problem. It accepts the same values in any order until you change it.')
+  }
+  /** The same for a generator. */
+  const setInputs = (inputs: Meta['inputs']) => {
+    patch({ inputs })
+    if (inputs !== 'custom') { if (slot === 'generator') setSlot('solution'); return }
+    const lang = langFor('generator')
+    if (!p.code.generator[lang]?.trim()) {
+      const text = GENERATORS[lang]
+      setP(q => q && { ...q, inputs, code: { ...q.code, generator: { ...q.code.generator, [lang]: text } } })
+      saver.queue(`code:generator:${lang}`, () => api('PUT', `${path}/code`, { slot: 'generator', lang, text }), 0)
+    }
+    setSlot('generator')
+    setSetup(false)
+    notify('Edit the generator to print the kind of input you need. Stress tests use it from now on.')
+  }
+  const makeTest = async (size: number) => {
+    setBusy('Making a test')
+    try {
+      await saver.flush()
+      const r = await api<{ input: string } | { error: string; log?: string }>('POST', `${path}/generate`, { seed: Math.floor(Math.random() * 1e9), size })
+      if ('error' in r) { setStressing(null); setLog({ title: r.log ? r.error : "Couldn't make a test", text: r.log ?? r.error }); setSlot('generator'); setView('result') }
+      else await newTest({ input: r.input, output: '', note: `From your generator, size ${size}` })
+    } catch (e) { notify(message(e)) } finally { setBusy(null) }
+  }
+  const debugRun = async (t: Test) => {
+    setBusy('Debug run'); setStressing(null)
+    const which = slot === 'brute' ? 'brute' : 'solution'
+    try {
+      await saver.flush()
+      const r = await api<DebugResult>('POST', `${path}/debug`, { slot: which, test: t.id })
+      setLog({ title: `${r.line ? `Line ${r.line}: ` : ''}${r.title}`, text: r.log, fine: !r.found })
+      setView('result')
+      if (r.line) { setSlot(which); setJump({ line: r.line, slot: which }) }
+    } catch (e) { notify(message(e)) } finally { setBusy(null) }
+  }
+  const openInVSCode = async () => {
+    try {
+      await saver.flush()
+      await api('POST', `${path}/open`, { slot, lang, starter: STARTERS[slot][lang] })
+      notify(onSave ? 'Opened in VS Code. The tests run here each time you save the solution.' : 'Opened in VS Code.')
+    } catch (e) { notify(message(e)) }
   }
   const setCode = (text: string) => {
     setP(q => q && { ...q, code: { ...q.code, [slot]: { ...q.code[slot], [lang]: text } } })
@@ -343,6 +432,9 @@ function Workspace({ id, tools, problems, notify, remove, converted }: OpenProps
     { label: 'Run tests', hint: 'Ctrl Enter', run: () => void run() },
     { label: 'Stress test against brute force', hint: 'Ctrl Shift Enter', run: () => void startStress() },
     { label: p.checker === 'custom' ? 'Edit the checker' : 'Use a custom checker', run: () => setChecker('custom') },
+    { label: p.inputs === 'custom' ? 'Edit the generator' : 'Write your own generator', run: () => setInputs('custom') },
+    { label: 'Open in VS Code', run: () => void openInVSCode() },
+    { label: onSave ? "Don't run the tests when I save in another editor" : 'Run the tests when I save in another editor', run: () => { localStorage.setItem('run-on-save', onSave ? 'off' : 'on'); setOnSave(!onSave) } },
     { label: 'Read the statement', run: () => setView('statement') },
     { label: p.url ? 'Change the original link' : 'Add the original link', run: () => setLinking(true) },
     { label: 'Edit constraints and input format', run: () => setSetup(true) },
@@ -357,7 +449,8 @@ function Workspace({ id, tools, problems, notify, remove, converted }: OpenProps
   const ran = Object.keys(results).length
   const pane = view === 'result' && !log && !stressing ? 'test' : view
   const resize = (v: number) => { const s = Math.min(0.85, Math.max(0.15, v)); setShare(s); localStorage.setItem('split', s.toFixed(3)) }
-  const text = p.code[slot][lang] ?? (slot === 'checker' ? CHECKERS : TEMPLATES)[lang]
+  const text = p.code[slot][lang] ?? STARTERS[slot][lang]
+  const slots = (['solution', 'brute', 'checker', 'generator'] as const).filter(s => (s !== 'checker' || p.checker === 'custom') && (s !== 'generator' || p.inputs === 'custom'))
 
   return (
     <div className="app">
@@ -375,17 +468,18 @@ function Workspace({ id, tools, problems, notify, remove, converted }: OpenProps
         <button className="primary" disabled={!!busy} onClick={() => void run()} title="Ctrl+Enter"><Icon name="play" size={15} />{busy ?? 'Run'}</button>
       </header>
       <ContextStrip p={p} u={u} lang={lang} open={setup} setOpen={setSetup} />
-      {setup && <Setup p={p} u={u} patch={patch} setChecker={setChecker} onClose={() => setSetup(false)} />}
+      {setup && <Setup p={p} u={u} patch={patch} setChecker={setChecker} setInputs={setInputs} onClose={() => setSetup(false)} />}
       <div className="split">
         <Board ref={board} tools={tools} fitFirst={converted} initial={p.board as BoardData | null} onSave={saveBoard} onMakeTest={() => void boardToTest()} canMakeTest={!!u.shape} />
         <div className="right" ref={right} style={{ gridTemplateRows: `minmax(0, ${share}fr) minmax(0, ${1 - share}fr)` }}>
           <section className="code" aria-label="Code">
             <div className="tabs">
-              {(p.checker === 'custom' ? ['solution', 'brute', 'checker'] as const : ['solution', 'brute'] as const).map(s => <button key={s} className={`tab${slot === s ? ' on' : ''}`} aria-pressed={slot === s} onClick={() => setSlot(s)}>{NAMES[s]}</button>)}
+              {slots.map(s => <button key={s} className={`tab${slot === s ? ' on' : ''}`} aria-pressed={slot === s} onClick={() => { setJump(null); setSlot(s) }}>{NAMES[s]}</button>)}
               <span className="grow" />
+              <button className="tab" title="Open this problem's folder in VS Code" onClick={() => void openInVSCode()}>VS Code</button>
               <select aria-label="Language" value={p.toolchain[slot]} onChange={e => setTool(e.target.value)}>{tools.map(t => <option key={t.id} value={t.id}>{t.label}</option>)}</select>
             </div>
-            <Editor key={`${slot}:${lang}:${rev}`} lang={lang} initial={text} onChange={setCode} onRun={() => void run()} />
+            <Editor key={`${slot}:${lang}:${rev}`} lang={lang} initial={text} onChange={setCode} onRun={() => void run()} jump={jump?.slot === slot ? jump : null} />
           </section>
           <section className="bottom" aria-label="Statement and tests">
             <div className="divider" role="separator" aria-orientation="horizontal" aria-label="Resize code and statement" aria-valuemin={15} aria-valuemax={85} aria-valuenow={Math.round(share * 100)} tabIndex={0}
@@ -395,13 +489,14 @@ function Workspace({ id, tools, problems, notify, remove, converted }: OpenProps
               onPointerMove={e => { if (!e.currentTarget.hasPointerCapture(e.pointerId)) return; const r = right.current!.getBoundingClientRect(); resize((e.clientY - r.top) / r.height) }} />
             <Tests tests={p.tests} results={results} selected={selected} select={t => { setSelected(t); setView('test') }} save={saveTest} add={() => void newTest({ input: '', output: '' })} remove={t => void removeTest(t)}
               show={t => showInput(t.input)} fill={t => void fill(t)} presets={gens} onPreset={g => void usePreset(g)} canFill={!!code('brute').trim()} busy={!!busy} custom={p.checker === 'custom'} onCustom={() => setChecker('custom')}
+              onDebug={debuggable && langFor(slot === 'brute' ? 'brute' : 'solution') === 'cpp' ? t => void debugRun(t) : undefined} ownGenerator={p.inputs === 'custom'} onOwnGenerator={() => setInputs('custom')} onMake={n => void makeTest(n)}
               lead={<>
                 <button className={`tab${pane === 'statement' ? ' on' : ''}`} aria-pressed={pane === 'statement'} onClick={() => setView('statement')}>Statement</button>
-                {(log || stressing) && <button className={`tab${pane === 'result' ? ' on' : ''}`} aria-pressed={pane === 'result'} onClick={() => setView('result')}>{log ? 'Error' : 'Stress test'}</button>}
+                {(log || stressing) && <button className={`tab${pane === 'result' ? ' on' : ''}`} aria-pressed={pane === 'result'} onClick={() => setView('result')}>{log ? (log.fine ? 'Debug run' : 'Error') : 'Stress test'}</button>}
               </>}
               summary={ran > 0 && <span className="quiet" role="status">{passed} of {p.tests.filter(t => t.output.trim()).length} passed</span>}>
               {pane === 'statement' ? <StatementView text={p.statement} onPaste={(h, t) => void pasteStatement(h, t)} />
-                : pane === 'result' && log ? <div className="log"><div className="row"><strong className="bad">{log.title}</strong><span className="grow" /><button onClick={() => { setLog(null); setView('test') }}>Close</button></div><pre>{log.text}</pre></div>
+                : pane === 'result' && log ? <div className="log"><div className="row"><strong className={log.fine ? 'good' : 'bad'}>{log.title}</strong><span className="grow" /><button onClick={() => { setLog(null); setView('test') }}>Close</button></div><pre>{log.text}</pre></div>
                 : pane === 'result' && stressing ? <StressView s={stressing} custom={p.checker === 'custom'} onClose={() => { setStressing(null); setView('test') }} onShow={() => showInput(stressing.failure!.input)}
                   onSave={() => { const f = stressing.failure!; setStressing(null); void newTest({ input: f.input, output: f.expected, note: 'From stress testing' }) }} />
                 : null}

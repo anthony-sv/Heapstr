@@ -1,0 +1,64 @@
+/* The dock has one button more than it had room for at 740px, so it folds a little earlier. */
+@container board (max-width: 790px) {
+  .board .dock-set.adds, .board .dock-set.recent { display: none; }
+  .board .only-narrow { display: contents; }
+}
+
+/* Segment tree, union-find and points. Everything here sits inside an .obj on the board. */
+.objtools button[aria-pressed=true] { color: var(--accent); font-weight: 650; }
+
+.seg, .dsu, .plane { position: relative; }
+.side-name { position: absolute; right: calc(100% + 12px); height: 43px; display: grid; place-items: center; font: 14px var(--mono); color: var(--muted); white-space: nowrap; }
+.seg-bar {
+  position: absolute; height: 33px; display: grid; place-items: center; overflow: hidden; padding: 0; cursor: grab; border-radius: 7px;
+  background: var(--node); border: 1.5px solid var(--node-line); font: 600 15px var(--mono); color: var(--text); transition: background .15s, border-color .15s;
+}
+.seg-bar[data-long] { font-size: 10px; letter-spacing: -.04em; }
+.seg-bar i { position: absolute; left: 6px; top: 2px; font: 10px var(--mono); color: var(--muted); }
+.seg-bar.narrow i { display: none; }
+.seg-bar.pass { background: var(--within); border-style: dashed; }
+.seg-bar.take { background: var(--amber-fill); border-color: var(--amber-fill); color: var(--on-amber); }
+.seg-bar.take i { color: var(--on-amber); }
+.seg-bar.minus { background: var(--bad-tint); border-color: var(--bad); }
+.seg-stem { position: absolute; width: 0; border-left: 1.5px solid var(--node-line); }
+.seg-leaves { position: absolute; left: 0; display: flex; }
+.seg-leaves .slot { cursor: ew-resize; touch-action: none; }
+.seg-leaves .cell { cursor: inherit; }
+.seg-leaves .within .cell { background: var(--within); }
+.seg-leaves .take .cell { background: var(--amber-fill); color: var(--on-amber); }
+.seg-result { position: absolute; left: 0; white-space: nowrap; font: 600 16px var(--mono); color: var(--amber); }
+.seg-result span { margin-left: 14px; font: 14px var(--ui); color: var(--muted); }
+.seg-leaves .fresh { position: relative; z-index: 1; }
+.seg .fresh, .dsu .fresh { animation: fresh 1.1s ease-out; }
+@keyframes fresh { 0%, 40% { box-shadow: 0 0 0 3px var(--amber); } 100% { box-shadow: 0 0 0 3px transparent; } }
+@media (prefers-reduced-motion: reduce) { .seg .fresh, .dsu .fresh { animation-timing-function: step-end; } }
+
+.dsu > svg, .plane > svg { position: absolute; left: 0; top: 0; }
+.dsu .node.top { box-shadow: inset 0 0 0 2px var(--node-line); }
+.dsu .node.top.on { box-shadow: none; }
+.dsu .node.on { background: var(--amber-fill); border-color: var(--amber-fill); color: var(--on-amber); }
+.dsu .node.goal { outline: 3px solid var(--accent); outline-offset: 3px; }
+.dsu .edge.on { stroke: var(--amber); stroke-width: 3; }
+.dsu .arrow.on { fill: var(--amber); }
+.dsu-table { position: absolute; left: 0; display: flex; }
+.dsu-table .cell { cursor: grab; }
+.dsu-table .cell.dim { color: var(--faint); }
+.dsu-table .cell.on { background: var(--mark); color: var(--on-mark); }
+.dsu-table .fresh { position: relative; z-index: 1; }
+
+.plane { background: var(--cell); }
+.plane-line { stroke: var(--line); stroke-width: 1; }
+.plane-axis { stroke: var(--cell-line-on); stroke-width: 2; stroke-linecap: round; }
+.plane-tick { font: 11px var(--mono); fill: var(--faint); }
+.plane-hull { fill: var(--hover); stroke: var(--accent); stroke-width: 2.5; stroke-linejoin: round; }
+.plane-edge { stroke: var(--amber); stroke-width: 2.5; stroke-linecap: round; }
+.plane-edge.wip { stroke-dasharray: 5 4; }
+.plane-dot { position: absolute; width: 26px; height: 26px; margin: -13px; display: grid; place-items: center; cursor: grab; touch-action: none; }
+.plane-dot::before { content: ''; width: 11px; height: 11px; border-radius: 50%; background: var(--text); border: 2px solid var(--cell); }
+.plane-dot.corner::before { background: var(--accent); width: 13px; height: 13px; }
+.plane-dot.on::before { background: var(--amber-fill); outline: 2px solid var(--amber); }
+.plane-dot span { position: absolute; left: 20px; top: -3px; padding: 0 3px; border-radius: 4px; font: 11px var(--mono); color: var(--muted); pointer-events: none; white-space: nowrap; text-shadow: 0 0 3px var(--cell), 0 0 3px var(--cell), 0 0 3px var(--cell); }
+.plane-dot.on { z-index: 1; }
+.plane-dot.on span { text-shadow: none; background: var(--board); color: var(--amber); font-weight: 700; }
+.plane-size { position: absolute; right: -9px; top: -9px; width: 18px; height: 18px; cursor: nesw-resize; touch-action: none; border: 2px solid var(--muted); border-left: 0; border-bottom: 0; border-radius: 0 5px 0 0; opacity: 0; }
+.obj.sel .plane-size, .plane-size:hover { opacity: 1; }

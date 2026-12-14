@@ -3,9 +3,10 @@ import { createServer } from 'node:http'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { extname, join, normalize, resolve, sep } from 'node:path'
 import type { Lang, Slot } from '../shared/types.ts'
-import { runScratch, runTests, stress } from './judge.ts'
+import { generateOne, runScratch, runTests, stress } from './judge.ts'
+import { openInEditor } from './open.ts'
 import * as store from './store.ts'
-import { cleanup, listToolchains, tracePython } from './toolchains.ts'
+import { canDebug, cleanup, debugCpp, langOf, listToolchains, tracePython } from './toolchains.ts'
 
 const PORT = Number(process.env.PORT ?? 4700)
 // One of the ports Competitive Companion posts to out of the box.
@@ -62,6 +63,7 @@ async function api(req: IncomingMessage, res: ServerResponse, path: string) {
   const [, , a, id, sub, arg] = path.split('/').map(decodeURIComponent)
   const is = (m: string) => req.method === m
   if (a === 'toolchains' && is('GET')) return json(res, await listToolchains())
+  if (a === 'debug' && is('GET')) return json(res, { available: await canDebug() })
   if (a === 'events' && is('GET')) {
     res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store' })
     res.write(': hello\n\n')
@@ -120,10 +122,27 @@ async function api(req: IncomingMessage, res: ServerResponse, path: string) {
       if (is('DELETE') && arg) { store.deleteTest(id, arg); return json(res, {}) }
     } else if (sub === 'run' && is('POST')) {
       const b = await body(req)
-      if (b.slot === 'checker') throw new Bad(400, 'A checker runs together with a solution')
+      if (b.slot === 'checker' || b.slot === 'generator') throw new Bad(400, 'This runs together with a solution')
       const meta = store.readMeta(id)
       const tests = store.readTests(id).filter(t => !Array.isArray(b.tests) || b.tests.includes(t.id))
       return stream(res, (emit, stopped) => runTests(meta, slotOf(b.slot), tests, emit, stopped))
+    } else if (sub === 'open' && is('POST')) {
+      const b = await body(req)
+      if (!store.LANGS.includes(b.lang as Lang) || typeof b.starter !== 'string') throw new Bad(400, 'Bad request')
+      const { dir, file } = store.openElsewhere(id, slotOf(b.slot), b.lang, b.starter)
+      await openInEditor(dir, file)
+      return json(res, {})
+    } else if (sub === 'generate' && is('POST')) {
+      const b = await body(req)
+      const seed = Math.floor(Number(b.seed)), size = Math.floor(Number(b.size))
+      if (!(seed >= 0 && seed <= 1e9 && size >= 1 && size <= 1e9)) throw new Bad(400, 'The size has to be between 1 and 10^9')
+      return json(res, await generateOne(store.readMeta(id), seed, size))
+    } else if (sub === 'debug' && is('POST')) {
+      const b = await body(req)
+      const slot = slotOf(b.slot), t = store.readTests(id).find(x => x.id === b.test)
+      const source = store.readCode(id, slot, 'cpp')
+      if (!t || !source || await langOf(store.readMeta(id).toolchain[slot]) !== 'cpp') throw new Bad(400, 'Debug runs need a C++ solution and a test')
+      return json(res, await debugCpp(source, t.input))
     } else if (sub === 'stress' && is('POST')) {
       const b = await body(req)
       const meta = store.readMeta(id)
@@ -183,6 +202,8 @@ server.listen(PORT, '127.0.0.1', () => {
   listToolchains().then(t => console.log(`Languages ${t.map(x => x.label).join(', ') || 'none found'}`))
 })
 importer.listen(IMPORT_PORT, '127.0.0.1')
+// Code saved in another editor shows up here at once.
+try { store.watchCode(e => broadcast({ type: 'code', ...e })) } catch (e) { console.warn(`Changes from other editors show up only when you come back to the window: ${(e as Error).message}`) }
 
 let closing = false
 const quit = () => { if (closing) return; closing = true; cleanup(); process.exit(0) }
