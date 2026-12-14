@@ -1,11 +1,12 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { Meta, Problem, Toolchain } from '../shared/types.ts'
 import { api, Saver } from './api.ts'
 import { Board } from './board/Board.tsx'
+import type { BoardHandle } from './board/Board.tsx'
 import type { BoardData } from './board/model.ts'
 import { Icon } from './icons.tsx'
 import { Library } from './Library.tsx'
-import { Palette } from './Palette.tsx'
+import { openActions, Palette } from './Palette.tsx'
 import type { Action } from './Palette.tsx'
 
 /** Just the whiteboard: no tests or statement, and code only if you add a block. */
@@ -15,6 +16,7 @@ export function Sketch({ initial, tools, problems, onLeave, onConvert, remove, o
   const [name, setName] = useState(initial.name)
   const [palette, setPalette] = useState(false)
   const [library, setLibrary] = useState(false)
+  const board = useRef<BoardHandle>(null)
   const saver = useMemo(() => new Saver(), [])
   saver.onError = e => onError(`Not saved: ${e.message}`)
   const path = `problems/${initial.id}`
@@ -39,11 +41,11 @@ export function Sketch({ initial, tools, problems, onLeave, onConvert, remove, o
     try { await saver.flush(); await api('PATCH', path, { kind: 'problem' }); onConvert() } catch (e) { onError((e as Error).message) }
   }
   const actions: Action[] = [
-    { label: 'Turn into a problem', run: () => void convert() },
-    { label: 'Open the library', run: () => setLibrary(true) },
-    { label: 'Delete this board', run: () => void saver.flush().then(() => { location.hash = ''; remove(initial.id, name || 'Untitled') }) },
-    { label: 'Back to home', run: () => { location.hash = '' } },
-    ...problems.filter(q => q.id !== initial.id).map(q => ({ label: `Open: ${q.name}`, run: () => { location.hash = q.id } })),
+    { group: 'Board', icon: 'calculator', label: 'Open the calculator', run: () => board.current?.openCalculator() },
+    { group: 'Board', icon: 'library', label: 'Open the library', run: () => setLibrary(true) },
+    { group: 'Board', icon: 'code', label: 'Turn into a problem', run: () => void convert() },
+    { group: 'Board', icon: 'trash', label: 'Delete this board', run: () => void saver.flush().then(() => { location.hash = ''; remove(initial.id, name || 'Untitled') }) },
+    ...openActions(problems, initial.id),
   ]
   return (
     <div className="app">
@@ -55,7 +57,7 @@ export function Sketch({ initial, tools, problems, onLeave, onConvert, remove, o
         <button className="search" onClick={() => setPalette(true)}><Icon name="search" size={15} />Commands and calculator<kbd>Ctrl K</kbd></button>
         <button title="Adds code, tests and a statement. The board stays as it is." onClick={() => void convert()}>Turn into a problem</button>
       </header>
-      <div className="sketch"><Board tools={tools} initial={initial.board as BoardData | null} onSave={save} onMakeTest={() => {}} canMakeTest={false} /></div>
+      <div className="sketch"><Board ref={board} tools={tools} initial={initial.board as BoardData | null} onSave={save} onMakeTest={() => {}} canMakeTest={false} /></div>
       {palette && <Palette actions={actions} onClose={() => setPalette(false)} />}
       {library && <Library lang="cpp" onClose={() => setLibrary(false)} />}
     </div>

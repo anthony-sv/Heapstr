@@ -9,6 +9,7 @@ import { bendAt, bendTo, curveOf, follow, naturalBend, nearArrow, snap } from '.
 import type { P } from './arrows.ts'
 import { contains, cornersOf, fromCorners, KINDS, outline, SIDES, spanning, strokeOf, textArea, touches } from './shapes.ts'
 import type { Kind, Look } from './shapes.ts'
+import { Calculator } from './Calculator.tsx'
 import { CodeBlock, pickTool } from './CodeBlock.tsx'
 import { bounds, box, caseToObjs, drawOrder, dropErased, emptyBoard, isErased, isInk, MARK, objsToCase, place, rub, syncSizes, textToObjs, uid } from './model.ts'
 import type { ArrowObj, BoardData, InkObj, Obj, ShapeObj, StrokeObj, View, CodeObj } from './model.ts'
@@ -26,7 +27,7 @@ import { canPickPixel, ColorPicker, pickPixel } from '../ColorPicker.tsx'
 import { renderLabel } from '../markdown.ts'
 import { markColor as markPaint, penColor, PENS, recentColors, usedColor } from '../theme.ts'
 
-export type BoardHandle = { show: (c: Case, shape: Shape) => void; read: () => Case; /** steps through a program, in a code block of its own */ step: (code: string, input: string, tool: Toolchain) => void }
+export type BoardHandle = { show: (c: Case, shape: Shape) => void; read: () => Case; /** steps through a program, in a code block of its own */ step: (code: string, input: string, tool: Toolchain) => void; openCalculator: () => void }
 
 type Item = { label: string; icon: IconName; run: () => void }
 const ItemLabel = ({ i }: { i: Item }) => <><Icon name={i.icon} size={17} />{i.label}</>
@@ -185,6 +186,8 @@ export const Board = forwardRef<BoardHandle, { tools: Toolchain[] | null; initia
     const [sel, setSel] = useState<string | null>(null)
     const [live, setLive] = useState<InkObj | null>(null)
     const [inserting, setInserting] = useState(false)
+    const [calculating, setCalculating] = useState(false)
+    const lastAnswer = useRef('')
     /** something being dragged out of the dock */
     const [ghost, setGhost] = useState<{ icon: IconName; x: number; y: number } | null>(null)
     const [menu, setMenu] = useState<{ x: number; y: number; on?: string } | null>(null)
@@ -321,6 +324,7 @@ export const Board = forwardRef<BoardHandle, { tools: Toolchain[] | null; initia
         fit(made)
       },
       read: () => objsToCase(cur.current.objs),
+      openCalculator: () => setCalculating(true),
       step(code, input, t) {
         const old = cur.current.objs.find((o): o is CodeObj => o.type === 'code' && !!o.test), rest = bounds(cur.current.objs.filter(o => o !== old))
         const o: CodeObj = { id: old?.id ?? uid(), x: old?.x ?? (rest ? Math.round(rest.x + rest.w + 90) : 0), y: old?.y ?? (rest ? rest.y : 0), w: old?.w ?? 560, h: old?.h ?? 440, type: 'code', test: true, toolchain: t.id, lang: t.lang, codes: { [t.lang]: code }, input }
@@ -336,6 +340,7 @@ export const Board = forwardRef<BoardHandle, { tools: Toolchain[] | null; initia
     useEffect(() => {
       const el = root.current!
       const wheel = (e: WheelEvent) => {
+        if ((e.target as HTMLElement).closest('.calculator')) { if (e.ctrlKey || e.metaKey) e.preventDefault(); return }
         // A code block you are working in scrolls its own text. A button that switches itself off loses the focus, so the last click counts too.
         const block = (e.target as HTMLElement).closest('.code-block')
         if (!e.ctrlKey && !e.metaKey && block && (block.contains(document.activeElement) || block === working)) return
@@ -362,7 +367,7 @@ export const Board = forwardRef<BoardHandle, { tools: Toolchain[] | null; initia
 
     const onKey = (e: React.KeyboardEvent) => {
       const t = e.target as HTMLElement
-      if (t.closest(WIDGET)) return
+      if (t.closest(`${WIDGET}, .calculator`)) return
       const k = e.key.toLowerCase()
       if ((e.ctrlKey || e.metaKey) && (k === 'z' || k === 'y')) { e.preventDefault(); undo(k === 'z' && !e.shiftKey); return }
       if ((e.ctrlKey || e.metaKey) && k === 'd' && selected) { e.preventDefault(); return copy(selected) }
@@ -374,6 +379,7 @@ export const Board = forwardRef<BoardHandle, { tools: Toolchain[] | null; initia
       if (k === 'escape' && corners.length) { setCorners([]); setLive(null); return }
       if (k === 'escape') { setMenu(null); setPicking(false); setSel(null); setTool('select'); setInserting(false) }
       if (k === 'f') fit(cur.current.objs)
+      if (k === '=') { e.preventDefault(); return setCalculating(!calculating) }
       if (k === 'c') { e.preventDefault(); addCode() }
       if (erasing && (k === '[' || k === ']')) setSize(size + (k === ']' ? 6 : -6))
       // E again swaps between rubbing out parts and deleting whole things.
@@ -418,7 +424,7 @@ export const Board = forwardRef<BoardHandle, { tools: Toolchain[] | null; initia
     }
 
     const onPaste = (e: React.ClipboardEvent) => {
-      if ((e.target as HTMLElement).closest(WIDGET)) return
+      if ((e.target as HTMLElement).closest(`${WIDGET}, .calculator`)) return
       const text = e.clipboardData.getData('text/plain')
       if (!text.trim()) return
       e.preventDefault()
@@ -622,6 +628,14 @@ export const Board = forwardRef<BoardHandle, { tools: Toolchain[] | null; initia
         return p.x >= b.x && p.x <= b.x + b.w && p.y >= b.y && p.y <= b.y + b.h
       })?.id
     }
+    /** An answer from the calculator: a list becomes an array, anything else a note. */
+    const putAnswer = (what: string, value: string) => {
+      const list = /^-?\d+( -?\d+)+$/.test(value) ? value.split(' ') : []
+      // Answers go one under the other, as long as the last one is still there.
+      const last = cur.current.objs.find(o => o.id === lastAnswer.current), b = last && measured(last), at = b ? { x: b.x, y: Math.ceil(b.y + Math.max(b.h, box(last).h) + 41) } : center(), id = uid()
+      lastAnswer.current = id
+      insert(list.length && list.length <= 120 ? { id, ...at, type: 'array', name: 'a', str: false, cells: list, pointers: [], marks: [] } : { id, ...at, type: 'text', text: `${what} = ${value}`.replace(': =', ':') })
+    }
     const actions = (o: Obj): Item[] => [
       ...(o.locked ? [] : [
         { label: 'Bring to front', icon: 'front', run: () => change({ ...o, lift: Math.max(0, ...lifts()) + 1 }) },
@@ -805,11 +819,14 @@ export const Board = forwardRef<BoardHandle, { tools: Toolchain[] | null; initia
             <div className="dock-set adds">{adds(false)}</div>
             <Orb icon="plus" label="More to add" tint expanded={inserting} onClick={() => setInserting(!inserting)} />
             <i />
+            <Orb icon="calculator" label="Calculator" hint="=" on={calculating} onClick={() => setCalculating(!calculating)} />
             <Orb icon="undo" label="Undo" hint="Ctrl Z" disabled={!past.current.length} onClick={() => undo(true)} />
             <Orb icon="redo" label="Redo" hint="Ctrl Shift Z" disabled={!future.current.length} onClick={() => undo(false)} />
           </Dock>
         </div>
         {ghost && <div className="ghost" style={{ translate: `${ghost.x}px ${ghost.y}px` }}><Icon name={ghost.icon} size={24} /></div>}
+
+        {calculating && <Calculator onPut={putAnswer} onClose={() => { setCalculating(false); root.current!.focus({ preventScroll: true }) }} />}
 
         <Glass className="board-view" onPointerDown={e => e.stopPropagation()}>
           <div className="view-row">

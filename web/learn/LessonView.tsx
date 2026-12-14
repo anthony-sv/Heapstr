@@ -10,6 +10,7 @@ import { Editor } from '../Editor.tsx'
 import { Icon } from '../icons.tsx'
 import { Palette } from '../Palette.tsx'
 import type { Action } from '../Palette.tsx'
+import { openActions } from '../Palette.tsx'
 import { Present } from './Present.tsx'
 import { Stage } from './Stage.tsx'
 import { framesOf, useRuns } from './useRuns.ts'
@@ -87,12 +88,11 @@ export function LessonView({ initial, tools, problems, onLeave, remove, onError 
   const codePages = lesson.pages.filter(p => p.type === 'run').length
   const present = (from = { page: here, step: steps[page.id] ?? 0 }) => setPresenting(from)
   const actions: Action[] = [
-    { label: 'Present from here', run: () => present() },
-    { label: 'Present from the start', run: () => present({ page: 0, step: 0 }) },
-    { label: 'Export this lesson', run: save },
-    { label: 'Delete this lesson', run: () => void saver.flush().then(() => { location.hash = ''; remove(initial.id, name || 'Untitled') }) },
-    { label: 'Back to home', run: () => { location.hash = '' } },
-    ...problems.filter(q => q.id !== initial.id).map(q => ({ label: `Open: ${q.name}`, run: () => { location.hash = q.id } })),
+    { group: 'Present', icon: 'play', label: 'Present from here', run: () => present() },
+    { group: 'Present', icon: 'screen', label: 'Present from the start', run: () => present({ page: 0, step: 0 }) },
+    { group: 'Lesson', icon: 'share', label: 'Export this lesson', run: save },
+    { group: 'Lesson', icon: 'trash', label: 'Delete this lesson', run: () => void saver.flush().then(() => { location.hash = ''; remove(initial.id, name || 'Untitled') }) },
+    ...openActions(problems, initial.id),
   ]
   return (
     <div className="app">

@@ -34,6 +34,8 @@ A board doesn't need a problem. Use one to work out an idea or explain it to som
 
 Arrays can become segment trees or Fenwick trees that show which nodes a range uses. There is also union-find, tries with suffix links, flow networks that find one path at a time, subsets of a bitmask, and a grid for points, lines and convex hulls.
 
+The calculator (press **=**) does everyday and scientific sums with exact integers of any size, and has forms for the contest ones: modular powers and inverses, binomials, CRT, factors, discrete logs. Answers can go on the board.
+
 Write an algorithm in a C++ or Python block, use your drawing as its input, and **Step through** draws its variables after every line: arrays, graphs, queues, maps, structs and the calls in progress.
 
 ![A board about trading with a rest day: three states joined by labelled arrows, a highlighted price array, and a Python block that has been run](docs/board.png)
@@ -80,7 +82,8 @@ So far it has only been tested on Windows 11. It should work on macOS and Linux;
 | --- | --- |
 | Ctrl+Enter | Run |
 | Ctrl+Shift+Enter | Stress test |
-| Ctrl+K | Commands, light and dark mode, and a calculator: `inv 3 998244353`, `C 50 25`, `factor 360360`, `crt 2 3 3 5` |
+| Ctrl+K | Commands, light and dark mode, and quick answers: `2^31 - 1`, `inv 3 998244353`, `C 50 25`, `factor 360360` |
+| = | Open the calculator on the board |
 | V P A S T E H | Select, pen, arrow, figure, text, eraser, pan |
 | Shift while drawing a figure | Make it a true circle or square |
 | Enter, or double-click, on a figure or arrow | Type on it. `$math$` works; Enter finishes |

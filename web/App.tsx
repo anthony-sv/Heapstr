@@ -18,6 +18,7 @@ import { fetchLibrary, Library } from './Library.tsx'
 import { CHECKERS, GENERATORS, TEMPLATES } from './templates.ts'
 import { Icon } from './icons.tsx'
 import { Palette } from './Palette.tsx'
+import { openActions } from './Palette.tsx'
 import type { Action } from './Palette.tsx'
 import { LessonView } from './learn/LessonView.tsx'
 import { Sketch } from './Sketch.tsx'
@@ -39,7 +40,26 @@ const STARTERS: Record<Slot, Record<Lang, string>> = { solution: TEMPLATES, brut
 /** Code saved in another editor, as the server reports it. */
 type CodeSaved = { id: string; slot: Slot; lang: Lang }
 /** Share of the right column given to the code. */
-const SHARE = 0.52
+const SHARE = 0.52, BOARD_SHARE = 0.545
+/** The least room, in pixels, that each side of the board's divider keeps. */
+const LEAST = { board: 420, code: 360 }
+const savedShare = (key: string, normal: number) => { const v = Number(localStorage.getItem(key)); return v >= 0.15 && v <= 0.85 ? v : normal }
+
+/** The line between two panes. `share` is how much of `box` the first one takes. */
+function Divider({ label, upright, share, normal, box, resize }: { label: string; /** between left and right, instead of top and bottom */ upright?: boolean; share: number; normal: number; box: React.RefObject<HTMLDivElement | null>; resize: (share: number) => void }) {
+  const [less, more] = upright ? ['ArrowLeft', 'ArrowRight'] : ['ArrowUp', 'ArrowDown']
+  return (
+    <div className={`divider${upright ? ' upright' : ''}`} role="separator" aria-orientation={upright ? 'vertical' : 'horizontal'} aria-label={label} aria-valuemin={15} aria-valuemax={85} aria-valuenow={Math.round(share * 100)} tabIndex={0}
+      title="Drag to resize. Double-click to reset." onDoubleClick={() => resize(normal)}
+      onKeyDown={e => { if (e.key === less || e.key === more) { e.preventDefault(); resize(share + (e.key === less ? -0.04 : 0.04)) } }}
+      onPointerDown={e => { e.preventDefault(); e.currentTarget.setPointerCapture(e.pointerId) }}
+      onPointerMove={e => {
+        if (!e.currentTarget.hasPointerCapture(e.pointerId)) return
+        const r = box.current!.getBoundingClientRect()
+        resize(upright ? (e.clientX - r.left) / r.width : (e.clientY - r.top) / r.height)
+      }} />
+  )
+}
 /** Names Heapstr made up, which a real one may replace. */
 const AUTO_NAME = /^(Untitled|(?:Board|Lesson) \d{1,2} [A-Z][a-z]+( \(\d+\))?)$/
 
@@ -114,7 +134,9 @@ function Workspace({ id, tools, problems, notify, remove, converted }: OpenProps
   const [slot, setSlot] = useState<Slot>('solution')
   const [view, setView] = useState<'statement' | 'test' | 'result'>('test')
   const [linking, setLinking] = useState(false)
-  const [share, setShare] = useState(() => { const v = Number(localStorage.getItem('split')); return v >= 0.15 && v <= 0.85 ? v : SHARE })
+  const [share, setShare] = useState(() => savedShare('split', SHARE))
+  const [boardShare, setBoardShare] = useState(() => savedShare('split-board', BOARD_SHARE))
+  const split = useRef<HTMLDivElement>(null)
   const right = useRef<HTMLDivElement>(null)
   const [results, setResults] = useState<Record<string, RunResult>>({})
   const [selected, setSelected] = useState<string | null>(null)
@@ -454,29 +476,34 @@ function Workspace({ id, tools, problems, notify, remove, converted }: OpenProps
   }
 
   const actions: Action[] = [
-    { label: 'Run tests', hint: 'Ctrl Enter', run: () => void run() },
-    { label: 'Stress test against brute force', hint: 'Ctrl Shift Enter', run: () => void startStress() },
-    { label: p.checker === 'custom' ? 'Edit the checker' : 'Use a custom checker', run: () => setChecker('custom') },
-    { label: p.inputs === 'custom' ? 'Edit the generator' : 'Write your own generator', run: () => setInputs('custom') },
-    { label: 'Open the library', run: () => setLibrary({}) },
-    ...(picked.current.trim() ? [{ label: 'Save the selected code to my library', run: () => setLibrary({ start: picked.current }) }] : []),
-    { label: 'Open in VS Code', run: () => void openInVSCode() },
-    { label: onSave ? "Don't run the tests when I save in another editor" : 'Run the tests when I save in another editor', run: () => { localStorage.setItem('run-on-save', onSave ? 'off' : 'on'); setOnSave(!onSave) } },
-    { label: 'Read the statement', run: () => setView('statement') },
-    { label: p.url ? 'Change the original link' : 'Add the original link', run: () => setLinking(true) },
-    { label: 'Edit constraints and input format', run: () => setSetup(true) },
-    { label: 'Add board as test', run: () => void boardToTest() },
-    ...(gens ?? []).map(g => ({ label: `Generate: ${g.label}`, run: () => void usePreset(g) })),
-    ...(p.url ? [{ label: 'Open the original problem page', run: () => void window.open(p.url, '_blank', 'noopener') }] : []),
-    { label: 'Delete this problem', run: () => void saver.flush().then(() => { location.hash = ''; remove(id, p.name || 'Untitled') }) },
-    { label: 'All problems', run: () => { location.hash = '' } },
-    ...problems.filter(q => q.id !== id).map(q => ({ label: `Open: ${q.name}`, run: () => { location.hash = q.id } })),
-    ...snippets.filter(s => s.lang === lang && !isWhole(s)).map(s => ({ label: `Insert: ${s.title}`, run: () => insertSnippet(s, snippets) })),
+    { group: 'Run', icon: 'play', label: 'Run tests', hint: 'Ctrl Enter', run: () => void run() },
+    { group: 'Run', icon: 'bolt', label: 'Stress test against brute force', hint: 'Ctrl Shift Enter', run: () => void startStress() },
+    { group: 'Run', icon: 'sync', label: onSave ? "Don't run the tests when I save in another editor" : 'Run the tests when I save in another editor', run: () => { localStorage.setItem('run-on-save', onSave ? 'off' : 'on'); setOnSave(!onSave) } },
+    { group: 'Code', icon: 'library', label: 'Open the library', run: () => setLibrary({}) },
+    ...(picked.current.trim() ? [{ group: 'Code', icon: 'save', label: 'Save the selected code to my library', run: () => setLibrary({ start: picked.current }) }] satisfies Action[] : []),
+    { group: 'Code', icon: 'external', label: 'Open in VS Code', run: () => void openInVSCode() },
+    { group: 'Code', icon: 'check', label: p.checker === 'custom' ? 'Edit the checker' : 'Use a custom checker', run: () => setChecker('custom') },
+    { group: 'Code', icon: 'shuffle', label: p.inputs === 'custom' ? 'Edit the generator' : 'Write your own generator', run: () => setInputs('custom') },
+    { group: 'Board', icon: 'calculator', label: 'Open the calculator', run: () => board.current?.openCalculator() },
+    { group: 'Board', icon: 'plus', label: 'Add board as test', run: () => void boardToTest() },
+    { group: 'Problem', icon: 'page', label: 'Read the statement', run: () => setView('statement') },
+    { group: 'Problem', icon: 'sliders', label: 'Edit constraints and input format', run: () => setSetup(true) },
+    ...(p.url ? [{ group: 'Problem', icon: 'external', label: 'Open the original problem page', run: () => void window.open(p.url, '_blank', 'noopener') }] satisfies Action[] : []),
+    { group: 'Problem', icon: 'link', label: p.url ? 'Change the original link' : 'Add the original link', run: () => setLinking(true) },
+    { group: 'Problem', icon: 'trash', label: 'Delete this problem', run: () => void saver.flush().then(() => { location.hash = ''; remove(id, p.name || 'Untitled') }) },
+    ...(gens ?? []).map((g): Action => ({ group: 'Generate a test', icon: 'shuffle', label: g.label, run: () => void usePreset(g) })),
+    ...snippets.filter(s => s.lang === lang && !isWhole(s)).map((s): Action => ({ group: 'Insert a snippet', icon: 'code', label: s.title, run: () => insertSnippet(s, snippets) })),
+    ...openActions(problems, id),
   ]
   const passed = p.tests.filter(t => results[t.id]?.verdict === 'AC').length
   const ran = Object.keys(results).length
   const pane = view === 'result' && !log && !stressing ? 'test' : view
   const resize = (v: number) => { const s = Math.min(0.85, Math.max(0.15, v)); setShare(s); localStorage.setItem('split', s.toFixed(3)) }
+  const resizeBoard = (v: number) => {
+    const w = split.current!.clientWidth, s = Math.min(0.85, 1 - LEAST.code / w, Math.max(0.15, LEAST.board / w, v))
+    setBoardShare(s)
+    localStorage.setItem('split-board', s.toFixed(3))
+  }
   const text = p.code[slot][lang] ?? STARTERS[slot][lang]
   const slots = (['solution', 'brute', 'checker', 'generator'] as const).filter(s => (s !== 'checker' || p.checker === 'custom') && (s !== 'generator' || p.inputs === 'custom'))
 
@@ -497,9 +524,10 @@ function Workspace({ id, tools, problems, notify, remove, converted }: OpenProps
       </header>
       <ContextStrip p={p} u={u} lang={lang} open={setup} setOpen={setSetup} />
       {setup && <Setup p={p} u={u} patch={patch} setChecker={setChecker} setInputs={setInputs} onClose={() => setSetup(false)} />}
-      <div className="split">
+      <div className="split" ref={split} style={{ gridTemplateColumns: `minmax(${LEAST.board}px, ${boardShare}fr) minmax(${LEAST.code}px, ${1 - boardShare}fr)` }}>
         <Board ref={board} tools={tools} fitFirst={converted} initial={p.board as BoardData | null} onSave={saveBoard} onMakeTest={() => void boardToTest()} canMakeTest={!!u.shape} />
         <div className="right" ref={right} style={{ gridTemplateRows: `minmax(0, ${share}fr) minmax(0, ${1 - share}fr)` }}>
+          <Divider upright label="Resize the board" share={boardShare} normal={BOARD_SHARE} box={split} resize={resizeBoard} />
           <section className="code" aria-label="Code">
             <div className="tabs">
               {slots.map(s => <button key={s} className={`tab${slot === s ? ' on' : ''}`} aria-pressed={slot === s} onClick={() => { setJump(null); picked.current = ''; setSlot(s) }}>{NAMES[s]}</button>)}
@@ -511,11 +539,7 @@ function Workspace({ id, tools, problems, notify, remove, converted }: OpenProps
             <Editor key={`${slot}:${lang}:${rev}`} lang={lang} initial={text} onChange={setCode} onRun={() => void run()} jump={jump?.slot === slot ? jump : null} put={put?.slot === slot ? put : null} picked={picked} />
           </section>
           <section className="bottom" aria-label="Statement and tests">
-            <div className="divider" role="separator" aria-orientation="horizontal" aria-label="Resize code and statement" aria-valuemin={15} aria-valuemax={85} aria-valuenow={Math.round(share * 100)} tabIndex={0}
-              title="Drag to resize. Double-click to reset." onDoubleClick={() => resize(SHARE)}
-              onKeyDown={e => { if (e.key === 'ArrowUp' || e.key === 'ArrowDown') { e.preventDefault(); resize(share + (e.key === 'ArrowUp' ? -0.04 : 0.04)) } }}
-              onPointerDown={e => { e.preventDefault(); e.currentTarget.setPointerCapture(e.pointerId) }}
-              onPointerMove={e => { if (!e.currentTarget.hasPointerCapture(e.pointerId)) return; const r = right.current!.getBoundingClientRect(); resize((e.clientY - r.top) / r.height) }} />
+            <Divider label="Resize code and statement" share={share} normal={SHARE} box={right} resize={resize} />
             <Tests tests={p.tests} results={results} selected={selected} select={t => { setSelected(t); setView('test') }} save={saveTest} add={() => void newTest({ input: '', output: '' })} remove={t => void removeTest(t)}
               show={t => showInput(t.input)} fill={t => void fill(t)} presets={gens} onPreset={g => void usePreset(g)} canFill={!!code('brute').trim()} busy={!!busy} custom={p.checker === 'custom'} onCustom={() => setChecker('custom')}
               onStep={canStep ? stepThrough : undefined} onDebug={debuggable && langFor(slot === 'brute' ? 'brute' : 'solution') === 'cpp' ? t => void debugRun(t) : undefined} ownGenerator={p.inputs === 'custom'} onOwnGenerator={() => setInputs('custom')} onMake={n => void makeTest(n)}

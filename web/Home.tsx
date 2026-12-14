@@ -7,22 +7,20 @@ import { ago, isLink, message, readPaste } from './common.ts'
 import type { Notify } from './common.ts'
 import { Dock, Orb } from './Dock.tsx'
 import { Icon } from './icons.tsx'
-import type { IconName } from './icons.tsx'
 import { Library } from './Library.tsx'
-import { setTheme, useDark } from './theme.ts'
+import { KIND_ICON } from './Palette.tsx'
+import { ThemeButton } from './ThemeButton.tsx'
 import { Thumb } from './Thumb.tsx'
 
 type Ready = { file: string; name: string; about: string; preview: Preview }
 type Tab = 'all' | Meta['kind']
 const TABS: [Tab, string][] = [['all', 'All'], ['problem', 'Problems'], ['board', 'Boards'], ['lesson', 'Lessons']]
-const ICON: Record<Meta['kind'], IconName> = { problem: 'code', board: 'pen', lesson: 'lesson' }
 const MAX_FILE = 20 * 2 ** 20
 
 export function Home({ items, tools, notify, remove }: { items: Item[] | null; tools: Toolchain[] | null; notify: Notify; remove: (id: string, name: string) => void }) {
   const [q, setQ] = useState('')
   const [tab, setTab] = useState<Tab>('all')
   const [busy, setBusy] = useState(false)
-  const dark = useDark()
   const [library, setLibrary] = useState(false)
   const [over, setOver] = useState(false)
   const [ready, setReady] = useState<Ready[]>([])
@@ -105,7 +103,7 @@ export function Home({ items, tools, notify, remove }: { items: Item[] | null; t
       onDragLeave={e => { if (!e.currentTarget.contains(e.relatedTarget as Element | null)) setOver(false) }}
       onDrop={e => { e.preventDefault(); setOver(false); void importFile(e.dataTransfer.files[0]) }}>
       <div className="home-head"><div className="inner">
-      <header className="home-top"><img src="/logo.svg" alt="" width={30} height={30} /><h1>Heapstr</h1></header>
+      <header className="home-top"><img src="/logo.svg" alt="" width={30} height={30} /><h1>Heapstr</h1><ThemeButton /></header>
       <form className="home-start" onSubmit={e => { e.preventDefault(); if (name && shown[0]) location.hash = shown[0].id; else if (name) void open({ name }) }}>
         <div className="finder">
           <Icon name="search" size={20} />
@@ -137,7 +135,7 @@ export function Home({ items, tools, notify, remove }: { items: Item[] | null; t
           <li key={p.id}>
             <a href={`#${p.id}`}>
               <Thumb p={p.preview} />
-              <strong><Icon name={ICON[p.kind]} size={15} /><span>{p.name || 'Untitled'}</span></strong>
+              <strong><Icon name={KIND_ICON[p.kind]} size={15} /><span>{p.name || 'Untitled'}</span></strong>
               <small>{ago(p.updated)}{p.kind === 'problem' && p.group && ` · ${p.group}`}</small>
             </a>
             <button className="bin" aria-label={`Delete ${p.name || 'Untitled'}`} title="Delete" onClick={() => remove(p.id, p.name || 'Untitled')}><Icon name="trash" size={16} /></button>
@@ -165,8 +163,6 @@ export function Home({ items, tools, notify, remove }: { items: Item[] | null; t
           <Orb icon="lesson" label="New lesson" text tint disabled={busy} onClick={() => start('lesson')} />
           <Orb icon="open" label="Open file" text tint onClick={() => file.current!.click()} />
           <Orb icon="library" label="Library" text tint onClick={() => setLibrary(true)} />
-          <i />
-          <Orb icon={dark ? 'sun' : 'moon'} label={dark ? 'Light' : 'Dark'} text onClick={() => setTheme(dark ? 'light' : 'dark')} />
         </Dock>
       </div>
       {library && <Library lang="cpp" onClose={() => setLibrary(false)} />}

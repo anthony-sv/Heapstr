@@ -196,7 +196,7 @@ function stirling(n: bigint, k: bigint, mod: bigint | null): bigint | null {
 
 export type CalcResult = { value: string; detail: string }
 export const CALC_HELP: [string, string][] = [
-  ['2^31 - 1', 'exact arithmetic'],
+  ['2^31 - 1', 'exact arithmetic; also sqrt, sin, ln, !'],
   ['pow 2 100 998244353', 'modular power; inv 3 m for the inverse'],
   ['C 50 25', 'binomial; also P, fact, catalan, stirling. A modulus can go last'],
   ['factor 360360', 'prime factors; also divisors, phi'],
@@ -206,8 +206,15 @@ export const CALC_HELP: [string, string][] = [
   ['root 998244353', 'primitive root of a prime'],
   ['bits 40', 'binary, popcount, lowest bit; also and, or, xor'],
   ['mex 0 1 3', 'smallest number that is missing'],
-  ['sqrt 10^18', 'integer square root'],
+  ['isqrt 10^19', 'square root rounded down'],
 ]
+
+/** Every command with an example of how to write it. */
+export const COMMANDS = new Map<string, string>(Object.entries({
+  pow: 'pow 2 100 998244353', inv: 'inv 3 998244353', c: 'C 50 25', ncr: 'ncr 50 25', p: 'P 10 3', npr: 'npr 10 3', fact: 'fact 20', catalan: 'catalan 10', stirling: 'stirling 5 2',
+  factor: 'factor 360360', prime: 'prime 998244353', divisors: 'divisors 360', divs: 'divs 360', phi: 'phi 36', root: 'root 998244353', log: 'log 3 13 17', gcd: 'gcd 84 126', lcm: 'lcm 4 6',
+  egcd: 'egcd 240 46', crt: 'crt 2 3 3 5', isqrt: 'isqrt 10^19', mex: 'mex 0 1 3', bits: 'bits 40', bin: 'bin 40', and: 'and 12 10', or: 'or 12 10', xor: 'xor 12 10',
+}))
 
 const MOST = 10n ** 20n
 const LISTED = 100
@@ -232,7 +239,7 @@ export function calc(q: string): CalcResult | null {
       if (x === undefined || a.some(v => v > HUGE || v < -HUGE)) return null
       /** Counts get long, so past a few lines the remainder is what's wanted. */
       const counted = (v: bigint | null, what: string, mod: bigint | null): CalcResult =>
-        v === null || v >= 10n ** 400n ? { value: 'Too big to show', detail: mod ? `${what} mod ${mod} takes too long here` : `${what}. Add a modulus at the end` }
+        v === null || v >= 10n ** 400n ? { value: 'Too big to show', detail: mod ? `${what} mod ${mod} takes too long here` : `${what} needs a modulus` }
           : { value: `${v}`, detail: `${what}${mod ? ` mod ${mod}` : ''}` }
       const modulus = (v: bigint | undefined) => (v !== undefined && v > 0n ? v : null)
       const name = m[1]!.toLowerCase()
@@ -290,9 +297,11 @@ export function calc(q: string): CalcResult | null {
           const v = discreteLog(x, y, z)
           return v === null ? { value: 'No solution', detail: `no power of ${x} is ${y} mod ${z}` } : { value: `${v}`, detail: `smallest x with ${x}^x ≡ ${y} mod ${z}` }
         }
-        case 'gcd': case 'lcm':
+        case 'gcd': case 'lcm': {
           if (a.length < 2 || a.some(v => v === 0n)) return null
-          return { value: `gcd ${a.reduce(gcd)}`, detail: `lcm ${a.reduce((p, v) => (p / gcd(p, v)) * v)}` }
+          const g = `${a.reduce(gcd)}`, l = `${a.reduce((p, v) => { const r = (p / gcd(p, v)) * v; return r < 0n ? -r : r })}`
+          return name === 'gcd' ? { value: g, detail: `greatest common divisor. Their lcm is ${l}` } : { value: l, detail: `least common multiple. Their gcd is ${g}` }
+        }
         case 'egcd': {
           if (y === undefined) return null
           const [g, s, t] = egcd(x, y), par = (v: bigint) => (v < 0n ? `(${v})` : `${v}`)
@@ -303,7 +312,7 @@ export function calc(q: string): CalcResult | null {
           const v = crt(Array.from({ length: a.length / 2 }, (_, i) => [a[2 * i]!, a[2 * i + 1]!]))
           return v ? { value: `${v[0]}`, detail: `and every ${v[1]} after that` } : { value: 'No solution', detail: 'the remainders contradict each other' }
         }
-        case 'sqrt': {
+        case 'isqrt': {
           if (x < 0n) return null
           const r = isqrt(x)
           return { value: `${r}`, detail: r * r === x ? `${x} is a perfect square` : `rounded down. ${r}^2 = ${r * r}` }
@@ -322,11 +331,7 @@ export function calc(q: string): CalcResult | null {
           return { value: `${v}`, detail: `${spread(v.toString(2))} in binary` }
         }
       }
-      return null
     }
-    if (!/[-+*/^]|\d[eE]\d/.test(q) || !/\d/.test(q)) return null
-    const v = read(q)
-    const in64 = v < 2n ** 63n && v >= -(2n ** 63n), in32 = v < 2n ** 31n && v >= -(2n ** 31n)
-    return { value: `${v}`, detail: in32 ? 'fits 32-bit' : in64 ? 'fits 64-bit, overflows 32-bit' : 'overflows 64-bit' }
-  } catch { return null }
+  } catch { /* not numbers */ }
+  return null
 }

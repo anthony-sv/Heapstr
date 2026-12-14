@@ -5,6 +5,7 @@ import { inferShape, parseShape, readInput, writeInput } from '../shared/shape.t
 import { generate, missingRanges, presets } from '../shared/generate.ts'
 import { analyze } from '../shared/analyze.ts'
 import { calc, factor } from '../shared/calc.ts'
+import { quick } from '../shared/calculator.ts'
 
 const R = (t: string, n: string, env = {}) => rangeOf(parseConstraints(t), n, env)
 
@@ -114,7 +115,7 @@ test('calculator', () => {
   assert.equal(calc('inv 3 998244353')?.value, '332748118')
   assert.equal(calc('pow 2 10 1000')?.value, '24')
   assert.equal(calc('C 5 2')?.value, '10')
-  assert.equal(calc('2^31 - 1')?.detail, 'fits 32-bit')
+  assert.equal(quick('2^31 - 1')?.detail, 'fits 32-bit')
   assert.deepEqual(factor(1000000007n * 998244353n), [998244353n, 1000000007n])
   assert.equal(calc('run'), null)
 })

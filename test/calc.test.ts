@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { calc, CALC_HELP, crt, discreteLog, divisors, egcd, factor, gcd, isPrime, isqrt, modpow, primitiveRoot } from '../shared/calc.ts'
+import { calc, CALC_HELP, COMMANDS, crt, discreteLog, divisors, egcd, factor, gcd, isPrime, isqrt, modpow, primitiveRoot } from '../shared/calc.ts'
+import { quick } from '../shared/calculator.ts'
 
 const value = (q: string) => calc(q)?.value
 const B = BigInt
@@ -8,12 +9,9 @@ const P = 998244353n
 
 test('numbers are read as typed', () => {
   // Pasted constraints turn 105 into 10^5; a calculator must not.
-  assert.equal(value('105 + 1'), '106')
   assert.equal(value('bits 105'), '1101001')
-  assert.equal(value('1018 * 1'), '1018')
-  assert.equal(value('1e5 + 1'), '100001')
-  assert.equal(value('2 * 10^18'), '2000000000000000000')
-  assert.equal(value('-5 + 2'), '-3')
+  assert.equal(value('gcd 1018 0x'), undefined)
+  assert.equal(value('mex 0 1 10^9+7'), '2')
 })
 
 test('factors, divisors, phi', () => {
@@ -65,8 +63,8 @@ test('roots and logarithms', () => {
   assert.equal(value('root 12'), 'Not a prime')
   assert.equal(modpow(3n, B(value('log 3 12345 998244353')!), P), 12345n)
   for (let n = 0n; n < 3000n; n++) { const r = isqrt(n); assert.ok(r * r <= n && (r + 1n) * (r + 1n) > n) }
-  assert.equal(value('sqrt 10^18'), '1000000000')
-  assert.match(calc('sqrt 10^18 - 1'.replace(/ - /, '-'))!.detail, /^rounded down/)
+  assert.equal(value('isqrt 10^18'), '1000000000')
+  assert.match(calc('isqrt 10^18-1')!.detail, /^rounded down/)
 })
 
 test('counting', () => {
@@ -125,7 +123,8 @@ test('bits and mex', () => {
 
 test('every example works, and unfinished ones stay quiet', () => {
   assert.ok(CALC_HELP.length <= 12)
-  for (const [q] of CALC_HELP) assert.ok(calc(q), q)
+  for (const [q] of CALC_HELP) assert.ok(quick(q), q)
+  for (const [name, q] of COMMANDS) assert.ok(calc(q) && q.toLowerCase().startsWith(`${name} `), q)
   for (const q of ['crt', 'crt 2', 'phi', 'phi 0', 'log 2 3', 'or later', 'root x', 'stirling 5', 'C 2 5', 'factor 10^21', 'egcd 5', 'xor 5']) assert.equal(calc(q), null, q)
 })
 
@@ -133,7 +132,7 @@ test('quick enough to run on every key', t => {
   const worst = [
     'factor 9999999967*9999999943', 'factor 9999999967^2', 'phi 9999999967*9999999929', 'divisors 9999999967*9999999943', 'divisors 97821761637600', 'root 99999999999999999989',
     'log 5 123456789 9999999967', 'log 2 0 9999999967', 'fact 5000000 998244353', 'fact 200000 10^18+9', 'C 10000000 5000000 998244353', 'C 2^1000 5000', 'catalan 5000000 998244353', 'catalan 5000',
-    'P 2^1000 5000', 'stirling 1000 1000 7', 'stirling 1000 500', 'stirling 10^18 5000 998244353', 'stirling 10^18 5000 10^18+9', 'fact 5000', 'sqrt 2^1024',
+    'P 2^1000 5000', 'stirling 1000 1000 7', 'stirling 1000 500', 'stirling 10^18 5000 998244353', 'stirling 10^18 5000 10^18+9', 'fact 5000', 'isqrt 2^1024',
   ]
   for (const q of worst) {
     const start = performance.now()
