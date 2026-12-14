@@ -1,46 +1,70 @@
+<img src="web/public/logo.svg" width="56" alt="">
+
 # Heapstr
 
-A workspace for competitive programming: think on a live whiteboard, write code, run it, and break it, all around one problem.
+Competitive programming with the whiteboard, the editor and the judge in one window. It runs on your own computer.
 
-## Run it
+![A problem in Heapstr: a tree and an array drawn on the whiteboard with notes, the C++ solution beside them, and the statement below](docs/solve.png)
 
-Needs Node 22.18 or newer and [pnpm](https://pnpm.io).
+Paste a problem from Codeforces, AtCoder or CSES and Heapstr reads the statement, limits, constraints and samples. Any test can be put on the board, where it becomes an array, graph or grid that you can edit and draw over.
+
+## Finding the bug
+
+This solution passes both samples. Compare it with a slow brute force and Heapstr generates inputs until they disagree, then looks for a smaller one:
+
+![Stress test result: for a single node worth -5 the expected answer is -5 and the solution printed 0](docs/stress.png)
+
+The inputs come from the constraints you pasted. You can also generate single tests this way: the largest case, a long path, a star, all values equal, and so on.
+
+## Just a whiteboard
+
+A board doesn't need a problem. Use one to work out an idea or explain it to someone. Notes take Markdown and LaTeX, and code blocks run where they stand.
+
+![A board explaining the sliding window technique, with an array, two pointers, notes and a Python block that has been run](docs/board.png)
+
+## Install
+
+You need [Node](https://nodejs.org) 22.18 or newer, [pnpm](https://pnpm.io), and a compiler for at least one language.
 
 ```
+git clone https://github.com/anthony-sv/Heapstr.git
+cd Heapstr
 pnpm install
 pnpm build
 pnpm start
 ```
 
-Open http://localhost:4700. While working on Heapstr itself, use `pnpm dev`.
+Then open http://localhost:4700.
 
-Heapstr finds the compilers you already have:
-
-| Language | Looks for |
+| Language | Heapstr uses |
 | --- | --- |
-| C++ | `g++` on PATH, the newest `g++` inside WSL, Visual Studio |
+| C++ | `g++` on your PATH or inside WSL, or Visual Studio |
 | Python | `python` or `python3` |
-| C# | .NET SDK |
-| Java | JDK |
+| C# | the .NET SDK |
+| Java | a JDK |
 
-## The loop
+So far it has only been tested on Windows 11. It should work on macOS and Linux; if it doesn't, please open an issue.
 
-1. **Import.** Install [Competitive Companion](https://github.com/jmerle/competitive-companion) and click its green plus on a problem page. The name, limits and samples arrive in Heapstr.
-2. **Or paste the statement.** Copy it from the problem page and press Ctrl+V on the home screen. The name, limits, samples and constraints are filled in. For a problem that's already open, paste into its Statement tab, below the code. Use "Add link" at the top to keep the address of the original.
-3. **Check the constraints.** They give you complexity and overflow hints, and tell the generators what is valid. LaTeX, plain text and copies that lost their superscripts (`2⋅105`) all work.
-4. **Think.** "Show on board" turns a test into arrays, graphs and grids you can edit. You can also paste data straight onto the board. Right-click anywhere to add an array, graph, grid, note or code there. The eraser (E) rubs out parts of a drawing, and `[` and `]` change its size; press E again to delete whole things instead. Text notes (T) render Markdown and LaTeX math: `$O(n \log n)$`, or `$$` for a formula on its own line.
-5. **Run** with Ctrl+Enter.
-6. **Stress test** with Ctrl+Shift+Enter. It compares your solution with a brute force on generated inputs and reduces the first failure to a small one.
+> [!WARNING]
+> Code runs directly on your computer, with your permissions and no sandbox. Only run code you trust, and don't host Heapstr for other people.
 
-Ctrl+K opens commands and a calculator (`inv 3 998244353`, `factor 360360`, `C 50 25`).
+## Shortcuts
 
-## Just the whiteboard
+| | |
+| --- | --- |
+| Ctrl+Enter | Run |
+| Ctrl+Shift+Enter | Stress test |
+| Ctrl+K | Commands, and a calculator: `inv 3 998244353`, `C 50 25`, `factor 360360` |
+| V P T E H | Select, pen, text, eraser, pan |
+| E again | Switch between erasing part of a drawing and deleting all of it |
+| [ and ] | Eraser size |
+| C | Add a code block |
+| F | Zoom to fit |
+| Shift+drag between nodes | Add or remove an edge |
 
-"Just brainstorm" on the home screen opens a full-screen board without tests or a statement. The Code button (C) puts a block of code on any board, with its own input and output, and Ctrl+Enter runs it. "Turn into a problem" adds the rest later and keeps what you drew.
+## The input format
 
-## Input format
-
-One short description drives the board, the generators and stress testing. It is guessed from the samples, and you can edit it:
+The board, the test generators and stress testing all rely on a short description of the input. Heapstr guesses it from the samples, and you can correct it under **Constraints**:
 
 ```
 tests t:
@@ -49,21 +73,21 @@ a[n]
 graph n m w
 ```
 
-The Syntax link beside the field lists everything it accepts.
+**Syntax**, next to that box, lists everything it understands.
 
-## Files
+## Your files
 
-Each problem is a folder in `workspace/` with plain files (`solution.cpp`, `brute.py`, `tests/01.in`), so you can use your own editor alongside. Folders are named after the problem, unless you rename one yourself. Deleted problems go to `workspace/.trash`, which is never emptied for you.
+Each problem is a folder in `workspace/` containing ordinary files such as `solution.cpp`, `statement.md` and `tests/01.in`, so you can keep using your own editor. Git ignores that folder. Deleted problems move to `workspace/.trash`.
 
 | Variable | Default | |
 | --- | --- | --- |
 | `HEAPSTR_WORKSPACE` | `workspace` | where problems are kept |
-| `PORT` | `4700` | the app |
-| `HEAPSTR_IMPORT_PORT` | `10043` | where Competitive Companion sends problems |
+| `PORT` | `4700` | address of the app |
+| `HEAPSTR_IMPORT_PORT` | `10043` | where [Competitive Companion](https://github.com/jmerle/competitive-companion) sends problems |
 
-## Safety
+## Development
 
-Heapstr runs code on your computer with your permissions, without a sandbox. Only run code you trust. The server listens on localhost only and refuses requests from other websites. It isn't meant to be hosted for other people as it is.
+`pnpm dev` starts Heapstr with live reload. `pnpm test` runs the tests, including real compiles with whatever you have installed. `pnpm typecheck` checks types.
 
 ## License
 

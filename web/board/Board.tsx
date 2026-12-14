@@ -9,10 +9,14 @@ import type { BoardData, Obj, StrokeObj, View } from './model.ts'
 import { ArrayView, drag, GraphView, GridView, ObjectBar, TextView, VarsView } from './objects.tsx'
 import type { Tool } from './objects.tsx'
 import { Icon } from '../icons.tsx'
+import type { IconName } from '../icons.tsx'
 
 export type BoardHandle = { show: (c: Case, shape: Shape) => void; read: () => Case }
 
-function ContextMenu({ at, items, close }: { at: { x: number; y: number }; items: [string, () => void][]; close: (back?: boolean) => void }) {
+type Item = { label: string; icon: IconName; run: () => void }
+const ItemLabel = ({ i }: { i: Item }) => <><Icon name={i.icon} size={17} />{i.label}</>
+
+function ContextMenu({ at, items, close }: { at: { x: number; y: number }; items: Item[]; close: (back?: boolean) => void }) {
   const ref = useRef<HTMLDivElement>(null)
   const [pos, setPos] = useState(at)
   useLayoutEffect(() => {
@@ -32,7 +36,7 @@ function ContextMenu({ at, items, close }: { at: { x: number; y: number }; items
         const all = [...ref.current!.querySelectorAll('button')]
         all[(all.indexOf(document.activeElement as HTMLButtonElement) + step + all.length) % all.length]?.focus()
       }}>
-      {items.map(([label, run]) => <button key={label} role="menuitem" onClick={() => { close(true); run() }}>{label}</button>)}
+      {items.map(i => <button key={i.label} role="menuitem" onClick={() => { close(true); i.run() }}><ItemLabel i={i} /></button>)}
     </div>
   )
 }
@@ -63,12 +67,12 @@ const Ink = memo(function Ink({ s, selected, onDown }: { s: StrokeObj; selected:
   )
 })
 
-const INSERT: [string, (at: { x: number; y: number }) => Obj][] = [
-  ['Array', at => ({ id: uid(), ...at, type: 'array', name: 'a', str: false, cells: ['3', '1', '4', '1', '5'], pointers: [], marks: [] })],
-  ['Graph', at => caseToObjs({ edges: { k: 'graph', n: 5, directed: false, edges: [[1, 2], [2, 3], [3, 4], [4, 1], [3, 5]] } }, at, false)[0]!],
-  ['Tree', at => caseToObjs({ edges: { k: 'graph', n: 7, directed: false, edges: [[1, 2], [1, 3], [2, 4], [2, 5], [3, 6], [3, 7]] } }, at, false)[0]!],
-  ['Grid', at => ({ id: uid(), ...at, type: 'grid', name: 'g', nums: false, rows: Array.from({ length: 4 }, () => Array(6).fill('.')), palette: '.#', marks: [] })],
-  ['DP table', at => ({ id: uid(), ...at, type: 'grid', name: 'dp', nums: true, rows: Array.from({ length: 4 }, () => Array(6).fill('0')), palette: '', marks: [] })],
+const INSERT: [string, IconName, (at: { x: number; y: number }) => Obj][] = [
+  ['Array', 'array', at => ({ id: uid(), ...at, type: 'array', name: 'a', str: false, cells: ['3', '1', '4', '1', '5'], pointers: [], marks: [] })],
+  ['Graph', 'graph', at => caseToObjs({ edges: { k: 'graph', n: 5, directed: false, edges: [[1, 2], [2, 3], [3, 4], [4, 1], [3, 5]] } }, at, false)[0]!],
+  ['Tree', 'tree', at => caseToObjs({ edges: { k: 'graph', n: 7, directed: false, edges: [[1, 2], [1, 3], [2, 4], [2, 5], [3, 6], [3, 7]] } }, at, false)[0]!],
+  ['Grid', 'grid', at => ({ id: uid(), ...at, type: 'grid', name: 'g', nums: false, rows: Array.from({ length: 4 }, () => Array(6).fill('.')), palette: '.#', marks: [] })],
+  ['DP table', 'table', at => ({ id: uid(), ...at, type: 'grid', name: 'dp', nums: true, rows: Array.from({ length: 4 }, () => Array(6).fill('0')), palette: '', marks: [] })],
 ]
 
 /** Things that take typing and clicks for themselves. */
@@ -320,12 +324,12 @@ export const Board = forwardRef<BoardHandle, { tools: Toolchain[] | null; initia
     const inkDown = useCallback((e: RPointer, s: StrokeObj) => onInk.current(e, s), [])
 
     /** Everything that can be put on the board; used by the + button and the right-click menu. */
-    const items = (at?: { x: number; y: number }): [string, () => void][] => {
+    const items = (at?: { x: number; y: number }): Item[] => {
       const put = (o: Obj) => { if (!at) return insert(o); const b = box(o); add({ ...o, x: o.x + at.x - b.x, y: o.y + at.y - b.y }); setTool('select') }
       return [
-        ...INSERT.map(([label, make]): [string, () => void] => [label, () => put(make(at ?? center()))]),
-        ['Note', () => put({ id: uid(), ...(at ?? center()), type: 'text', text: '' })],
-        ['Code', () => addCode(at)],
+        ...INSERT.map(([label, icon, make]): Item => ({ label, icon, run: () => put(make(at ?? center())) })),
+        { label: 'Note', icon: 'text', run: () => put({ id: uid(), ...(at ?? center()), type: 'text', text: '' }) },
+        { label: 'Code', icon: 'code', run: () => addCode(at) },
       ]
     }
     const onMenu = (e: React.MouseEvent) => {
@@ -391,7 +395,7 @@ export const Board = forwardRef<BoardHandle, { tools: Toolchain[] | null; initia
           <i />
           <div className="insert">
             <button aria-label="Insert" title="Insert" aria-expanded={inserting} className={inserting ? 'on' : ''} onClick={() => setInserting(!inserting)}><Icon name="plus" /></button>
-            {inserting && <div className="menu">{items().map(([label, run]) => <button key={label} onClick={() => { run(); setInserting(false) }}>{label}</button>)}</div>}
+            {inserting && <div className="menu">{items().map(i => <button key={i.label} onClick={() => { i.run(); setInserting(false) }}><ItemLabel i={i} /></button>)}</div>}
           </div>
           <button className="add-code" title="Add code you can run (C)" onClick={() => addCode()}><Icon name="code" />Code</button>
           <i />
