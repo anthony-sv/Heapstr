@@ -52,7 +52,7 @@ export function Library({ lang, into, start, onClose }: {
   const now = found.find(s => idOf(s) === at) ?? found[0]
   const groups = useMemo(() => {
     const m = new Map<string, Snippet[]>()
-    for (const s of found) { const g = s.from === 'own' ? 'Mine' : s.from === 'folder' ? `My folder · ${s.group}` : s.group; m.set(g, [...m.get(g) ?? [], s]) }
+    for (const s of found) { const g = s.from === 'own' ? 'Mine' : s.from === 'folder' ? s.group === 'Mine' ? 'My folder' : `My folder · ${s.group}` : s.group; m.set(g, [...m.get(g) ?? [], s]) }
     return [...m]
   }, [found])
   const order = groups.flatMap(g => g[1])
@@ -81,7 +81,16 @@ export function Library({ lang, into, start, onClose }: {
     } catch (e) { notify(message(e)) }
   }
   const saveFolder = async (path: string) => {
-    try { setLib(await api<Lib>('PUT', 'library/folder', { path })); setFolder(null); setQ(''); setSaid(null) } catch (e) { notify(message(e)) }
+    try {
+      const next = await api<Lib>('PUT', 'library/folder', { path })
+      const mine = next.snippets.filter(s => s.from === 'folder')
+      setLib(next); setFolder(null); setQ(''); setSaid(null)
+      if (!next.folder) return
+      if (!mine.length) return notify('No C++, Python, C# or Java files in that folder yet. They appear here once there are some.')
+      const first = mine.find(s => s.lang === only) ?? mine[0]!
+      setOnly(first.lang); setAt(idOf(first))
+      notify(`Added ${mine.length} ${mine.length === 1 ? 'file' : 'files'} from your folder to the list.`)
+    } catch (e) { notify(message(e)) }
   }
   const step = (d: number) => { const i = order.findIndex(s => s === now); const next = order[Math.max(0, Math.min(order.length - 1, i + d))]; if (next) setAt(idOf(next)) }
 
@@ -111,13 +120,14 @@ export function Library({ lang, into, start, onClose }: {
           </div>
           {folder !== null ? (
             <form className="lib-folder" onSubmit={e => { e.preventDefault(); void saveFolder(folder) }}>
-              <label>Folder with your code<input autoFocus value={folder} placeholder="C:\code\library" spellCheck={false} onChange={e => setFolder(e.target.value)} onKeyDown={e => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); setFolder(null) } }} /></label>
+              <p className="quiet">If you already keep your own templates or algorithms in a folder, give its path. Every C++, Python, C# and Java file in it joins this list, ready to insert. Heapstr only reads them.</p>
+              <label>Folder path<input autoFocus value={folder} placeholder="C:\code\library" spellCheck={false} onChange={e => setFolder(e.target.value)} onKeyDown={e => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); setFolder(null) } }} /></label>
               <div className="row"><button className="primary">{folder.trim() || !lib?.folder ? 'Use it' : 'Stop using it'}</button><button type="button" onClick={() => setFolder(null)}>Cancel</button></div>
             </form>
           ) : (
             <div className="lib-foot">
               <button onClick={() => setDraft({ lang: only, title: q.trim(), about: '', needs: [], code: '' })}><Icon name="plus" size={15} />New snippet</button>
-              <button title={lib?.folder || 'Read code from a folder you already keep'} onClick={() => setFolder(lib?.folder ?? '')}><Icon name="open" size={15} />My folder</button>
+              <button title={lib?.folder || 'Show the code files you already keep in a folder'} onClick={() => setFolder(lib?.folder ?? '')}><Icon name="open" size={15} />{lib?.folder ? 'My folder' : 'Add my folder'}</button>
               {lib?.missing && <p className="caution">Your folder isn't there any more.</p>}
             </div>
           )}

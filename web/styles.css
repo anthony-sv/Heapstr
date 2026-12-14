@@ -103,7 +103,7 @@ kbd { font: 11px var(--ui); color: var(--muted); border: 1px solid var(--line); 
 .home h1 { margin: 0; font-size: 20px; font-weight: 700; letter-spacing: -.01em; }
 .home-top { display: flex; align-items: center; gap: 10px; }
 .home-start { display: flex; gap: 10px; margin-top: clamp(26px, 5vh, 52px); }
-.home-start svg { color: var(--accent); }
+.create { padding: 0 20px; font-size: 16px; border-radius: 11px; white-space: nowrap; }
 .finder { flex: 1; min-width: 0; position: relative; display: flex; align-items: center; }
 .finder > svg { position: absolute; left: 18px; pointer-events: none; color: var(--muted); }
 .finder input { width: 100%; height: 58px; padding: 0 90px 0 52px; font-size: 19px; border-radius: 11px; border-color: var(--head-line); background: var(--ink); }
@@ -159,6 +159,7 @@ kbd { font: 11px var(--ui); color: var(--muted); border: 1px solid var(--line); 
   .finder input { padding-right: 14px; font-size: 17px; }
   .home-start { flex-wrap: wrap; }
   .finder { flex-basis: 100%; }
+  .create { flex: 1; justify-content: center; min-height: 46px; }
     .home-bar { flex-wrap: wrap; }
 }
 
@@ -195,8 +196,9 @@ kbd { font: 11px var(--ui); color: var(--muted); border: 1px solid var(--line); 
 
 .panel { display: flex; gap: 22px; padding: 14px 12px 16px; background: var(--panel); border-bottom: 1px solid var(--line); max-height: 46vh; overflow: auto; }
 .panel-col { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 7px; }
-.panel-col.narrow { flex: 0 0 170px; }
+.panel-col.narrow { flex: 0 0 215px; }
 .panel-col.narrow label { display: flex; flex-direction: column; gap: 4px; }
+.panel-col.narrow small { color: var(--muted); line-height: 1.4; }
 .panel-col.narrow button { margin-top: 4px; justify-content: center; }
 .panel label { font-weight: 600; }
 .panel .row { justify-content: space-between; }
@@ -293,6 +295,8 @@ textarea.label-edit { position: absolute; border-color: transparent; translate: 
 .figure.sel .figure-hit { stroke: var(--hover); }
 .grip { fill: var(--board); stroke: var(--accent); stroke-width: 2.5; vector-effect: non-scaling-stroke; pointer-events: all; cursor: grab; }
 .grip.mid { fill: var(--accent); }
+.finish-at { position: absolute; z-index: 3; translate: -50% -50%; padding: 5px 12px; white-space: nowrap; }
+.finish-at kbd { background: rgb(255 255 255 / 18%); border-color: transparent; color: inherit; }
 .obj.locked, .obj.locked * { pointer-events: none !important; }
 .ink path.sel { stroke: var(--accent); stroke-width: 1.5; }
 .tool-pen .obj, .tool-mark .obj, .tool-arrow .obj, .tool-shape .obj { pointer-events: none; }
@@ -579,6 +583,15 @@ textarea.note { font-family: var(--ui); background: none; border: 1px dashed var
 
 .home-dock { position: fixed; z-index: 14; left: 50%; bottom: 18px; transform: translateX(-50%); }
 .home-dock .dock-row { gap: 8px; padding: 10px 14px 8px; }
+@media (max-width: 500px) {
+  .home-dock { width: calc(100% - 12px); bottom: 8px; }
+  .home-dock .dock, .home-dock .dock-row { width: 100%; }
+  .home-dock .dock-row { gap: 2px; padding-inline: 8px; justify-content: space-between; }
+  .home-dock .dock-row > i { display: none; }
+  .home-dock .orb.named { min-width: 0; flex: 1 1 0; }
+  .home-dock .orb-name { font-size: 11px; white-space: normal; line-height: 1.15; min-height: 26px; }
+  .home-dock .orb.named .orb-face { width: 42px; height: 42px; }
+}
 @media (prefers-reduced-transparency: reduce) { .glass-pane { background: var(--raised); backdrop-filter: none !important; } }
 @media (prefers-reduced-motion: reduce) { .orb-face { transform: none; } }
 
@@ -614,7 +627,8 @@ textarea.note { font-family: var(--ui); background: none; border: 1px dashed var
 .lib-list button[aria-current=true] { background: var(--now); font-weight: 600; }
 .lib-list p { margin: 16px 8px; }
 .lib-foot, .lib-folder { padding: 10px 12px; border-top: 1px solid var(--line); display: flex; flex-wrap: wrap; gap: 8px; }
-.lib-foot p { margin: 0; }
+.lib-foot p, .lib-folder p { margin: 0; }
+.lib-folder p { font-size: 13px; line-height: 1.45; }
 .lib-folder { flex-direction: column; }
 .lib-folder label, .lib-edit label { display: flex; flex-direction: column; gap: 4px; color: var(--muted); font-size: 13px; }
 .lib-main, .lib-edit { position: relative; display: flex; flex-direction: column; gap: 10px; min-width: 0; min-height: 0; padding: 14px 16px; }

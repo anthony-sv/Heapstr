@@ -43,7 +43,7 @@ const colors = syntaxHighlighting(HighlightStyle.define([
 export type Put = { from: number; to: number; text: string }
 const placed = new WeakSet<Put>()
 
-export function Editor({ lang, initial, onChange, onRun, jump, put, picked, readOnly }: { lang: Lang; initial: string; onChange: (s: string) => void; onRun: () => void; /** a line to go to; a new object goes there again */ jump?: { line: number } | null; /** text to put in, once for each object */ put?: Put | null; /** always holds the selected text */ picked?: { current: string }; readOnly?: boolean }) {
+export function Editor({ lang, initial, onChange, onRun, jump, put, picked, readOnly, focus }: { lang: Lang; initial: string; onChange: (s: string) => void; onRun: () => void; /** a line to go to; a new object goes there again */ jump?: { line: number } | null; /** text to put in, once for each object */ put?: Put | null; /** always holds the selected text */ picked?: { current: string }; readOnly?: boolean; /** start with the cursor in it */ focus?: boolean }) {
   const host = useRef<HTMLDivElement>(null)
   const shown = useRef<EditorView>(null)
   const cb = useRef({ onChange, onRun })
@@ -65,6 +65,7 @@ export function Editor({ lang, initial, onChange, onRun, jump, put, picked, read
       }),
     })
     shown.current = view
+    if (focus) view.focus()
     const stop = onTheme(() => view.dispatch({ effects: look.reconfigure(theme(isDark())) }))
     return () => { stop(); view.destroy() }
   }, [])

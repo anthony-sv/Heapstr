@@ -222,7 +222,9 @@ export const Board = forwardRef<BoardHandle, { tools: Toolchain[] | null; initia
     }
     /** corners placed so far of a free polygon, in board coordinates */
     const [corners, setCorners] = useState<P[]>([])
-    useEffect(() => { setCorners([]); setLive(null) }, [tool, kind])
+    // Picking another tool keeps what was drawn, as long as it's a shape already.
+    useEffect(() => closeShape(), [tool, kind])
+    const lastCorner = useRef({ t: 0, x: 0, y: 0 })
     useEffect(() => { if (!corners.length) setLive(null) }, [corners.length])
     const freeShape = (pts: P[], id: string): ShapeObj => ({ id, type: 'shape', kind: 'free', color, ...look, ...(filled ? { fill: true } : {}), ...fromCorners(pts) })
     const closeShape = () => {
@@ -334,15 +336,22 @@ export const Board = forwardRef<BoardHandle, { tools: Toolchain[] | null; initia
     useEffect(() => {
       const el = root.current!
       const wheel = (e: WheelEvent) => {
-        // A code block you are working in scrolls its own text.
-        if (!e.ctrlKey && !e.metaKey && (e.target as HTMLElement).closest('.code-block')?.contains(document.activeElement)) return
+        // A code block you are working in scrolls its own text. A button that switches itself off loses the focus, so the last click counts too.
+        const block = (e.target as HTMLElement).closest('.code-block')
+        if (!e.ctrlKey && !e.metaKey && block && (block.contains(document.activeElement) || block === working)) return
         e.preventDefault()
         const v = cur.current.view
         if (e.ctrlKey || e.metaKey) zoomAt(Math.exp(-e.deltaY * 0.0025), e.clientX, e.clientY)
         else setView({ ...v, x: v.x - (e.shiftKey ? e.deltaY : e.deltaX), y: v.y - (e.shiftKey ? 0 : e.deltaY) })
       }
+      let working: Element | null = null
+      const press = (e: PointerEvent) => {
+        const on = e.target as HTMLElement
+        working = on.closest('.code-head') && !on.closest('button, select') ? null : on.closest('.code-block')
+      }
       el.addEventListener('wheel', wheel, { passive: false })
-      return () => el.removeEventListener('wheel', wheel)
+      el.addEventListener('pointerdown', press, true)
+      return () => { el.removeEventListener('wheel', wheel); el.removeEventListener('pointerdown', press, true) }
     }, [setView, zoomAt])
 
     useEffect(() => {
@@ -439,8 +448,11 @@ export const Board = forwardRef<BoardHandle, { tools: Toolchain[] | null; initia
         const w = toWorld(e.clientX, e.clientY), a: P = [w.x, w.y]
         if (kind === 'free') {
           const first = corners[0]
-          if (first && corners.length > 2 && (e.detail > 1 || Math.hypot(first[0] - a[0], first[1] - a[1]) < 13 / cur.current.view.z)) return closeShape()
-          return e.detail > 1 ? undefined : setCorners([...corners, a])
+          // Pointer events don't count clicks, so a double click is worked out here.
+          const last = lastCorner.current, twice = corners.length > 0 && e.timeStamp - last.t < 450 && Math.hypot(e.clientX - last.x, e.clientY - last.y) < 8
+          lastCorner.current = { t: e.timeStamp, x: e.clientX, y: e.clientY }
+          if (first && corners.length > 2 && (twice || Math.hypot(first[0] - a[0], first[1] - a[1]) < 13 / cur.current.view.z)) return closeShape()
+          return twice ? undefined : setCorners([...corners, a])
         }
         const make = (ev: PointerEvent, id: string): ShapeObj => {
           const b = toWorld(ev.clientX, ev.clientY)
@@ -724,6 +736,12 @@ export const Board = forwardRef<BoardHandle, { tools: Toolchain[] | null; initia
             {isStructure(selected) ? <StructureBar key={selected.id} o={selected} change={change} commit={() => { if (gesture.current) commit() }} remove={() => remove(selected.id)} short={spot?.short} />
               : <ObjectBar o={selected} change={o => change(o)} remove={() => remove(selected.id)} add={o => { add(o); if (isStructure(o)) reveal(o) }} write={() => write(selected.id)} />}
           </div>
+        )}
+
+        {corners.length > 2 && (
+          // Beside the first corner, on the side away from the shape.
+          <button type="button" className="finish-at primary" title="Or click the first corner, or double-click the last one" onPointerDown={e => e.stopPropagation()} onClick={() => { closeShape(); root.current!.focus({ preventScroll: true }) }}
+            style={{ left: corners[0]![0] * view.z + view.x, top: corners[0]![1] * view.z + view.y + (corners[0]![1] * corners.length > corners.reduce((s, c) => s + c[1], 0) ? 36 : -36) }}>Finish <kbd>Enter</kbd></button>
         )}
 
         {!objs.length && !live && (

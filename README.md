@@ -26,7 +26,7 @@ When a problem accepts several answers, write a small checker in any of the lang
 
 60 C++ snippets and a few in Python, from a Fenwick tree to link-cut trees, general matching and polynomial multiplication. **Insert** puts one above `main`, along with anything it needs. The algorithms are tested against slow versions of themselves.
 
-Save your own next to them, or point **My folder** at code you already keep. They are ordinary files in [`library/`](library) and `workspace/_library/`, so they can be used without Heapstr too.
+Save your own next to them, or use **Add my folder** to list the code files you already keep somewhere. They are ordinary files in [`library/`](library) and `workspace/_library/`, so they can be used without Heapstr too.
 
 ## Just a whiteboard
 

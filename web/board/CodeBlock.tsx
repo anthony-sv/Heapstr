@@ -51,6 +51,9 @@ export function CodeBlock({ o, objs, picked, put, tools, tool, zoom, change, com
   }
 
   const [rec, setRec] = useState<{ trace: Trace; places: Places; code: string; lang: RunLang; input: string } | null>(null)
+  // Coming back from a recording puts the cursor in the code, so typing and the mouse wheel work there at once.
+  const back = useRef(false)
+  const edit = () => { back.current = true; setRec(null) }
   const [room, setRoom] = useState(ROOM)
   const [choosing, setChoosing] = useState(false)
   // Undo can change the code under a recording, which then no longer fits it.
@@ -65,7 +68,7 @@ export function CodeBlock({ o, objs, picked, put, tools, tool, zoom, change, com
     try {
       const trace = settle(await api<Trace>('POST', 'trace', job))
       if (job.code !== typed.current || job.input !== now.current.input) setResult(PLAIN('The code changed while it was being recorded. Press Step through again.'))
-      else { commit(); setRoom(ROOM); setRec({ trace, places: placeGraphs(trace, around.current.filter(q => q.type === 'graph')), ...job }) }
+      else { commit(); setRoom(ROOM); back.current = false; setRec({ trace, places: placeGraphs(trace, around.current.filter(q => q.type === 'graph')), ...job }) }
     } catch (e) { setResult({ ok: false, output: '', error: (e as Error).message, ms: null }) } finally { setBusy(null) }
   }
   useEffect(() => { if (start) { started?.(); void record() } }, [start])
@@ -86,19 +89,19 @@ export function CodeBlock({ o, objs, picked, put, tools, tool, zoom, change, com
           {tc ? tools!.map(t => <option key={t.id} value={t.id}>{t.label}</option>) : <option value="">{tools ? 'No compilers found' : 'Looking for compilers…'}</option>}
         </select>
         <span className="grow" />
-        {live ? <button onPointerDown={still} onClick={() => setRec(null)} title="Escape">Edit code</button> : <>
+        {live ? <button onPointerDown={still} onClick={edit} title="Escape">Edit code</button> : <>
         <button disabled={!tc || !!busy} aria-disabled={!RECORDS(lang)} title={RECORDS(lang) ? 'Record a run and watch the variables change' : 'Works for C++ and Python'} onPointerDown={still} onClick={() => void record()}>{busy === 'trace' ? 'Recording' : 'Step through'}</button>
         <button className="primary" disabled={!tc || !!busy} title="Ctrl+Enter" onPointerDown={e => e.stopPropagation()} onClick={() => void run()}><Icon name="play" size={14} />{busy === 'run' ? 'Running' : 'Run'}</button></>}
         <button className="plain" aria-label="Delete code" title="Delete" onPointerDown={e => e.stopPropagation()} onClick={remove}><Icon name="trash" size={15} /></button>
       </div>
-      {live ? <div className="rec-hold" style={{ display: 'contents' }} onPointerDown={hold}><Recorder trace={live.trace} places={live.places} code={live.code} lang={live.lang} input={live.input} onClose={() => setRec(null)}
+      {live ? <div className="rec-hold" style={{ display: 'contents' }} onPointerDown={hold}><Recorder trace={live.trace} places={live.places} code={live.code} lang={live.lang} input={live.input} onClose={edit}
         onPut={f => {
           const { objs: made, skipped } = toObjs(live.trace, f.after, f.changed, live.places, { x: Math.round(o.x + shown.w + 100), y: o.y + 10 })
           if (made.length) put(clear(made, objs))
           return skipped.length ? `${skipped.join(', ')} ${skipped.length > 1 ? 'are' : 'is'} too big to draw` : made.length ? 'Added' : 'Nothing to add'
         }} /></div> : <>
       <div className="code-body" onPointerDown={hold}>
-        <Editor key={`${lang}:${rev}`} lang={lang} initial={code} onRun={() => void run()}
+        <Editor key={`${lang}:${rev}`} lang={lang} initial={code} focus={back.current} onRun={() => void run()}
           onChange={text => { typed.current = text; change({ ...now.current, lang, codes: { ...now.current.codes, [lang]: text } }, true) }} />
       </div>
       <div className="code-io" onPointerDown={hold}>

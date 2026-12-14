@@ -34,8 +34,8 @@ export function Home({ items, tools, notify, remove }: { items: Item[] | null; t
     try { location.hash = (await api<Meta>('POST', 'problems', body)).id } catch (e) { notify(message(e)); setBusy(false) }
   }
   const openReady = async (f: string) => { try { location.hash = (await api<Meta>('POST', `lessons/${f}`)).id } catch (e) { notify(message(e)) } }
-  const start = (kind: 'board' | 'lesson') => {
-    const base = `${kind === 'board' ? 'Board' : 'Lesson'} ${new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}`
+  const start = (kind: Meta['kind']) => {
+    const base = `${{ problem: 'Problem', board: 'Board', lesson: 'Lesson' }[kind]} ${new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}`
     let name = base
     for (let i = 2; items?.some(p => p.name === name); i++) name = `${base} (${i})`
     void open({ kind, name })
@@ -97,7 +97,7 @@ export function Home({ items, tools, notify, remove }: { items: Item[] | null; t
   const nothing = name ? `Nothing here matches “${name}”.`
     : tab === 'board' ? 'No boards yet. Press New board below to draw something.'
     : tab === 'lesson' ? `No lessons of your own yet. Press New lesson${below ? ', or open one that comes with Heapstr' : ''}.`
-    : tab === 'problem' ? 'No problems yet. Paste one above.'
+    : tab === 'problem' ? 'No problems yet. Paste one above, or press New problem below to start with an empty one.'
     : 'Paste a problem and you get its statement, its tests, your code and a whiteboard in one window. Boards and lessons start from a blank page.'
   return (
     <main className={`home${over ? ' over' : ''}`}
@@ -112,9 +112,10 @@ export function Home({ items, tools, notify, remove }: { items: Item[] | null; t
           <input autoFocus value={q} onChange={e => setQ(e.target.value)} placeholder="Paste a problem, or search" aria-label="Paste a problem, or search your work" aria-describedby="how" />
           {!q && <kbd>Ctrl V</kbd>}
         </div>
+        {name && <button type="button" className="primary create" disabled={busy} title={`Create an empty problem called “${name}”`} onClick={() => void open({ name })}><Icon name="plus" size={17} />Create problem</button>}
       </form>
       <p id="how" className="how">
-        {busy ? 'Opening…' : name ? <button type="button" className="link" onClick={() => void open({ name })}>Create an empty problem called “{name}”</button>
+        {busy ? 'Opening…' : name ? shown[0] ? `Press Enter to open “${shown[0].name || 'Untitled'}”, or create a new problem with this name.` : `Press Enter to create an empty problem called “${name}”.`
           : 'On Codeforces, AtCoder or CSES, copy everything from the title to the last sample, then press Ctrl+V here.'}
       </p>
       </div></div>
@@ -159,6 +160,7 @@ export function Home({ items, tools, notify, remove }: { items: Item[] | null; t
       </div>
       <div className="home-dock">
         <Dock label="Start something">
+          <Orb icon="code" label="New problem" text tint disabled={busy} onClick={() => start('problem')} />
           <Orb icon="pen" label="New board" text tint disabled={busy} onClick={() => start('board')} />
           <Orb icon="lesson" label="New lesson" text tint disabled={busy} onClick={() => start('lesson')} />
           <Orb icon="open" label="Open file" text tint onClick={() => file.current!.click()} />

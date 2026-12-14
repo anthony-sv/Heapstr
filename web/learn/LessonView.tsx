@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { emptyLesson, lessonToFile } from '../../shared/lesson.ts'
 import type { Lesson, Note, Page, RunLang, RunPage } from '../../shared/lesson.ts'
 import type { Meta, Problem, Toolchain } from '../../shared/types.ts'
@@ -143,6 +143,7 @@ export function LessonView({ initial, tools, problems, onLeave, remove, onError 
 
 function RunEditor({ page, trusted, run, step, setStep, patch }: { page: RunPage; trusted: boolean; run: Run | undefined; step: number; setStep: (n: number) => void; patch: (p: Partial<RunPage>) => void }) {
   const [editing, setEditing] = useState(page.code === STARTER || page.code === STARTER_CPP)
+  const asked = useRef(false)
   const [preview, setPreview] = useState(false)
   const frames = useMemo(() => framesOf(page, run), [page, run])
   const n = Math.min(step, Math.max(0, frames.length - 1))
@@ -160,14 +161,14 @@ function RunEditor({ page, trusted, run, step, setStep, patch }: { page: RunPage
   const go = (i: number) => setStep(Math.max(0, Math.min(frames.length - 1, i)))
   const editor = (
     <div className="run-edit">
-      <Editor key={page.lang ?? 'python'} lang={page.lang ?? 'python'} initial={page.code} onChange={code => patch({ code })} onRun={() => setEditing(false)} />
+      <Editor key={page.lang ?? 'python'} lang={page.lang ?? 'python'} initial={page.code} focus={asked.current} onChange={code => patch({ code })} onRun={() => setEditing(false)} />
       <label>Input<textarea spellCheck={false} value={page.input} placeholder="What the program reads, if anything" onChange={e => patch({ input: e.target.value })} /></label>
     </div>
   )
   return (
     <div className="run-page">
       <div className="run-tools">
-        <button onClick={() => setEditing(!editing)}>{editing ? 'Done editing' : 'Edit code'}</button>
+        <button onClick={() => { asked.current = true; setEditing(!editing) }}>{editing ? 'Done editing' : 'Edit code'}</button>
         <label>Show <select value={page.show} onChange={e => patch({ show: e.target.value as RunPage['show'] })}><option value="changes">steps that change something</option><option value="all">every line</option></select></label>
         <label>Language <select value={page.lang ?? 'python'} onChange={e => {
           const lang = e.target.value as RunLang

@@ -13,6 +13,12 @@ export function understand(constraints: string, shapeText: string): Understood {
   try { const s = parseShape(shapeText); return { c, shape: s.items.length ? s : null, shapeError: null } } catch (e) { return { c, shape: null, shapeError: (e as Error).message } }
 }
 
+const COMPARE: Record<Meta['checker'], string> = {
+  tokens: 'Your output has to match the expected one. Extra spaces and blank lines are ignored. If the problem accepts several answers, use a checker.',
+  float: 'For decimal answers. Numbers may be off by a tiny amount.',
+  custom: 'For problems that accept several answers. You write a small program, in the Checker tab, that decides whether an answer is right.',
+}
+
 const time = (s: number) => (s < 0.001 ? '<1 ms' : s < 1 ? `${Math.round(s * 1000)} ms` : s < 100 ? `${s.toFixed(1)} s` : s < 86400 ? `${Math.round(s / 60)} min` : s < 3e9 ? `${Math.round(s / 86400)} days` : 'forever')
 
 /** What the constraints imply, shown where you are already looking. */
@@ -80,7 +86,8 @@ export function Setup({ p, u, patch, setChecker, setInputs, onClose }: { p: Prob
       <div className="panel-col narrow">
         {num('timeLimit', 'Time limit (ms)')}
         {num('memoryLimit', 'Memory limit (MB)')}
-        <label>Compare answers<select value={p.checker} onChange={e => setChecker(e.target.value as Meta['checker'])}><option value="tokens">Exactly</option><option value="float">Within 1e-6</option><option value="custom">With my checker</option></select></label>
+        <label>Compare answers<select value={p.checker} onChange={e => setChecker(e.target.value as Meta['checker'])}><option value="tokens">Exactly</option><option value="float">Within 1e-6</option><option value="custom">With my own checker</option></select>
+          <small>{COMPARE[p.checker]}</small></label>
         <label>Stress test inputs<select value={p.inputs} onChange={e => setInputs(e.target.value as Meta['inputs'])}><option value="format">Input format</option><option value="custom">My generator</option></select></label>
         <button onClick={onClose}>Done</button>
       </div>

@@ -300,7 +300,7 @@ function Workspace({ id, tools, problems, notify, remove, converted }: OpenProps
     }
     setSlot('checker')
     setSetup(false)
-    notify('Edit the checker to fit the problem. It accepts the same values in any order until you change it.')
+    notify('This is your checker: a program that reads the input and your answer and says if it is right. The example accepts the same values in any order.')
   }
   /** The same for a generator. */
   const setInputs = (inputs: Meta['inputs']) => {
