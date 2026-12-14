@@ -20,9 +20,9 @@ When a problem accepts several answers, write a small checker in any of the lang
 
 ## Just a whiteboard
 
-A board doesn't need a problem. Use one to work out an idea or explain it to someone. Notes take Markdown and LaTeX, and code blocks run where they stand.
+A board doesn't need a problem. Use one to work out an idea or explain it to someone. Arrows hold on to nodes, cells and figures, and follow them when you move things. Notes and labels take Markdown and LaTeX, and code blocks run where they stand.
 
-![A board explaining the sliding window technique, with an array, two pointers, notes and a Python block that has been run](docs/board.png)
+![A board about trading with a rest day: three states joined by labelled arrows, a highlighted price array, and a Python block that has been run](docs/board.png)
 
 ## Lessons
 
