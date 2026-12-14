@@ -1,5 +1,10 @@
 import { CELL, R, uid } from './model.ts'
 import type { ArrayObj, Base, Obj } from './model.ts'
+import type { FlowObj } from './flow.ts'
+import { BOX, maskLayout } from './masks.ts'
+import type { MaskObj } from './masks.ts'
+import { buildTrie, trieLayout } from './tries.ts'
+import type { TrieObj } from './tries.ts'
 
 // The parts of segment trees, union-find and points that need no screen: what they hold, and where it goes.
 
@@ -12,8 +17,9 @@ export type DsuObj = Base & { type: 'dsu'; parent: number[]; size: number[]; /**
 /** A window onto the plane, from (x0, y0) to (x1, y1). Edges name points by their place in `pts`. */
 export type PointsObj = Base & { type: 'points'; pts: XY[]; edges: XY[]; x0: number; y0: number; x1: number; y1: number; hull?: boolean; /** draw edges as endless lines */ lines?: boolean; pick?: number }
 export type XY = [number, number]
-export type Structure = SegObj | DsuObj | PointsObj
-export const isStructure = (o: Obj): o is Structure => o.type === 'seg' || o.type === 'dsu' || o.type === 'points'
+export type Structure = SegObj | DsuObj | PointsObj | TrieObj | FlowObj | MaskObj
+const KINDS = ['seg', 'dsu', 'points', 'trie', 'flow', 'mask']
+export const isStructure = (o: Obj): o is Structure => KINDS.includes(o.type)
 
 type At = { x: number; y: number }
 export const newTree = (at: At): SegObj => ({ id: uid(), ...at, type: 'seg', op: 'sum', cells: ['2', '1', '5', '3', '4', '7', '6', '2'], q: [1, 5] })
@@ -24,7 +30,38 @@ export const newPoints = (at: At): PointsObj => ({ id: uid(), ...at, type: 'poin
 export function structureBox(o: Structure): { x: number; y: number; w: number; h: number } {
   if (o.type === 'seg') return { x: o.x - 50, y: o.y, w: Math.max(1, o.cells.length) * CELL + 50, h: treeOf(o).rows * ROW + CELL + 22 + (o.q ? 34 : 0) }
   if (o.type === 'dsu') { const f = forest(o); return { x: o.x - 72, y: o.y, w: f.w + 72, h: f.table + 2 * CELL + 22 } }
+  if (o.type === 'trie') { const l = trieLayout(o); return { x: o.x - 10, y: o.y, w: l.w + 20, h: l.h } }
+  if (o.type === 'mask') { const l = maskLayout(o); return { x: o.x - 64, y: o.y, w: l.w + 64, h: l.h } }
+  if (o.type === 'flow') {
+    const xs = o.nodes.map(n => n.x), ys = o.nodes.map(n => n.y), l = Math.min(...xs) - R, t = Math.min(...ys) - R
+    // The source and the sink have their names beside them.
+    return { x: o.x + l - 60, y: o.y + t - 6, w: Math.max(...xs) + R - l + 104, h: Math.max(...ys) + R - t + 12 }
+  }
   return { x: o.x - 26, y: o.y - 8, w: (o.x1 - o.x0) * UNIT + 38, h: (o.y1 - o.y0) * UNIT + 34 }
+}
+
+/**
+ * A part of a structure an arrow can hold on to, as a box in the structure's own coordinates.
+ * A key that is a number changes when an earlier part is deleted; a text key belongs to its part for good.
+ */
+export type Part = { key: string | number; x: number; y: number; w: number; h: number; round?: boolean }
+export function partsOf(o: Structure): Part[] {
+  const dot = (key: string | number, p: At, r: number): Part => ({ key, x: p.x - r, y: p.y - r, w: r * 2, h: r * 2, round: true })
+  switch (o.type) {
+    case 'seg': {
+      const t = treeOf(o)
+      return [...t.bars.filter(b => !b.leaf).map((b): Part => ({ key: `n${b.id}`, x: b.l * CELL + 3, y: b.row * ROW, w: (b.r - b.l + 1) * CELL - 5, h: 33 })),
+        ...o.cells.map((_, i): Part => ({ key: `c${i}`, x: i * CELL, y: t.rows * ROW, w: CELL, h: CELL }))]
+    }
+    case 'dsu': return forest(o).at.map((p, i) => dot(`e${i + 1}`, p, R))
+    case 'points': return o.pts.map((p, i) => dot(i, { x: (p[0] - o.x0) * UNIT, y: (o.y1 - p[1]) * UNIT }, 8))
+    case 'trie': { const t = buildTrie(o.words); return trieLayout(o, t).at.map((p, i) => dot(`t${t[i]!.prefix}`, p, R)) }
+    case 'flow': return o.nodes.map(n => dot(n.id, n, R))
+    case 'mask': {
+      const l = maskLayout(o), n = o.names.length
+      return [...l.cells.map((c): Part => ({ key: `m${c.m}`, x: c.x, y: c.y, w: l.wide, h: BOX })), ...o.names.map((_, i): Part => ({ key: `b${i}`, x: (n - 1 - i) * CELL, y: l.bits, w: CELL, h: CELL }))]
+    }
+  }
 }
 
 // ---- segment tree and Fenwick tree ----

@@ -1,0 +1,70 @@
+/* Trie, flow network and bitmasks. Shared pieces come from structures.css. */
+.trie, .flow, .mask { position: relative; }
+.trie > svg, .flow > svg, .mask > svg { position: absolute; left: 0; top: 0; }
+.trie .node.top, .flow .node.top { box-shadow: inset 0 0 0 2.5px var(--board), inset 0 0 0 4px var(--node-line); }
+.trie .node.on, .flow .node.on { background: var(--amber-fill); border-color: var(--amber-fill); color: var(--on-amber); }
+.trie .node.top.on, .flow .node.top.on { box-shadow: inset 0 0 0 2px var(--board); border-color: var(--amber); }
+.trie .edge.on, .flow .edge.on { stroke: var(--amber); stroke-width: 3; }
+.trie .arrow.fail { fill: var(--accent); }
+.trie-fail { fill: none; stroke: var(--accent); stroke-width: 1.6; stroke-dasharray: 5 4; }
+.trie-letter { position: absolute; transform: translate(-50%, -50%); min-width: 19px; padding: 0 4px; border-radius: 6px; background: var(--board); font: 600 15px/20px var(--mono); text-align: center; pointer-events: none; }
+.trie-letter.on { color: var(--amber); }
+.trie-count { position: absolute; left: calc(100% - 5px); bottom: -9px; z-index: 1; padding: 0 4px; border-radius: 6px; background: var(--board); font: 600 12px var(--mono); color: var(--amber); }
+.trie-chip { position: absolute; }
+.trie-word { width: 100%; height: 100%; display: grid; place-items: center; border: 1.5px solid var(--cell-line); border-radius: 8px; background: var(--cell); font: 600 14.5px var(--mono); cursor: pointer; white-space: nowrap; }
+input.trie-word { text-align: center; padding: 0; color: var(--text); }
+.trie-word.on { background: var(--mark); color: var(--on-mark); border-color: var(--amber); }
+.trie-find { position: absolute; left: 0; }
+.trie-find .cell, .mask-row .cell { cursor: pointer; }
+.trie-find .cell.on { background: var(--amber-fill); color: var(--on-amber); }
+.trie-find .cell.miss { background: var(--bad-tint); color: var(--bad); }
+.trie-find .cell.dim, .mask-row .cell.dim { color: var(--faint); }
+.more-says { margin-top: 8px; white-space: nowrap; font: 600 15px var(--mono); color: var(--amber); }
+.more-says span { margin-left: 14px; font: 14px var(--ui); color: var(--muted); }
+
+.flow .edge.busy { stroke: var(--accent); stroke-width: 2.6; }
+.flow .edge.cut { stroke: var(--bad); stroke-width: 3.2; }
+.flow .edge.back, .flow .edge.undo { stroke-dasharray: 6 4; }
+.flow .arrow.on { fill: var(--amber); }
+.flow .arrow.cut { fill: var(--bad); }
+.flow .arrow.busy { fill: var(--accent); }
+.flow .weight { font-weight: 600; color: var(--text); white-space: nowrap; }
+.flow .weight.on { color: var(--amber); }
+.flow .weight.cut { color: var(--bad); }
+.flow .node.side { background: var(--within); border-color: var(--accent); }
+.flow .node.goal { outline: 3px solid var(--accent); outline-offset: 3px; }
+.flow-end { position: absolute; left: calc(100% + 9px); font: 13px var(--ui); color: var(--muted); }
+.flow-end.left { left: auto; right: calc(100% + 9px); }
+
+.mask-names, .mask-idx, .mask-weights, .mask-row { position: absolute; left: 0; display: flex; }
+.mask-name { width: 42px; height: 20px; text-align: center; font: 600 14px/20px var(--mono); color: var(--muted); overflow: hidden; text-overflow: ellipsis; }
+input.mask-name, input.mask-weight { padding: 0; }
+.mask-row .cell.on { background: var(--within); }
+.mask-row .side-name, .mask-weights .side-name { top: 0; height: 42px; }
+.mask-weights .side-name { height: 28px; }
+.mask-is { align-self: center; margin-left: 16px; white-space: nowrap; font: 600 15px var(--mono); }
+.mask-is i { margin-left: 8px; font-style: normal; font-weight: 400; color: var(--muted); }
+.mask-row.res .cell.on { background: color-mix(in srgb, var(--good) 26%, var(--cell)); }
+.mask-row.res .cell { cursor: grab; }
+.mask-weight { width: 42px; height: 28px; text-align: center; font: 14px/28px var(--mono); color: var(--faint); }
+.mask-weight.on { color: var(--text); font-weight: 600; }
+.mask-info { position: absolute; left: 0; white-space: nowrap; font: 13.5px var(--mono); color: var(--muted); }
+.mask-line { stroke: var(--line); stroke-width: 1.2; }
+.mask-line.on { stroke: var(--node-line); stroke-width: 2; }
+.mask-set { position: absolute; display: grid; place-items: center; border: 1.5px solid var(--cell-line); border-radius: 7px; background: var(--cell); font: 14px var(--mono); color: var(--muted); cursor: pointer; }
+.mask-set.done { background: var(--within); border-color: var(--node-line); color: var(--text); }
+.mask-set.next { border-style: dashed; border-color: var(--node-line); color: var(--text); }
+.mask-set.on { background: var(--amber-fill); border-color: var(--amber-fill); color: var(--on-amber); font-weight: 600; }
+.mask-set.self { border: 2.5px solid var(--amber); }
+.mask-set.second { outline: 2px solid var(--accent); outline-offset: 2px; }
+.mask-set.res { outline: 2px solid var(--good); outline-offset: 2px; }
+.mask-set i { position: absolute; right: -7px; top: -9px; min-width: 17px; padding: 0 3px; border-radius: 8px; background: var(--raised); border: 1px solid var(--line); font: 10.5px/14px var(--mono); text-align: center; color: var(--muted); }
+
+@container board (max-width: 1000px) { .objbar.short .facts { display: none; } }
+.objtools .bar-field { margin: 2px 4px; padding: 1px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--board); font: 13px var(--mono); color: var(--text); width: auto; min-height: 0; height: 25px; }
+
+/* Six names under their icons, on as many rows as the board has room for. */
+.dock.tray .dock-row { flex-wrap: wrap; justify-content: center; gap: 8px 10px; padding: 10px 16px 9px; }
+.board .dock.tray { max-width: calc(100% - 20px); }
+/* On a narrow board the usual things move here too, in a row of their own. */
+@container board (max-width: 790px) { .board .dock.tray { max-width: min(540px, calc(100% - 16px)); } .board .tray .only-narrow { display: flex; flex-basis: 100%; flex-wrap: wrap; justify-content: center; gap: 12px; } }

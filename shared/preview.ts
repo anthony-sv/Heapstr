@@ -14,6 +14,20 @@ const drawn = (o: Loose) => str(o.color) && (o.text === undefined || str(o.text)
 const index = (v: unknown) => Number.isInteger(v) && (v as number) >= 0
 const sized = (v: unknown) => (v as unknown[]).length > 0 && (v as unknown[]).length <= 400
 const span = (a: unknown, b: unknown) => Number.isInteger(a) && Number.isInteger(b) && (b as number) > (a as number) && (b as number) - (a as number) <= 100
+const upTo = (v: unknown, most: number) => index(v) && (v as number) <= most
+const trie = (o: Loose) => all(o.words, w => str(w) && /^\S{1,48}$/.test(w as string)) && sized(o.words) && (o.words as string[]).length <= 40 && (o.words as string[]).join('').length <= 400
+  && (o.find === undefined || (str(o.find) && (o.find as string).length <= 120)) && (o.read === undefined || index(o.read))
+const flow = (o: Loose) => {
+  const n = Array.isArray(o.nodes) ? o.nodes.length : 0, node = (v: unknown) => upTo(v, n) && v !== 0
+  return n > 1 && n <= 60 && node(o.s) && node(o.t) && o.s !== o.t && (o.nodes as unknown[]).every((q, i) => rec(q) && q.id === i + 1 && num(q.x) && num(q.y))
+    && all(o.edges, e => rec(e) && node(e.a) && node(e.b) && e.a !== e.b && upTo(e.c, 1e9) && upTo(e.f, e.c as number)) && (o.edges as unknown[]).length <= 200
+    && (o.path === undefined || all(o.path, h => all(h, index) && (h as unknown[]).length === 2))
+}
+const mask = (o: Loose) => {
+  const n = Array.isArray(o.names) ? o.names.length : 0, most = 2 ** n - 1
+  return n > 0 && n <= 6 && all(o.names, str) && upTo(o.m, most) && (o.k === undefined || upTo(o.k, most)) && oneOf(o.op, 'and', 'or', 'xor') && (o.at === undefined || index(o.at))
+    && (o.weights === undefined || (all(o.weights, w => str(w) && /^-?\d{1,9}$/.test(w as string)) && (o.weights as unknown[]).length === n))
+}
 /** Parents, numbered from 1, that always lead to a root. */
 const rooted = (v: unknown) => all(v, p => index(p) && (p as number) >= 1 && (p as number) <= (v as number[]).length) && sized(v) && (v as number[]).every((_, i, l) => {
   let x = i + 1
@@ -35,6 +49,9 @@ export function cleanObjs(board: unknown): Loose[] {
       case 'seg': return all(o.cells, str) && sized(o.cells) && ['sum', 'min', 'max', 'gcd'].includes(o.op as string) && (o.q === undefined || (all(o.q, index) && (o.q as unknown[]).length === 2)) && (o.source === undefined || (rec(o.source) && str(o.source.id) && str(o.source.name)))
       case 'dsu': return rooted(o.parent) && all(o.size, num) && (o.size as unknown[]).length === (o.parent as unknown[]).length
       case 'points': return span(o.x0, o.x1) && span(o.y0, o.y1) && all(o.pts, p => all(p, num) && (p as unknown[]).length === 2) && all(o.edges, e => all(e, index) && (e as unknown[]).length === 2)
+      case 'trie': return trie(o)
+      case 'flow': return flow(o)
+      case 'mask': return mask(o)
       case 'vars': return all(o.vars, v => all(v, str) && (v as unknown[]).length === 2)
       case 'stroke': return str(o.color) && all(o.points, p => all(p, num) && (p as unknown[]).length >= 2) && (o.points as unknown[]).length > 0
       case 'shape': return drawn(o) && num(o.w) && num(o.h) && ['rect', 'ellipse', 'triangle', 'diamond', 'polygon', 'free'].includes(o.kind as string) && (o.kind !== 'free' || (all(o.points, p => all(p, num) && (p as unknown[]).length === 2) && (o.points as unknown[]).length > 2)) && (o.sides === undefined || (num(o.sides) && (o.sides as number) >= 3 && (o.sides as number) <= 12))

@@ -1,6 +1,7 @@
 import { box, CELL, R } from './model.ts'
 import type { ArrowObj, Hold, Obj, ShapeObj } from './model.ts'
 import { contains, edgeNear } from './shapes.ts'
+import { isStructure, partsOf } from './structures.ts'
 
 export type P = [number, number]
 type Size = (o: Obj) => { x: number; y: number; w: number; h: number }
@@ -27,6 +28,15 @@ export function snap(p: P, objs: Obj[], size: Size = box): { at: P; hold?: Hold 
       const n = o.nodes.find(q => dist([q.x + o.x, q.y + o.y], p) < R + 9)
       if (n) return hold([n.x + o.x, n.y + o.y], R + 4, n.id)
       continue
+    }
+    if (isStructure(o)) {
+      const parts = partsOf(o), x = p[0] - o.x, y = p[1] - o.y
+      const t = parts.find(q => (q.round ? dist([q.x + q.w / 2, q.y + q.h / 2], [x, y]) < q.w / 2 + 9 : x >= q.x && x <= q.x + q.w && y >= q.y - 3 && y <= q.y + q.h + 3))
+      if (t) {
+        // Round parts are held by the middle, boxes by the nearer of their top and bottom edges.
+        const share: P = [0.5, t.round ? 0.5 : y < t.y + t.h / 2 ? 0 : 1], at: P = [o.x + t.x + t.w * share[0], o.y + t.y + t.h * share[1]]
+        return { at: round(at), hold: { id: o.id, dx: at[0] - o.x, dy: at[1] - o.y, gap: t.round ? t.w / 2 + 4 : 3, node: t.key, share, ...(typeof t.key === 'number' ? { of: parts.length } : {}) } }
+      }
     }
     const b = size(o)
     if (o.type === 'array') {
@@ -63,6 +73,15 @@ export function follow(objs: Obj[]): Obj[] {
     if (!h || !t) return [p, undefined]
     if (h.share && t.type === 'shape') return [round([t.x + h.share[0] * t.w - o.x, t.y + h.share[1] * t.h - o.y]), h]
     if (h.node === undefined) return [round([t.x + h.dx - o.x, t.y + h.dy - o.y]), h]
+    if (isStructure(t)) {
+      const parts = partsOf(t), s = h.share ?? [0.5, 0.5]
+      const at = (q: (typeof parts)[number]): P => [t.x + q.x + q.w * s[0] - o.x, t.y + q.y + q.h * s[1] - o.y]
+      // After a deletion the numbers have shifted, so whatever is still in the same place is meant.
+      const shrunk = h.of !== undefined && parts.length < h.of
+      const q = shrunk ? parts.find(q => dist(at(q), p) < 0.2) : parts.find(q => q.key === h.node)
+      if (!q) return [p, undefined]
+      return [round(at(q)), h.of === undefined || (h.of === parts.length && q.key === h.node) ? h : { ...h, node: q.key, of: parts.length }]
+    }
     if (t.type !== 'graph') return [p, undefined]
     const at = (n: { x: number; y: number }): P => [t.x + n.x - o.x, t.y + n.y - o.y]
     // Deleting a node renumbers the ones after it, so trust the place over the number.

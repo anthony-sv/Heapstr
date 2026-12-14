@@ -4,6 +4,9 @@ import { curveOf } from './board/arrows.ts'
 import { bounds, box, CELL, drawOrder, isErased, R } from './board/model.ts'
 import type { Obj, StrokeObj } from './board/model.ts'
 import { outline, strokeOf, textArea } from './board/shapes.ts'
+import { arcsOf } from './board/flow.ts'
+import { binary, BOX, maskLayout } from './board/masks.ts'
+import { buildTrie, CHIP, trieLayout } from './board/tries.ts'
 import { forest, hullOf, ROW, treeOf, UNIT } from './board/structures.ts'
 import { markColor, penColor } from './theme.ts'
 
@@ -83,6 +86,34 @@ function Mini({ o }: { o: Obj }) {
           {o.hull && o.pts.length > 1 && <path d={`M${hullOf(o.pts).map(at).join('L')}Z`} className="t-node" />}
           {o.edges.map(([a, b], i) => (o.pts[a] && o.pts[b] ? <path key={i} d={`M${at(o.pts[a])}L${at(o.pts[b])}`} className="t-edge" /> : null))}
           {o.pts.map((p, i) => <circle key={i} cx={(p[0] - o.x0) * UNIT} cy={(o.y1 - p[1]) * UNIT} r={6} className="t-mono" />)}
+        </g>
+      )
+    }
+    case 'trie': {
+      const t = buildTrie(o.words), l = trieLayout(o, t)
+      return (
+        <g transform={`translate(${o.x} ${o.y})`}>
+          {t.slice(1).map(n => <line key={n.id} x1={l.at[n.up]!.x} y1={l.at[n.up]!.y} x2={l.at[n.id]!.x} y2={l.at[n.id]!.y} className="t-edge" />)}
+          {t.map(n => <g key={n.id}><circle cx={l.at[n.id]!.x} cy={l.at[n.id]!.y} r={R} className={n.ends ? 't-cell on' : 't-node'} /><text x={l.at[n.id]!.x} y={l.at[n.id]!.y + 5} className="t-mono mid">{n.letter}</text></g>)}
+          {o.words.map((w, i) => <text key={i} x={l.chips[i]!.x + l.chips[i]!.w / 2} y={l.chips[i]!.y + CHIP / 2 + 5} className="t-mono mid">{w}</text>)}
+        </g>
+      )
+    }
+    case 'flow': {
+      const at = new Map(o.nodes.map(n => [n.id, n]))
+      return (
+        <g transform={`translate(${o.x} ${o.y})`}>
+          {arcsOf(o).map((e, i) => { const a = at.get(e.a)!, b = at.get(e.b)!; return <g key={i}><line x1={a.x} y1={a.y} x2={b.x} y2={b.y} className="t-edge" /><text x={(a.x + b.x) / 2} y={(a.y + b.y) / 2 - 5} className="t-mono mid">{e.label}</text></g> })}
+          {o.nodes.map(n => <g key={n.id}><circle cx={n.x} cy={n.y} r={R} className={n.id === o.s || n.id === o.t ? 't-cell on' : 't-node'} /><text x={n.x} y={n.y + 5} className="t-mono mid">{n.id}</text></g>)}
+        </g>
+      )
+    }
+    case 'mask': {
+      const l = maskLayout(o), n = o.names.length
+      return (
+        <g transform={`translate(${o.x} ${o.y})`}>
+          {o.names.map((_, i) => <g key={i}><rect x={(n - 1 - i) * CELL} y={l.bits} width={CELL} height={CELL} className="t-cell" /><text x={(n - i - 0.5) * CELL} y={l.bits + 27} className="t-mono mid">{o.m >> i & 1}</text></g>)}
+          {l.cells.map(c => <g key={c.m}><rect x={c.x} y={c.y} width={l.wide} height={BOX} rx={7} className={c.m === o.m ? 't-cell on' : 't-node'} /><text x={c.x + l.wide / 2} y={c.y + 19} className="t-mono mid">{binary(c.m, n)}</text></g>)}
         </g>
       )
     }

@@ -3,7 +3,9 @@ import type { PointerEvent as RPointer, ReactNode } from 'react'
 import { arrayFacts, CELL, distances, graphFacts, layout, prefixSums, R, sortCells, uid } from './model.ts'
 import { renderNote } from '../markdown.ts'
 import { SIDES } from './shapes.ts'
+import { flowFrom } from './flow.ts'
 import { canTree, pointsFrom, treeFrom } from './structures.ts'
+import { suffixes, trieFrom } from './tries.ts'
 import type { ArrayObj, GraphObj, GridObj, Obj, TextObj, VarsObj } from './model.ts'
 
 export type Tool = 'select' | 'pen' | /** highlighter */ 'mark' | 'arrow' | 'shape' | 'text' | 'erase' | 'rub' | 'pan'
@@ -39,7 +41,7 @@ export function drag(e: RPointer, zoom: number, move: (dx: number, dy: number, e
 }
 
 export function Cell({ value, className, onCommit, editable = true, label, onClick, style }: {
-  value: string; className: string; onCommit: (v: string) => void; editable?: boolean; label: string; onClick?: () => void; style?: React.CSSProperties
+  value: string; className: string; onCommit: (v: string) => void; editable?: boolean; label: string; onClick?: (e: React.MouseEvent) => void; style?: React.CSSProperties
 }) {
   const [draft, setDraft] = useState<string | null>(null)
   const done = (save: boolean) => { if (save && draft !== null && draft.trim() && draft.trim() !== value) onCommit(draft.trim()); setDraft(null) }
@@ -223,10 +225,13 @@ export function ObjectBar({ o, change, remove, add, write }: { o: Obj; change: (
     const names = ['i', 'j', 'l', 'r', 'k', 'p', 'q']
     const free = names.find(n => !o.pointers.some(p => p.name === n))
     const derive = (name: string, cells: string[]) => add({ ...o, id: uid(), y: o.y + 110, name, cells, live: undefined, pointers: [], marks: [] })
+    const words = !o.cells.every(c => /^[^\d\s-]\S*$/.test(c)) ? [] : o.str ? (o.cells.length <= 12 ? suffixes(o.cells.join('')) : []) : o.cells
+    const trie = words.length > 1 ? trieFrom(words, { x: o.x, y: o.y + (o.pointers.length ? 190 : 160) }) : null
     const sums = o.str ? null : prefixSums(o.cells)
     tools = <>
       {free && b('Add pointer', () => change({ ...o, pointers: [...o.pointers, { name: free, i: Math.min(o.pointers.length, o.cells.length - 1) }] }))}
       {sums && b('Prefix sums', () => derive(`pre_${o.name}`, sums))}
+      {trie && b(o.str ? 'Suffix trie' : 'Trie', () => add(trie), o.str ? 'A trie of every suffix of this string' : 'A trie of these words')}
       {canTree(o) && b('Segment tree', () => add(treeFrom(o, o.y + (o.pointers.length ? 190 : 160))), 'A segment tree or Fenwick tree that follows this array')}
       {b('Sorted copy', () => derive(`sorted_${o.name}`, sortCells(o.cells)))}
       {b(o.base === 0 ? 'Count from 1' : 'Count from 0', () => change({ ...o, base: o.base === 0 ? 1 : 0 }))}
@@ -250,8 +255,9 @@ export function ObjectBar({ o, change, remove, add, write }: { o: Obj; change: (
   } else if (o.type === 'graph') {
     facts = graphFacts(o)
     if (o.root !== undefined) facts.push(`distances from ${o.root}`)
-    const weighted = o.edges.some(e => e.w !== undefined)
+    const weighted = o.edges.some(e => e.w !== undefined), network = flowFrom(o, Math.max(...o.nodes.map(n => n.x)) + o.x + 120, Math.min(...o.nodes.map(n => n.y)) + o.y - R)
     tools = <>
+      {network && b('As a flow network', () => add(network), 'The weights become capacities')}
       {b('Tree', () => change({ ...o, nodes: layout(o.nodes, o.edges, 'tree', o.root ?? 1) }), 'Lay out as a tree from the selected node')}
       {b('Spread', () => change({ ...o, nodes: layout(o.nodes, o.edges, 'spread') }))}
       {b('Circle', () => change({ ...o, nodes: layout(o.nodes, o.edges, 'circle') }))}
@@ -262,10 +268,12 @@ export function ObjectBar({ o, change, remove, add, write }: { o: Obj; change: (
   } else if (o.type === 'grid') {
     const h = o.rows.length, w = o.rows[0]?.length ?? 0
     const blank = o.nums ? '0' : '.'
+    const lines = o.rows.map(r => r.join('')), trie = !o.nums && lines.length > 1 && lines.every(r => /^[a-z]+$/i.test(r)) ? trieFrom(lines, { x: o.x + w * CELL + 90, y: o.y }) : null
     const plotted = o.nums ? pointsFrom(o.rows, { x: o.x + w * CELL + 90, y: o.y }) : null
     facts = [`${h} × ${w}`]
     if (!o.nums) for (const ch of new Set(o.rows.flat())) facts.push(`${ch} ×${o.rows.flat().filter(x => x === ch).length}`)
     tools = <>
+      {trie && b('Trie', () => add(trie), 'A trie with each row as a word')}
       {plotted && b('Plot as points', () => add(plotted))}
       {b('+ Row', () => change({ ...o, rows: [...o.rows, Array(w).fill(blank)] }))}
       {h > 1 && b('− Row', () => change({ ...o, rows: o.rows.slice(0, -1) }))}

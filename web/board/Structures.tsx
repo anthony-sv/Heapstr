@@ -6,9 +6,10 @@ import { Cell, drag } from './objects.tsx'
 import type { Tool } from './objects.tsx'
 import { compress, dropPoint, dsuFacts, forest, hullOf, isInt, join, lineAcross, MAX_LEAVES, OPS, pathOf, PLANE, pointFacts, ROW, toggleEdge, treeOf, UNIT } from './structures.ts'
 import type { DsuObj, PointsObj, SegObj, Structure, XY } from './structures.ts'
+import { FlowView, MaskView, moreTools, TrieView } from './MoreStructures.tsx'
 import './structures.css'
 
-type Props<T> = {
+export type ViewProps<T> = {
   o: T; tool: Tool; zoom: number
   /** it was already selected, so a click means something inside it */
   selected: boolean
@@ -33,7 +34,7 @@ function useFresh(values: Record<string, string>): Set<string> {
   return fresh
 }
 
-function TreeView({ o, tool, zoom, change, commit, select }: Props<SegObj>) {
+function TreeView({ o, tool, zoom, change, commit, select }: ViewProps<SegObj>) {
   const t = treeOf(o), n = o.cells.length, base = o.base ?? 1, top = t.rows * ROW
   // Named after the kind of tree, so switching to another one doesn't count as an edit.
   const key = (id: number) => `${o.op}${o.fenwick ? ' fenwick' : ''} ${n} ${id}`
@@ -80,7 +81,7 @@ function TreeView({ o, tool, zoom, change, commit, select }: Props<SegObj>) {
   )
 }
 
-function DsuView({ o, tool, zoom, change, select }: Props<DsuObj>) {
+function DsuView({ o, tool, zoom, change, select }: ViewProps<DsuObj>) {
   const [pull, setPull] = useState<{ from: number; to?: number; x: number; y: number } | null>(null)
   const { at, table, w } = forest(o)
   const fresh = useFresh(Object.fromEntries([...o.parent.map((p, i) => [`p${i}`, String(p)]), ...o.size.map((s, i) => [`s${i}`, String(s)])]))
@@ -134,7 +135,7 @@ function DsuView({ o, tool, zoom, change, select }: Props<DsuObj>) {
 
 const ticks = (a: number, b: number) => Array.from({ length: b - a + 1 }, (_, i) => a + i)
 
-function PlaneView({ o, tool, zoom, selected, change, commit, select }: Props<PointsObj>) {
+function PlaneView({ o, tool, zoom, selected, change, commit, select }: ViewProps<PointsObj>) {
   const [link, setLink] = useState<{ from: number; x: number; y: number } | null>(null)
   const plane = useRef<HTMLDivElement>(null), ready = useRef(false)
   const w = (o.x1 - o.x0) * UNIT, h = (o.y1 - o.y0) * UNIT
@@ -202,12 +203,19 @@ function PlaneView({ o, tool, zoom, selected, change, commit, select }: Props<Po
   )
 }
 
-export function StructureView({ o, ...p }: Omit<Props<Structure>, 'change'> & { change: (next: Obj, transient?: boolean) => void }) {
-  return o.type === 'seg' ? <TreeView o={o} {...p} /> : o.type === 'dsu' ? <DsuView o={o} {...p} /> : <PlaneView o={o} {...p} />
+export function StructureView({ o, ...p }: Omit<ViewProps<Structure>, 'change'> & { change: (next: Obj, transient?: boolean) => void }) {
+  switch (o.type) {
+    case 'seg': return <TreeView o={o} {...p} />
+    case 'dsu': return <DsuView o={o} {...p} />
+    case 'points': return <PlaneView o={o} {...p} />
+    case 'trie': return <TrieView o={o} {...p} />
+    case 'flow': return <FlowView o={o} {...p} />
+    case 'mask': return <MaskView o={o} {...p} />
+  }
 }
 
 /** The tools for whichever structure is selected. */
-export function StructureBar({ o, change, remove }: { o: Structure; change: (o: Obj) => void; remove: () => void }) {
+export function StructureBar({ o, change, commit, remove, short }: { o: Structure; change: (o: Obj, transient?: boolean) => void; /** ends a run of transient changes */ commit: () => void; remove: () => void; /** leave out the hint where room is tight */ short?: boolean }) {
   const b = (label: string, run: () => void, title?: string, on?: boolean) => <button key={label} onClick={run} title={title} aria-pressed={on}>{label}</button>
   let tools: React.ReactNode, facts: string[], hint: string
   if (o.type === 'seg') {
@@ -233,7 +241,7 @@ export function StructureBar({ o, change, remove }: { o: Structure; change: (o: 
     </>
     facts = dsuFacts(o)
     hint = 'Drag one element onto another to join their sets. Click one to find its root.'
-  } else {
+  } else if (o.type === 'points') {
     const negative = o.x0 < 0, half = PLANE.max / 2
     const canFlip = negative ? o.pts.every(p => p[0] >= 0 && p[1] >= 0) : o.pts.every(p => p[0] <= half && p[1] <= half)
     tools = <>
@@ -249,11 +257,11 @@ export function StructureBar({ o, change, remove }: { o: Structure; change: (o: 
     </>
     facts = pointFacts(o)
     hint = 'Click the grid to add a point. Shift+drag between points for a line.'
-  }
+  } else ({ tools, facts, hint } = moreTools(o, change, commit, b))
   return (
-    <div className="objbar" onPointerDown={e => e.stopPropagation()}>
+    <div className={`objbar${short ? ' short' : ''}`} onPointerDown={e => e.stopPropagation()}>
       <div className="objtools">{tools}<button onClick={remove}>Delete</button></div>
-      <div className="facts"><span>{hint}</span></div>
+      {!short && <div className="facts"><span>{hint}</span></div>}
       <div className="facts">{facts.map(f => <span key={f}>{f}</span>)}</div>
     </div>
   )

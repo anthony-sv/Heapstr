@@ -4,6 +4,7 @@ import type { Lang } from '../../shared/types.ts'
 import type { Kind, Look } from './shapes.ts'
 import { structureBox } from './structures.ts'
 import type { Structure } from './structures.ts'
+import { trieFrom } from './tries.ts'
 
 export type Base = {
   id: string; x: number; y: number
@@ -25,7 +26,7 @@ export type TextObj = Base & { type: 'text'; text: string }
 export type Cut = { r: number; p: number[][] }
 export type StrokeObj = Base & { type: 'stroke'; points: number[][]; color: string; cuts?: Cut[]; /** highlighter: wide, and blended so what it covers stays readable */ hl?: boolean }
 /** What an arrow's end is attached to, and where on it. */
-export type Hold = { id: string; dx: number; dy: number; gap: number; node?: number; /** on a figure: the place as a share of its size, so it survives resizing */ share?: [number, number] }
+export type Hold = { id: string; dx: number; dy: number; gap: number; /** a node of a graph, or a part of a structure */ node?: number | string; /** how many parts there were, to notice that one was deleted */ of?: number; /** on a figure or a part: the place as a share of its size, so it survives resizing */ share?: [number, number] }
 /** Ends are relative to x and y. `bend` is how far the middle is pulled off the straight line. */
 export type ArrowObj = Base & Look & { type: 'arrow'; /** what the heads look like; a filled triangle unless set */ tip?: 'open' | 'dot'; /** Markdown and math, on the line */ text?: string; a: [number, number]; b: [number, number]; bend: number; color: string; head: 'end' | 'both' | 'none'; from?: Hold; to?: Hold }
 /** `sides` is for regular polygons, `points` for ones drawn corner by corner. */
@@ -48,7 +49,7 @@ export function box(o: Obj): { x: number; y: number; w: number; h: number } {
     case 'array': return { x: o.x, y: o.y, w: Math.max(1, o.cells.length) * CELL, h: CELL + 24 + (o.pointers.length ? 34 : 0) }
     case 'code': case 'shape': return { x: o.x, y: o.y, w: o.w, h: o.h }
     case 'grid': return { x: o.x, y: o.y, w: (o.rows[0]?.length ?? 1) * CELL, h: o.rows.length * CELL }
-    case 'seg': case 'dsu': case 'points': return structureBox(o)
+    case 'seg': case 'dsu': case 'points': case 'trie': case 'flow': case 'mask': return structureBox(o)
     case 'vars': return { x: o.x, y: o.y, w: o.vars.length * 84, h: 36 }
     case 'text': { const l = o.text.split('\n'); return { x: o.x, y: o.y, w: Math.max(...l.map(s => s.length), 4) * 10, h: l.length * 26 } }
     case 'graph': {
@@ -382,6 +383,12 @@ export function textToObjs(text: string, at: { x: number; y: number }): Obj[] {
   const plain = (): Obj[] => [{ id: uid(), ...at, type: 'text', text: text.trim() }]
   const lines = text.trim().split(/\r?\n/).map(l => l.trim()).filter(Boolean)
   if (!lines.length || text.length > 20_000) return []
+  // Words of different lengths, with or without their number in front. Words of one length could also be a grid.
+  const words = /^\d+$/.test(lines[0]!) && Number(lines[0]) === lines.length - 1 ? lines.slice(1) : lines
+  if (words.length > 1 && words.every(w => /^[a-z]+$/.test(w)) && (words !== lines || new Set(words.map(w => w.length)).size > 1)) {
+    const trie = trieFrom(words, at)
+    if (trie) return [trie]
+  }
   const toks = lines.map(l => l.split(/[\s,]+/).filter(Boolean))
   const isInts = toks.every(l => l.every(t => /^-?\d+$/.test(t)))
   const tryShape = (shape: Shape, src: string) => { try { return caseToObjs(readInput(shape, src)[0] ?? {}, at, false, shape) } catch { return null } }
