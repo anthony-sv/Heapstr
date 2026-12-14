@@ -64,32 +64,3 @@ export function Editor({ lang, initial, onChange, onRun }: { lang: Lang; initial
   }, [])
   return <div className="editor" ref={host} />
 }
-
-export const TEMPLATES: Record<Lang, string> = {
-  cpp: `#include <bits/stdc++.h>
-using namespace std;
-
-int main() {
-    ios::sync_with_stdio(false);
-    cin.tie(nullptr);
-
-}
-`,
-  python: `import sys
-input = sys.stdin.readline
-
-`,
-  csharp: `int[] Ints() => Console.ReadLine()!.Split(' ', StringSplitOptions.RemoveEmptyEntries).Select(int.Parse).ToArray();
-
-`,
-  java: `import java.io.*;
-import java.util.*;
-
-public class Main {
-    public static void main(String[] args) throws IOException {
-        BufferedReader in = new BufferedReader(new InputStreamReader(System.in));
-
-    }
-}
-`,
-}

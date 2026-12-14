@@ -7,7 +7,8 @@ import type { Lang, Toolchain } from '../shared/types.ts'
 import { exec, WslShell } from './exec.ts'
 import type { ExecResult } from './exec.ts'
 
-type RunOptions = { input: string; timeout: number; memoryMb: number }
+/** `files` are written next to the program, and their names are passed to it as arguments. */
+type RunOptions = { input: string; timeout: number; memoryMb: number; files?: [name: string, text: string][] }
 export type Program = { run(o: RunOptions): Promise<ExecResult> }
 export type Built = { ok: true; program: Program } | { ok: false; log: string }
 type Impl = Toolchain & { build(source: string, dir: string): Promise<Built> }
@@ -24,7 +25,10 @@ const which = async (cmd: string) => {
   return r.exit === 0 ? r.stdout.trim().split(/\r?\n/).filter(p => !p.includes('WindowsApps'))[0] ?? null : null
 }
 const native = (cmd: string, args: (o: RunOptions) => string[], cwd: string): Program => ({
-  run: o => exec(cmd, args(o), { cwd, input: o.input, timeout: o.timeout }),
+  run: o => {
+    for (const [name, text] of o.files ?? []) writeFileSync(join(cwd, name), text)
+    return exec(cmd, [...args(o), ...(o.files ?? []).map(f => f[0])], { cwd, input: o.input, timeout: o.timeout })
+  },
 })
 const fail = (r: ExecResult): Built => ({ ok: false, log: (r.timedOut ? 'The compiler took too long.\n' : '') + (r.stderr + r.stdout).trim() })
 
@@ -53,12 +57,15 @@ async function wslGcc(): Promise<Impl | null> {
     id: 'wsl-gcc', lang: 'cpp', label: `C++23 · GCC ${v} (WSL)`,
     async build(source) {
       const id = createHash('sha1').update(source).digest('hex').slice(0, 16)
-      const r = await wsl.run(id, `${gpp} -std=gnu++23 -O2 -Wall -Wextra -fdiagnostics-color=never -o main main.cpp`, { timeout: COMPILE_MS, file: ['main.cpp', source] })
+      const r = await wsl.run(id, `${gpp} -std=gnu++23 -O2 -Wall -Wextra -fdiagnostics-color=never -o main main.cpp`, { timeout: COMPILE_MS, files: [['main.cpp', source]] })
       if (r.exit !== 0) return fail(r)
-      return { ok: true, program: { run: o => wsl.run(id, './main', o) } }
+      return { ok: true, program: { run: o => wsl.run(id, ['./main', ...(o.files ?? []).map(f => f[0])].join(' '), o) } }
     },
   }
 }
+
+/** Contest code includes <bits/stdc++.h>, which only GCC has, so Visual Studio gets an equivalent. */
+const STD = 'algorithm any array atomic bit bitset cassert cctype cerrno cfloat charconv chrono cinttypes climits cmath compare complex concepts cstddef cstdint cstdio cstdlib cstring ctime deque exception expected filesystem format forward_list fstream functional initializer_list iomanip ios iostream istream iterator limits list locale map memory mutex new numbers numeric optional ostream print queue random ranges ratio regex set span sstream stack stdexcept streambuf string string_view system_error thread tuple type_traits typeinfo unordered_map unordered_set utility valarray variant vector'.split(' ')
 
 async function msvc(): Promise<Impl | null> {
   const vswhere = join(process.env['ProgramFiles(x86)'] ?? '', 'Microsoft Visual Studio', 'Installer', 'vswhere.exe')
@@ -66,6 +73,9 @@ async function msvc(): Promise<Impl | null> {
   const r = await quick(vswhere, ['-latest', '-prerelease', '-products', '*', '-requires', 'Microsoft.VisualStudio.Component.VC.Tools.x86.x64', '-property', 'installationPath'])
   const vcvars = join(first(r.stdout), 'VC', 'Auxiliary', 'Build', 'vcvars64.bat')
   if (!r.stdout.trim() || !existsSync(vcvars)) return null
+  const include = join(work, 'include')
+  mkdirSync(join(include, 'bits'), { recursive: true })
+  writeFileSync(join(include, 'bits', 'stdc++.h'), `#pragma once\n${STD.map(h => `#include <${h}>`).join('\n')}\n`)
   // vcvars64 is slow, so capture the environment it produces once.
   let env: Promise<NodeJS.ProcessEnv> | null = null
   const load = async () => {
@@ -82,11 +92,9 @@ async function msvc(): Promise<Impl | null> {
       const path = (e.Path ?? e.PATH ?? '').split(';')
       const cl = path.map(p => join(p, 'cl.exe')).find(p => existsSync(p))
       if (!cl) { env = null; return { ok: false, log: 'cl.exe was not found in the Visual Studio environment.' } }
-      const c = await exec(cl, ['/nologo', '/std:c++latest', '/O2', '/EHsc', '/W3', '/utf-8', '/Fe:main.exe', 'main.cpp', '/link', '/STACK:268435456'], { cwd: dir, env: e, timeout: COMPILE_MS })
+      const c = await exec(cl, ['/nologo', '/std:c++latest', '/O2', '/EHsc', '/W3', '/utf-8', '/I', include, '/Fe:main.exe', 'main.cpp', '/link', '/STACK:268435456'], { cwd: dir, env: e, timeout: COMPILE_MS })
       if (c.exit === 0) return { ok: true, program: native(join(dir, 'main.exe'), () => [], dir) }
-      const bad = fail(c)
-      if (!bad.ok && bad.log.includes('bits/stdc++.h')) bad.log = 'Visual Studio has no <bits/stdc++.h>. Switch to GCC, or include the headers you need.\n\n' + bad.log
-      return bad
+      return fail(c)
     },
   }
 }

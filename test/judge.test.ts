@@ -1,9 +1,10 @@
 import test, { after } from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { RunEvent, StressEvent } from '../shared/types.ts'
+import { CHECKERS } from '../web/templates.ts'
 
 // Uses the real compilers on this machine; languages that aren't installed are skipped.
 const root = mkdtempSync(join(tmpdir(), 'heapstr-test-'))
@@ -73,4 +74,58 @@ for (const tc of tools) test(`loose code: ${tc.label}`, async () => {
   assert.ok(!bad.ok && bad.error && bad.ms === null)
   const crash = await runScratch(tc.id, P.crash, '')
   assert.ok(!crash.ok && /code 3/.test(crash.error), JSON.stringify(crash))
+})
+
+// Uses the example checkers people start from.
+const PRINT = (s: string) => ({ cpp: `#include <cstdio>\nint main(){ puts("${s}"); }`, python: `print("${s}")`, csharp: `Console.WriteLine("${s}");`, java: `public class Main { public static void main(String[] a){ System.out.println("${s}"); } }` })
+
+for (const tc of tools) test(`custom checker: ${tc.label}`, async () => {
+  const meta = store.create({ name: `checker ${tc.id}`, timeLimit: 5000, tests: [{ input: '3\n', output: '1 2 3\n' }] })
+  store.patchMeta(meta.id, { checker: 'custom', toolchain: { solution: tc.id, brute: tc.id, checker: tc.id } })
+  store.writeCode(meta.id, 'checker', tc.lang, CHECKERS[tc.lang])
+  const go = async (prints: string) => {
+    store.writeCode(meta.id, 'solution', tc.lang, PRINT(prints)[tc.lang])
+    const ev: RunEvent[] = []
+    await runTests(store.readMeta(meta.id), 'solution', store.readTests(meta.id), e => ev.push(e), () => false)
+    const r = ev.find(e => e.type === 'result')
+    return r?.type === 'result' ? [r.result.verdict, r.result.note] : ev
+  }
+  assert.deepEqual(await go('3 1 2'), ['AC', undefined])
+  const [verdict, note] = await go('3 1 1') as string[]
+  assert.equal(verdict, 'WA')
+  assert.match(note!, /^Not the same/)
+})
+
+test('a crashing checker is not a wrong answer, and stress testing uses the checker', { skip: !tools.some(t => t.id === 'python') }, async () => {
+  const meta = store.create({ name: 'any divisor', constraints: '2≤n≤50', tests: [{ input: '12\n', output: '2\n' }] })
+  store.patchMeta(meta.id, { shape: 'n', checker: 'custom', toolchain: { solution: 'python', brute: 'python', checker: 'python' } })
+  const run = async () => { const ev: RunEvent[] = []; await runTests(store.readMeta(meta.id), 'solution', store.readTests(meta.id), e => ev.push(e), () => false); const r = ev.find(e => e.type === 'result'); return r?.type === 'result' ? r.result : null }
+  const strain = async () => { const ev: StressEvent[] = []; await stress(store.readMeta(meta.id), 20, e => ev.push(e), () => false); return ev.filter(e => e.type !== 'progress' && e.type !== 'compiling' && e.type !== 'done')[0] }
+  store.writeCode(meta.id, 'brute', 'python', 'n = int(input())\nprint(next(d for d in range(2, n + 1) if n % d == 0))')
+  store.writeCode(meta.id, 'solution', 'python', 'n = int(input())\nprint(n)')
+  store.writeCode(meta.id, 'checker', 'python', 'import sys\nraise ValueError("oops")')
+  const r = await run()
+  assert.equal(r?.verdict, 'JE')
+  assert.match(r!.note!, /oops/)
+  assert.equal((await strain())?.type, 'error')
+  // Any divisor above 1 is fine, so n itself is as good as the smallest one.
+  store.writeCode(meta.id, 'checker', 'python', 'import sys\nn = int(open(sys.argv[1]).read())\nd = int(open(sys.argv[2]).read())\nif d < 2 or n % d:\n    print(d, "does not divide", n)\n    sys.exit(1)')
+  assert.equal((await run())?.verdict, 'AC')
+  assert.equal((await strain())?.type, 'clean')
+  store.writeCode(meta.id, 'solution', 'python', 'print(2)')
+  const f = await strain()
+  assert.ok(f?.type === 'failure' && /does not divide/.test(f.note!), JSON.stringify(f))
+})
+
+test('testlib.h is picked up from the workspace folder', { skip: !tools.some(t => t.lang === 'cpp') }, async () => {
+  const tc = tools.find(t => t.lang === 'cpp')!
+  writeFileSync(join(root, 'testlib.h'), '#include <cstdio>\n#include <cstdlib>\ninline void quitf(int code, const char* s) { std::fputs(s, stderr); std::exit(code); }\n')
+  const meta = store.create({ name: 'lib', timeLimit: 5000, tests: [{ input: '1\n', output: '1\n' }] })
+  store.patchMeta(meta.id, { checker: 'custom', toolchain: { solution: tc.id, checker: tc.id } })
+  store.writeCode(meta.id, 'solution', 'cpp', PRINT('x').cpp)
+  store.writeCode(meta.id, 'checker', 'cpp', '#include "testlib.h"\nint main(int argc, char** argv) { quitf(argc == 4 ? 1 : 3, "wrong answer from testlib"); }')
+  const ev: RunEvent[] = []
+  await runTests(store.readMeta(meta.id), 'solution', store.readTests(meta.id), e => ev.push(e), () => false)
+  const r = ev.find(e => e.type === 'result')
+  assert.deepEqual(r?.type === 'result' && [r.result.verdict, r.result.note], ['WA', 'wrong answer from testlib'], JSON.stringify(ev))
 })

@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react'
+import { parseHex, visibleOn } from './color.ts'
 
 export type Choice = 'system' | 'light' | 'dark'
 const KEY = 'theme' // also read by the small script in index.html, so the first paint is right
@@ -24,4 +25,21 @@ export const useDark = () => useSyncExternalStore(onTheme, isDark)
 
 /** Saved pen colours. They are names more than values: each is drawn to suit the theme. */
 export const PENS = ['#e8ecf8', '#5eb0ff', '#ffb547', '#4fd69c', '#ff7a86']
-export const penColor = (hex: string) => { const i = PENS.indexOf(hex); return i < 0 ? hex : `var(--pen-${i})` }
+/** The --board colour in each theme, as in styles.css. */
+const BOARD = { light: '#fbfcff', dark: '#0b1022' }
+export function penColor(saved: string): string {
+  const i = PENS.indexOf(saved), hex = i < 0 ? parseHex(saved) : null
+  // A custom colour stays exactly as picked, except on a background that would hide it.
+  return hex ? `light-dark(${visibleOn(hex, BOARD.light)}, ${visibleOn(hex, BOARD.dark)})` : `var(--pen-${Math.max(0, i)})`
+}
+
+const RECENT = 4
+export const recentColors = (): string[] => { try { return (JSON.parse(localStorage.getItem('pen-recent') ?? '[]') as unknown[]).flatMap(c => (typeof c === 'string' && parseHex(c)) || []).slice(0, RECENT) } catch { return [] } }
+/** Remembers a custom colour once something has been drawn with it. */
+export function usedColor(hex: string): string[] {
+  const old = recentColors()
+  if (PENS.includes(hex) || old.includes(hex)) return old
+  const next = [hex, ...old].slice(0, RECENT)
+  localStorage.setItem('pen-recent', JSON.stringify(next))
+  return next
+}

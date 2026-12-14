@@ -16,6 +16,8 @@ This solution passes both samples. Compare it with a slow brute force and Heapst
 
 The inputs come from the constraints you pasted. You can also generate single tests this way: the largest case, a long path, a star, all values equal, and so on.
 
+When a problem accepts several answers, write a small checker in any of the languages and Heapstr uses it to judge both tests and stress tests. Checkers made with `testlib.h` work too if you put a copy of it in `workspace/`.
+
 ## Just a whiteboard
 
 A board doesn't need a problem. Use one to work out an idea or explain it to someone. Notes take Markdown and LaTeX, and code blocks run where they stand.
@@ -67,8 +69,10 @@ So far it has only been tested on Windows 11. It should work on macOS and Linux;
 | Ctrl+K | Commands, light and dark mode, and a calculator: `inv 3 998244353`, `C 50 25`, `factor 360360` |
 | V P T E H | Select, pen, text, eraser, pan |
 | E again | Switch between erasing part of a drawing and deleting all of it |
+| I, with the pen | Pick a colour from the screen (Chrome and Edge) |
 | [ and ] | Eraser size |
 | C | Add a code block |
+| Drag from the dock | Place an array, graph, tree, grid, table or code where you drop it |
 | F | Zoom to fit |
 | Shift+drag between nodes | Add or remove an edge |
 

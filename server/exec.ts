@@ -78,8 +78,8 @@ export class WslShell {
     child.stdin.write('ulimit -s unlimited 2>/dev/null || ulimit -s $(ulimit -Hs) 2>/dev/null; TIMEFORMAT=%R; export LC_ALL=C.UTF-8\n')
   }
 
-  /** Runs `command` in <home>/<dir>, optionally writing one file there first. */
-  run(dir: string, command: string, o: { input?: string; timeout: number; memoryMb?: number; file?: [string, string] }): Promise<ExecResult> {
+  /** Runs `command` in <home>/<dir>, optionally writing files there first. */
+  run(dir: string, command: string, o: { input?: string; timeout: number; memoryMb?: number; files?: [string, string][] }): Promise<ExecResult> {
     const job = this.queue.then(() => new Promise<ExecResult>((resolve, reject) => {
       this.start()
       const child = this.child!
@@ -113,7 +113,7 @@ export class WslShell {
         child.stdin.write(data)
       }
       child.stdin.write(`mkdir -p ${this.home}/${dir}; cd ${this.home}/${dir}\n`)
-      if (o.file) put(o.file[0], o.file[1])
+      for (const [name, text] of o.files ?? []) put(name, text)
       put('.in', o.input ?? '')
       const mem = o.memoryMb ? `ulimit -v ${(o.memoryMb + 32) * 1024}; ` : ''
       child.stdin.write([

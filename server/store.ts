@@ -13,7 +13,7 @@ import { inferShape } from '../shared/shape.ts'
 
 export const ROOT = resolve(process.env.HEAPSTR_WORKSPACE ?? 'workspace')
 export const LANGS: Lang[] = ['cpp', 'python', 'csharp', 'java']
-export const SLOTS: Slot[] = ['solution', 'brute']
+export const SLOTS: Slot[] = ['solution', 'brute', 'checker']
 const EXT: Record<Lang, string> = { cpp: 'cpp', python: 'py', csharp: 'cs', java: 'java' }
 
 export class NotFound extends Error {}
@@ -33,7 +33,7 @@ const write = (path: string, data: string) => {
 
 const DEFAULTS: Omit<Meta, 'id' | 'created'> = {
   kind: 'problem', name: 'Untitled', group: '', url: '', timeLimit: 2000, memoryLimit: 256, constraints: '', shape: '', checker: 'tokens',
-  toolchain: { solution: '', brute: '' },
+  toolchain: { solution: '', brute: '', checker: '' },
 }
 
 export function readMeta(id: string): Meta {
@@ -49,7 +49,7 @@ export function list(): Meta[] {
   }).sort((a, b) => b.created.localeCompare(a.created))
 }
 
-export function patchMeta(id: string, patch: Partial<Meta>): Meta {
+export function patchMeta(id: string, patch: Partial<Omit<Meta, 'toolchain'>> & { toolchain?: Partial<Record<Slot, string>> }): Meta {
   const meta = readMeta(id)
   if (typeof patch.url === 'string') meta.url = cleanUrl(patch.url) ?? ''
   for (const k of ['name', 'group', 'constraints', 'shape'] as const) if (typeof patch[k] === 'string') meta[k] = patch[k]
@@ -59,7 +59,7 @@ export function patchMeta(id: string, patch: Partial<Meta>): Meta {
   }
   if (patch.kind === 'problem' || patch.kind === 'board' || patch.kind === 'lesson') meta.kind = patch.kind
   if (typeof patch.trusted === 'boolean') meta.trusted = patch.trusted
-  if (patch.checker === 'tokens' || patch.checker === 'float') meta.checker = patch.checker
+  if (patch.checker === 'tokens' || patch.checker === 'float' || patch.checker === 'custom') meta.checker = patch.checker
   if (patch.toolchain) meta.toolchain = { ...meta.toolchain, ...patch.toolchain }
   const { id: _, ...rest } = meta // keeps `folder` too
   write(join(dirOf(id), 'problem.json'), JSON.stringify(rest, null, 2))
@@ -148,7 +148,7 @@ function previewOf(m: Meta): Preview {
 /** Everything on the home screen, most recently changed first. */
 export const library = (): Item[] => list().map(m => {
   const dir = dirOf(m.id)
-  const times = readdirSync(dir).filter(f => /^(board|lesson)\.json$|^statement\.md$|^(solution|brute)\./.test(f)).map(f => statSync(join(dir, f)).mtimeMs)
+  const times = readdirSync(dir).filter(f => /^(board|lesson)\.json$|^statement\.md$|^(solution|brute|checker)\./.test(f)).map(f => statSync(join(dir, f)).mtimeMs)
   return { ...m, updated: Math.round(Math.max(Date.parse(m.created) || 0, ...times)), preview: previewOf(m) }
 }).sort((a, b) => b.updated - a.updated)
 

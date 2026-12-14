@@ -4,19 +4,20 @@ import type { RunResult, StressEvent, Test } from '../shared/types.ts'
 
 export type Failure = Extract<StressEvent, { type: 'failure' }>
 export type StressState = { status: string; share?: number; failure?: Failure; clean?: number } | null
-export const VERDICT = { AC: 'Accepted', WA: 'Wrong answer', TLE: 'Too slow', RE: 'Runtime error', RAN: 'Finished' }
+export const VERDICT = { AC: 'Accepted', WA: 'Wrong answer', TLE: 'Too slow', RE: 'Runtime error', RAN: 'Finished', JE: 'The checker failed' }
 const BIG = 20_000
 
-function Diff({ got, want }: { got: string; want: string }) {
+/** With a custom checker a different answer isn't a mistake, so nothing is marked. */
+function Diff({ got, want, plain }: { got: string; want: string; plain?: boolean }) {
   const g = got.trimEnd().split('\n'), w = want.trimEnd().split('\n')
   const same = (i: number) => (g[i] ?? '').trim().split(/\s+/).join(' ') === (w[i] ?? '').trim().split(/\s+/).join(' ')
-  const show = (lines: string[]) => <pre>{lines.slice(0, 400).map((l, i) => <span key={i} className={same(i) ? '' : 'off'}>{l || ' '}{'\n'}</span>)}{lines.length > 400 && '…'}</pre>
-  return <><Field label="Expected">{show(w)}</Field><Field label="Your output">{got.trim() ? show(g) : <pre className="quiet">No output</pre>}</Field></>
+  const show = (lines: string[]) => <pre>{lines.slice(0, 400).map((l, i) => <span key={i} className={plain || same(i) ? '' : 'off'}>{l || ' '}{'\n'}</span>)}{lines.length > 400 && '…'}</pre>
+  return <><Field label={plain ? 'One right answer' : 'Expected'}>{show(w)}</Field><Field label="Your output">{got.trim() ? show(g) : <pre className="quiet">No output</pre>}</Field></>
 }
 const Field = ({ label, children }: { label: string; children: React.ReactNode }) => <div className="field"><span>{label}</span>{children}</div>
 const Big = ({ text }: { text: string }) => <pre>{text.slice(0, 1500)}{text.length > 1500 && <em>{`\n… ${(text.length / 1024).toFixed(0)} KB in total`}</em>}</pre>
 
-export function StressView({ s, onShow, onSave, onClose }: { s: NonNullable<StressState>; onShow: () => void; onSave: () => void; onClose: () => void }) {
+export function StressView({ s, custom, onShow, onSave, onClose }: { s: NonNullable<StressState>; custom: boolean; onShow: () => void; onSave: () => void; onClose: () => void }) {
   const f = s.failure
   return (
     <div className="stress">
@@ -27,14 +28,14 @@ export function StressView({ s, onShow, onSave, onClose }: { s: NonNullable<Stre
         {(f || s.clean) && <button onClick={onClose}>Close</button>}
       </div>
       {s.share !== undefined && !f && !s.clean && <progress value={s.share} max={1} aria-label="Stress test progress" />}
-      {f && <div className="io"><Field label="Input"><pre>{f.input}</pre></Field><Diff got={f.actual} want={f.expected} />{f.stderr && <Field label="Error"><pre className="bad">{f.stderr}</pre></Field>}</div>}
+      {f && <div className="io"><Field label="Input"><pre>{f.input}</pre></Field><Diff got={f.actual} want={f.expected} plain={custom} />{f.note && <Field label="Checker"><pre>{f.note}</pre></Field>}{f.stderr && <Field label="Error"><pre className="bad">{f.stderr}</pre></Field>}</div>}
     </div>
   )
 }
 
-export function Tests({ tests, results, selected, select, save, add, remove, show, fill, presets, onPreset, canFill, busy, lead, summary, children }: {
+export function Tests({ tests, results, selected, select, save, add, remove, show, fill, presets, onPreset, canFill, busy, custom, onCustom, lead, summary, children }: {
   tests: Test[]; results: Record<string, RunResult>; selected: string | null; select: (id: string) => void; save: (t: Test) => void; add: () => void
-  remove: (id: string) => void; show: (t: Test) => void; fill: (t: Test) => void; presets: Preset[] | null; onPreset: (p: Preset) => void; canFill: boolean; busy: boolean
+  remove: (id: string) => void; show: (t: Test) => void; fill: (t: Test) => void; presets: Preset[] | null; onPreset: (p: Preset) => void; canFill: boolean; busy: boolean; custom: boolean; onCustom: () => void
   /** tabs shown before the tests, and what they display; without children the selected test is shown */
   lead: React.ReactNode; summary: React.ReactNode; children: React.ReactNode
 }) {
@@ -66,6 +67,7 @@ export function Tests({ tests, results, selected, select, save, add, remove, sho
         <div className="detail" key={t.id}>
           <div className="row">
             {r ? <strong className={r.verdict === 'AC' ? 'good' : r.verdict === 'RAN' ? '' : 'bad'}>{VERDICT[r.verdict]} <span className="quiet">{r.ms} ms</span></strong> : <span className="quiet">{t.note ?? 'Not run yet'}</span>}
+            {r?.verdict === 'WA' && !custom && <button className="link" onClick={onCustom}>Are several answers right?</button>}
             <span className="grow" />
             <button onClick={() => show(t)}>Show on board</button>
             {!t.output.trim() && canFill && <button disabled={busy} onClick={() => fill(t)}>Answer from brute force</button>}
@@ -73,10 +75,11 @@ export function Tests({ tests, results, selected, select, save, add, remove, sho
           </div>
           <div className="io">
             <Field label="Input">{t.input.length > BIG ? <Big text={t.input} /> : <textarea spellCheck={false} aria-label="Input" value={t.input} onChange={e => save({ ...t, input: e.target.value })} />}</Field>
-            {r?.verdict === 'WA' ? <Diff got={r.output} want={t.output} /> : <>
+            {r?.verdict === 'WA' || r?.verdict === 'JE' ? <Diff got={r.output} want={t.output} plain={custom} /> : <>
               <Field label="Expected">{t.output.length > BIG ? <Big text={t.output} /> : <textarea spellCheck={false} aria-label="Expected" value={t.output} placeholder="Unknown" onChange={e => save({ ...t, output: e.target.value })} />}</Field>
               {r && <Field label="Your output"><Big text={r.output} /></Field>}
             </>}
+            {r?.note && <Field label="Checker"><pre className={r.verdict === 'JE' ? 'bad' : ''}>{r.note}</pre></Field>}
             {r?.stderr && <Field label={r.verdict === 'RE' ? 'Error' : 'stderr'}><pre className={r.verdict === 'RE' ? 'bad' : ''}>{r.stderr}</pre></Field>}
           </div>
         </div>

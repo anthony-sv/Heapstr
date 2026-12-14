@@ -2,15 +2,19 @@ import { forwardRef, memo, useCallback, useEffect, useImperativeHandle, useLayou
 import type { PointerEvent as RPointer } from 'react'
 import { getStroke } from 'perfect-freehand'
 import type { Case, Shape } from '../../shared/shape.ts'
+import { parseHex, toHex } from '../color.ts'
+import type { Rgb } from '../color.ts'
 import type { Toolchain } from '../../shared/types.ts'
 import { CodeBlock, pickTool } from './CodeBlock.tsx'
 import { bounds, box, caseToObjs, dropErased, emptyBoard, isErased, objsToCase, place, rub, syncSizes, textToObjs, uid } from './model.ts'
 import type { BoardData, Obj, StrokeObj, View } from './model.ts'
 import { ArrayView, drag, GraphView, GridView, ObjectBar, TextView, VarsView } from './objects.tsx'
 import type { Tool } from './objects.tsx'
+import { Dock, Glass, Orb } from '../Dock.tsx'
 import { Icon } from '../icons.tsx'
 import type { IconName } from '../icons.tsx'
-import { penColor, PENS } from '../theme.ts'
+import { canPickPixel, ColorPicker, pickPixel } from '../ColorPicker.tsx'
+import { penColor, PENS, recentColors, usedColor } from '../theme.ts'
 
 export type BoardHandle = { show: (c: Case, shape: Shape) => void; read: () => Case }
 
@@ -50,6 +54,19 @@ export const strokePath = (points: number[][], last = true) => {
   return p.reduce((d, [x, y], i) => { const [a, b] = p[(i + 1) % p.length]!; return `${d}${x!.toFixed(1)} ${y!.toFixed(1)} ${((x! + a!) / 2).toFixed(1)} ${((y! + b!) / 2).toFixed(1)} ` }, `M${p[0]![0]} ${p[0]![1]}Q`) + 'Z'
 }
 
+const Paint = ({ c, label, on, pick }: { c: string; label: string; on: boolean; pick: () => void }) => (
+  <button type="button" className={`orb paint${on ? ' on' : ''}`} style={{ '--c': penColor(c) } as React.CSSProperties} aria-label={label} aria-pressed={on} onClick={pick}><span className="orb-face" /></button>
+)
+/** What a preset looks like right now, so the picker opens on the colour you see. */
+function getComputedHex(preset: string): string {
+  const el = document.createElement('i')
+  el.style.color = penColor(preset)
+  document.body.append(el)
+  const n = getComputedStyle(el).color.match(/\d+/g)
+  el.remove()
+  return n ? toHex(n.slice(0, 3).map(Number) as Rgb) : preset
+}
+
 const Ink = memo(function Ink({ s, selected, onDown }: { s: StrokeObj; selected: boolean; onDown: (e: RPointer, s: StrokeObj) => void }) {
   const d = useMemo(() => strokePath(s.points), [s.points])
   const b = box(s), pad = 8
@@ -82,10 +99,16 @@ export const Board = forwardRef<BoardHandle, { tools: Toolchain[] | null; initia
   function Board({ tools, initial, onSave, onMakeTest, canMakeTest, fitFirst, fitMax = 1.1 }, handle) {
     const [data, setData] = useState<BoardData>(() => (initial && Array.isArray(initial.objs) ? initial : emptyBoard()))
     const [tool, setTool] = useState<Tool>('select')
-    const [color, setColor] = useState(PENS[0]!)
+    const [color, setColorRaw] = useState(() => parseHex(localStorage.getItem('pen') ?? '') ?? PENS[0]!)
+    const setColor = (c: string) => { setColorRaw(c); localStorage.setItem('pen', c) }
+    const [recent, setRecent] = useState(recentColors)
+    const [picking, setPicking] = useState(false)
+    const custom = !PENS.includes(color)
     const [sel, setSel] = useState<string | null>(null)
     const [live, setLive] = useState<StrokeObj | null>(null)
     const [inserting, setInserting] = useState(false)
+    /** something being dragged out of the dock */
+    const [ghost, setGhost] = useState<{ icon: IconName; x: number; y: number } | null>(null)
     const [menu, setMenu] = useState<{ x: number; y: number } | null>(null)
     const [size, setSizeRaw] = useState(() => { const v = Number(localStorage.getItem('eraser')); return v >= 6 && v <= 160 ? v : 28 })
     const setSize = (v: number) => { const s = Math.max(6, Math.min(160, v)); setSizeRaw(s); localStorage.setItem('eraser', String(s)) }
@@ -141,9 +164,9 @@ export const Board = forwardRef<BoardHandle, { tools: Toolchain[] | null; initia
       const b = bounds(objs, size), r = root.current!.getBoundingClientRect()
       if (!b) return setView(emptyBoard().view)
       // Leave room for the toolbars, except on a phone, where there is none to spare.
-      const small = r.width < 600, side = small ? 34 : 80, top = small ? 24 : 90
+      const small = r.width < 600, side = small ? 34 : 80, top = small ? 24 : 62
       const z = Math.min(fitMax, Math.max(0.25, Math.min((r.width - (small ? 50 : 150)) / Math.max(1, b.w), (r.height - (small ? 90 : 200)) / Math.max(1, b.h))))
-      setView({ z, x: Math.max(side, (r.width - b.w * z) / 2) - b.x * z, y: Math.max(top, (r.height - b.h * z) / 2) - b.y * z })
+      setView({ z, x: Math.max(side, (r.width - b.w * z) / 2) - b.x * z, y: Math.max(top, top + (r.height - (small ? 48 : 160) - b.h * z) / 2) - b.y * z })
     }, [setView, fitMax])
     const center = () => { const r = root.current!.getBoundingClientRect(); const p = toWorld(r.left + r.width / 2, r.top + r.height / 2); return { x: Math.round(p.x - 120), y: Math.round(p.y - 50) } }
 
@@ -190,7 +213,8 @@ export const Board = forwardRef<BoardHandle, { tools: Toolchain[] | null; initia
       if (e.ctrlKey || e.metaKey || e.altKey) return
       if (e.code === 'Space' && t.tagName !== 'BUTTON') { e.preventDefault(); space.current = true }
       if ((k === 'delete' || k === 'backspace') && sel) { e.preventDefault(); remove(sel) }
-      if (k === 'escape') { setMenu(null); setSel(null); setTool('select'); setInserting(false) }
+      if (k === 'i' && tool === 'pen' && canPickPixel) return void pickPixel().then(h => h && setColor(h))
+      if (k === 'escape') { setMenu(null); setPicking(false); setSel(null); setTool('select'); setInserting(false) }
       if (k === 'f') fit(cur.current.objs)
       if (k === 'c') { e.preventDefault(); addCode() }
       if (erasing && (k === '[' || k === ']')) setSize(size + (k === ']' ? 6 : -6))
@@ -245,6 +269,7 @@ export const Board = forwardRef<BoardHandle, { tools: Toolchain[] | null; initia
       if (e.button === 1 || tool === 'pan' || space.current) { e.preventDefault(); return pan(e) }
       if (e.button !== 0) return
       if (tool === 'pen') {
+        setPicking(false)
         const start = toWorld(e.clientX, e.clientY)
         let s: StrokeObj = { id: uid(), type: 'stroke', x: 0, y: 0, color, points: [[start.x, start.y, e.pressure]] }
         setLive(s)
@@ -256,6 +281,7 @@ export const Board = forwardRef<BoardHandle, { tools: Toolchain[] | null; initia
         const up = () => {
           for (const n of ['pointermove', 'pointerup', 'pointercancel'] as const) window.removeEventListener(n, n === 'pointermove' ? move : up)
           setLive(null)
+          setRecent(usedColor(color))
           setObjs([...cur.current.objs, { ...s, points: s.points.map(p => p.map(v => Math.round(v * 100) / 100)) }])
         }
         window.addEventListener('pointermove', move)
@@ -326,14 +352,36 @@ export const Board = forwardRef<BoardHandle, { tools: Toolchain[] | null; initia
     const inkDown = useCallback((e: RPointer, s: StrokeObj) => onInk.current(e, s), [])
 
     /** Everything that can be put on the board; used by the + button and the right-click menu. */
-    const items = (at?: { x: number; y: number }): Item[] => {
-      const put = (o: Obj) => { if (!at) return insert(o); const b = box(o); add({ ...o, x: o.x + at.x - b.x, y: o.y + at.y - b.y }); setTool('select') }
+    const items = (at?: { x: number; y: number }, middle = false): Item[] => {
+      const put = (o: Obj) => {
+        if (!at) return insert(o)
+        const b = box(o), m = middle ? 0.5 : 0
+        add({ ...o, x: Math.round(o.x + at.x - b.x - b.w * m), y: Math.round(o.y + at.y - b.y - b.h * m) })
+        setTool('select')
+      }
       return [
         ...INSERT.map(([label, icon, make]): Item => ({ label, icon, run: () => put(make(at ?? center())) })),
         { label: 'Note', icon: 'text', run: () => put({ id: uid(), ...(at ?? center()), type: 'text', text: '' }) },
-        { label: 'Code', icon: 'code', run: () => addCode(at) },
+        { label: 'Code', icon: 'code', run: () => addCode(at && middle ? { x: Math.round(at.x - 280), y: Math.round(at.y - 220) } : at) },
       ]
     }
+    /** Click to add in a free spot, or drag out of the dock to choose the spot. */
+    // Notes are left out: the Text tool beside them does the same.
+    const adds = items().filter(i => i.label !== 'Note').map(i => (
+      <Orb key={i.label} icon={i.icon} label={i.label} hint={i.label === 'Code' ? 'C' : undefined} tint onClick={() => { i.run(); setInserting(false) }}
+        onPointerDown={e => {
+          if (e.button !== 0) return
+          const r = root.current!.getBoundingClientRect()
+          drag(e, 1, (_x, _y, ev) => setGhost({ icon: i.icon, x: ev.clientX - r.left, y: ev.clientY - r.top }), (moved, ev) => {
+            setGhost(null)
+            if (!moved) return
+            const under = document.elementFromPoint(ev.clientX, ev.clientY)
+            if (!under || !root.current!.contains(under) || under.closest('.glass')) return
+            items(toWorld(ev.clientX, ev.clientY), true).find(q => q.label === i.label)!.run()
+            setInserting(false)
+          })
+        }} />
+    ))
     const onMenu = (e: React.MouseEvent) => {
       if ((e.target as HTMLElement).closest(WIDGET)) return
       e.preventDefault()
@@ -385,39 +433,51 @@ export const Board = forwardRef<BoardHandle, { tools: Toolchain[] | null; initia
         {!objs.length && !live && (
           <div className="board-empty">
             <p>Think here.</p>
-            <span>Draw, or paste an array, edge list or grid to get one you can edit.</span>
+            <span>Draw, or drag an array or a graph up from the dock. Pasting one works too.</span>
           </div>
         )}
 
         {tool === 'rub' && <div ref={ring} className="ring" style={{ width: size, height: size, margin: -size / 2 }} />}
         {menu && <ContextMenu at={menu} items={items(toWorld(menu.x + root.current!.getBoundingClientRect().left, menu.y + root.current!.getBoundingClientRect().top))} close={back => { setMenu(null); if (back) root.current!.focus({ preventScroll: true }) }} />}
 
-        <div className="board-tools" onPointerDown={e => e.stopPropagation()}>
-          {TOOLS.map(([t, label, key]) => <button key={t} className={tool === t || (t === 'rub' && erasing) ? 'on' : ''} aria-pressed={tool === t || (t === 'rub' && erasing)} aria-label={label} title={`${label} (${key})`} onClick={() => setTool(t)}><Icon name={t === 'rub' ? 'erase' : t} /></button>)}
-          <i />
-          <div className="insert">
-            <button aria-label="Insert" title="Insert" aria-expanded={inserting} className={inserting ? 'on' : ''} onClick={() => setInserting(!inserting)}><Icon name="plus" /></button>
-            {inserting && <div className="menu">{items().map(i => <button key={i.label} onClick={() => { i.run(); setInserting(false) }}><ItemLabel i={i} /></button>)}</div>}
-          </div>
-          <button className="add-code" title="Add code you can run (C)" onClick={() => addCode()}><Icon name="code" />Code</button>
-          <i />
-          <button aria-label="Undo" title="Undo (Ctrl+Z)" disabled={!past.current.length} onClick={() => undo(true)}><Icon name="undo" /></button>
-          <button aria-label="Redo" title="Redo (Ctrl+Shift+Z)" disabled={!future.current.length} onClick={() => undo(false)}><Icon name="redo" /></button>
-          {erasing && <>
+        <div className="board-dock">
+          {tool === 'pen' && picking && <ColorPicker value={custom ? color : getComputedHex(color)} onChange={setColor} />}
+          {tool === 'pen' && (
+            <Dock label="Pen colours" className="options">
+              {PENS.map((c, k) => <Paint key={c} c={c} label={`Pen colour ${k + 1}`} on={c === color} pick={() => setColor(c)} />)}
+              <i />
+              {recent.map(c => <Paint key={c} c={c} label={`Your colour ${c}`} on={c === color} pick={() => setColor(c)} />)}
+              <button type="button" className={`orb paint any${custom && !recent.includes(color) ? ' on' : ''}`} style={{ '--c': custom ? penColor(color) : 'transparent' } as React.CSSProperties} aria-label="Choose any colour" title="Choose any colour" aria-expanded={picking} onClick={() => setPicking(!picking)}><span className="orb-face" /></button>
+            </Dock>
+          )}
+          {erasing && (
+            <Dock label="Eraser options" className="options">
+              <button type="button" className={`pill${tool === 'rub' ? ' on' : ''}`} aria-pressed={tool === 'rub'} title="Rub out parts of drawings (E)" onClick={() => setTool('rub')}>Part</button>
+              <button type="button" className={`pill${tool === 'erase' ? ' on' : ''}`} aria-pressed={tool === 'erase'} title="Delete whatever you click (E)" onClick={() => setTool('erase')}>Whole</button>
+              {tool === 'rub' && <input className="eraser-size" type="range" min={6} max={160} value={size} aria-label="Eraser size" title={`Size ${size}. Use [ and ]`} onChange={e => setSize(e.target.valueAsNumber)} />}
+            </Dock>
+          )}
+          {inserting && <Dock label="Add to the board" className="options">{adds}</Dock>}
+          <Dock label="Whiteboard tools">
+            {TOOLS.map(([t, label, key]) => <Orb key={t} icon={t === 'rub' ? 'erase' : t} label={label} hint={key} on={tool === t || (t === 'rub' && erasing)} onClick={() => setTool(t)} />)}
             <i />
-            <button className={tool === 'rub' ? 'on' : ''} aria-pressed={tool === 'rub'} title="Rub out parts of drawings (E)" onClick={() => setTool('rub')}>Part</button>
-            <button className={tool === 'erase' ? 'on' : ''} aria-pressed={tool === 'erase'} title="Delete whatever you click (E)" onClick={() => setTool('erase')}>Whole</button>
-            {tool === 'rub' && <input className="eraser-size" type="range" min={6} max={160} value={size} aria-label="Eraser size" title={`Size ${size}. Use [ and ]`} onChange={e => setSize(e.target.valueAsNumber)} />}
-          </>}
-          {tool === 'pen' && <><i />{PENS.map((c, k) => <button key={c} className={`swatch${c === color ? ' on' : ''}`} aria-label={`Pen colour ${k + 1}`} onClick={() => setColor(c)}><b style={{ background: penColor(c) }} /></button>)}</>}
+            <div className="dock-set adds">{adds}</div>
+            <div className="only-narrow"><Orb icon="plus" label="Add" tint expanded={inserting} onClick={() => setInserting(!inserting)} /></div>
+            <i />
+            <Orb icon="undo" label="Undo" hint="Ctrl Z" disabled={!past.current.length} onClick={() => undo(true)} />
+            <Orb icon="redo" label="Redo" hint="Ctrl Shift Z" disabled={!future.current.length} onClick={() => undo(false)} />
+          </Dock>
         </div>
+        {ghost && <div className="ghost" style={{ translate: `${ghost.x}px ${ghost.y}px` }}><Icon name={ghost.icon} size={24} /></div>}
 
-        <div className="board-view" onPointerDown={e => e.stopPropagation()}>
-          <button aria-label="Zoom out" onClick={() => zoomAt(1 / 1.2)}>−</button>
-          <button title="Back to 100%" aria-label={`Zoom ${Math.round(view.z * 100)}%. Back to 100%`} onClick={() => zoomAt(1 / view.z)}>{Math.round(view.z * 100)}%</button>
-          <button aria-label="Zoom in" onClick={() => zoomAt(1.2)}>+</button>
-          <button className="fit" title="Zoom to fit (F)" disabled={!objs.length} onClick={() => fit(cur.current.objs)}><Icon name="fit" size={16} />Fit</button>
-        </div>
+        <Glass className="board-view" onPointerDown={e => e.stopPropagation()}>
+          <div className="view-row">
+            <button aria-label="Zoom out" onClick={() => zoomAt(1 / 1.2)}>−</button>
+            <button title="Back to 100%" aria-label={`Zoom ${Math.round(view.z * 100)}%. Back to 100%`} onClick={() => zoomAt(1 / view.z)}>{Math.round(view.z * 100)}%</button>
+            <button aria-label="Zoom in" onClick={() => zoomAt(1.2)}>+</button>
+            <button className="fit" title="Zoom to fit (F)" disabled={!objs.length} onClick={() => fit(cur.current.objs)}><Icon name="fit" size={16} />Fit</button>
+          </div>
+        </Glass>
         {canMakeTest && objs.some(o => !['stroke', 'text', 'code'].includes(o.type)) && <button className="make-test" onPointerDown={e => e.stopPropagation()} onClick={onMakeTest}>Add board as test</button>}
       </div>
     )

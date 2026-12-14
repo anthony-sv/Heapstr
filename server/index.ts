@@ -120,6 +120,7 @@ async function api(req: IncomingMessage, res: ServerResponse, path: string) {
       if (is('DELETE') && arg) { store.deleteTest(id, arg); return json(res, {}) }
     } else if (sub === 'run' && is('POST')) {
       const b = await body(req)
+      if (b.slot === 'checker') throw new Bad(400, 'A checker runs together with a solution')
       const meta = store.readMeta(id)
       const tests = store.readTests(id).filter(t => !Array.isArray(b.tests) || b.tests.includes(t.id))
       return stream(res, (emit, stopped) => runTests(meta, slotOf(b.slot), tests, emit, stopped))

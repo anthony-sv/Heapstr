@@ -9,7 +9,8 @@ import { Board } from './board/Board.tsx'
 import type { BoardHandle } from './board/Board.tsx'
 import type { BoardData } from './board/model.ts'
 import { ContextStrip, Setup, understand } from './Context.tsx'
-import { Editor, TEMPLATES } from './Editor.tsx'
+import { Editor } from './Editor.tsx'
+import { CHECKERS, TEMPLATES } from './templates.ts'
 import { Icon } from './icons.tsx'
 import { Palette } from './Palette.tsx'
 import type { Action } from './Palette.tsx'
@@ -28,6 +29,7 @@ const idFromUrl = () => decodeURIComponent(location.hash.slice(1)) || null
 /** Saves still running for a workspace that was just closed. Home waits for them before listing. */
 let leaving: Promise<unknown> = Promise.resolve()
 
+const NAMES: Record<Slot, string> = { solution: 'Solution', brute: 'Brute force', checker: 'Checker' }
 /** Share of the right column given to the code. */
 const SHARE = 0.52
 /** Names Heapstr made up, which a real one may replace. */
@@ -127,7 +129,7 @@ function Workspace({ id, tools, problems, notify, remove, converted }: OpenProps
       const saved = localStorage.getItem('toolchain')
       const fallback = tools.find(t => t.id === saved) ?? tools[0]
       const fix = (s: string) => (tools.some(t => t.id === s) ? s : fallback?.id ?? '')
-      const toolchain = { solution: fix(q.toolchain.solution), brute: fix(q.toolchain.brute) }
+      const toolchain = { solution: fix(q.toolchain.solution), brute: fix(q.toolchain.brute), checker: fix(q.toolchain.checker || q.toolchain.solution) }
       if (JSON.stringify(toolchain) !== JSON.stringify(q.toolchain)) void api('PATCH', path, { toolchain })
       document.title = `${q.name} · Heapstr`
       setP({ ...q, toolchain })
@@ -174,8 +176,8 @@ function Workspace({ id, tools, problems, notify, remove, converted }: OpenProps
     let firstBad: string | null = null
     try {
       await saver.flush()
-      await stream<RunEvent>(`${path}/run`, { slot }, e => {
-        if (e.type === 'compile-error') { setLog({ title: "Doesn't compile", text: e.log }); setView('result') }
+      await stream<RunEvent>(`${path}/run`, { slot: slot === 'checker' ? 'solution' : slot }, e => {
+        if (e.type === 'compile-error') { setLog({ title: `The ${NAMES[e.slot].toLowerCase()} doesn't compile`, text: e.log }); setSlot(e.slot); setView('result') }
         else if (e.type === 'error') notify(e.message)
         else if (e.type === 'result') {
           setBusy('Running')
@@ -196,7 +198,7 @@ function Workspace({ id, tools, problems, notify, remove, converted }: OpenProps
     try {
       await saver.flush()
       await stream<StressEvent>(`${path}/stress`, { total: 300 }, e => {
-        if (e.type === 'compile-error') { ended = true; setStressing(null); setSlot(e.slot); setLog({ title: `The ${e.slot === 'brute' ? 'brute force' : 'solution'} doesn't compile`, text: e.log }) }
+        if (e.type === 'compile-error') { ended = true; setStressing(null); setSlot(e.slot); setLog({ title: `The ${NAMES[e.slot].toLowerCase()} doesn't compile`, text: e.log }) }
         else if (e.type === 'error') { ended = true; setStressing(null); setLog({ title: "Couldn't stress test", text: e.message }) }
         else if (e.type === 'progress') setStressing({ status: e.shrinking ? 'Found a failure, looking for a smaller one' : `Round ${e.done} of ${e.total}`, share: e.done / e.total })
         else if (e.type === 'failure') { ended = true; setStressing({ status: '', failure: e }) }
@@ -227,6 +229,20 @@ function Workspace({ id, tools, problems, notify, remove, converted }: OpenProps
   const patch = (m: Partial<Meta>) => {
     setP(q => q && { ...q, ...m })
     for (const [k, v] of Object.entries(m)) saver.queue(`meta:${k}`, () => api('PATCH', path, { [k]: v }))
+  }
+  /** Switching to a custom checker saves its example too, so it is ready to run and to edit. */
+  const setChecker = (checker: Meta['checker']) => {
+    patch({ checker })
+    if (checker !== 'custom') { if (slot === 'checker') setSlot('solution'); return }
+    const lang = langFor('checker')
+    if (!p.code.checker[lang]?.trim()) {
+      const text = CHECKERS[lang]
+      setP(q => q && { ...q, checker, code: { ...q.code, checker: { ...q.code.checker, [lang]: text } } })
+      saver.queue(`code:checker:${lang}`, () => api('PUT', `${path}/code`, { slot: 'checker', lang, text }), 0)
+    }
+    setSlot('checker')
+    setSetup(false)
+    notify('Edit the checker to fit the problem. It accepts the same values in any order until you change it.')
   }
   const setCode = (text: string) => {
     setP(q => q && { ...q, code: { ...q.code, [slot]: { ...q.code[slot], [lang]: text } } })
@@ -326,6 +342,7 @@ function Workspace({ id, tools, problems, notify, remove, converted }: OpenProps
   const actions: Action[] = [
     { label: 'Run tests', hint: 'Ctrl Enter', run: () => void run() },
     { label: 'Stress test against brute force', hint: 'Ctrl Shift Enter', run: () => void startStress() },
+    { label: p.checker === 'custom' ? 'Edit the checker' : 'Use a custom checker', run: () => setChecker('custom') },
     { label: 'Read the statement', run: () => setView('statement') },
     { label: p.url ? 'Change the original link' : 'Add the original link', run: () => setLinking(true) },
     { label: 'Edit constraints and input format', run: () => setSetup(true) },
@@ -340,7 +357,7 @@ function Workspace({ id, tools, problems, notify, remove, converted }: OpenProps
   const ran = Object.keys(results).length
   const pane = view === 'result' && !log && !stressing ? 'test' : view
   const resize = (v: number) => { const s = Math.min(0.85, Math.max(0.15, v)); setShare(s); localStorage.setItem('split', s.toFixed(3)) }
-  const text = p.code[slot][lang] ?? TEMPLATES[lang]
+  const text = p.code[slot][lang] ?? (slot === 'checker' ? CHECKERS : TEMPLATES)[lang]
 
   return (
     <div className="app">
@@ -358,13 +375,13 @@ function Workspace({ id, tools, problems, notify, remove, converted }: OpenProps
         <button className="primary" disabled={!!busy} onClick={() => void run()} title="Ctrl+Enter"><Icon name="play" size={15} />{busy ?? 'Run'}</button>
       </header>
       <ContextStrip p={p} u={u} lang={lang} open={setup} setOpen={setSetup} />
-      {setup && <Setup p={p} u={u} patch={patch} onClose={() => setSetup(false)} />}
+      {setup && <Setup p={p} u={u} patch={patch} setChecker={setChecker} onClose={() => setSetup(false)} />}
       <div className="split">
         <Board ref={board} tools={tools} fitFirst={converted} initial={p.board as BoardData | null} onSave={saveBoard} onMakeTest={() => void boardToTest()} canMakeTest={!!u.shape} />
         <div className="right" ref={right} style={{ gridTemplateRows: `minmax(0, ${share}fr) minmax(0, ${1 - share}fr)` }}>
           <section className="code" aria-label="Code">
             <div className="tabs">
-              {(['solution', 'brute'] as const).map(s => <button key={s} className={`tab${slot === s ? ' on' : ''}`} aria-pressed={slot === s} onClick={() => setSlot(s)}>{s === 'solution' ? 'Solution' : 'Brute force'}</button>)}
+              {(p.checker === 'custom' ? ['solution', 'brute', 'checker'] as const : ['solution', 'brute'] as const).map(s => <button key={s} className={`tab${slot === s ? ' on' : ''}`} aria-pressed={slot === s} onClick={() => setSlot(s)}>{NAMES[s]}</button>)}
               <span className="grow" />
               <select aria-label="Language" value={p.toolchain[slot]} onChange={e => setTool(e.target.value)}>{tools.map(t => <option key={t.id} value={t.id}>{t.label}</option>)}</select>
             </div>
@@ -377,7 +394,7 @@ function Workspace({ id, tools, problems, notify, remove, converted }: OpenProps
               onPointerDown={e => { e.preventDefault(); e.currentTarget.setPointerCapture(e.pointerId) }}
               onPointerMove={e => { if (!e.currentTarget.hasPointerCapture(e.pointerId)) return; const r = right.current!.getBoundingClientRect(); resize((e.clientY - r.top) / r.height) }} />
             <Tests tests={p.tests} results={results} selected={selected} select={t => { setSelected(t); setView('test') }} save={saveTest} add={() => void newTest({ input: '', output: '' })} remove={t => void removeTest(t)}
-              show={t => showInput(t.input)} fill={t => void fill(t)} presets={gens} onPreset={g => void usePreset(g)} canFill={!!code('brute').trim()} busy={!!busy}
+              show={t => showInput(t.input)} fill={t => void fill(t)} presets={gens} onPreset={g => void usePreset(g)} canFill={!!code('brute').trim()} busy={!!busy} custom={p.checker === 'custom'} onCustom={() => setChecker('custom')}
               lead={<>
                 <button className={`tab${pane === 'statement' ? ' on' : ''}`} aria-pressed={pane === 'statement'} onClick={() => setView('statement')}>Statement</button>
                 {(log || stressing) && <button className={`tab${pane === 'result' ? ' on' : ''}`} aria-pressed={pane === 'result'} onClick={() => setView('result')}>{log ? 'Error' : 'Stress test'}</button>}
@@ -385,7 +402,7 @@ function Workspace({ id, tools, problems, notify, remove, converted }: OpenProps
               summary={ran > 0 && <span className="quiet" role="status">{passed} of {p.tests.filter(t => t.output.trim()).length} passed</span>}>
               {pane === 'statement' ? <StatementView text={p.statement} onPaste={(h, t) => void pasteStatement(h, t)} />
                 : pane === 'result' && log ? <div className="log"><div className="row"><strong className="bad">{log.title}</strong><span className="grow" /><button onClick={() => { setLog(null); setView('test') }}>Close</button></div><pre>{log.text}</pre></div>
-                : pane === 'result' && stressing ? <StressView s={stressing} onClose={() => { setStressing(null); setView('test') }} onShow={() => showInput(stressing.failure!.input)}
+                : pane === 'result' && stressing ? <StressView s={stressing} custom={p.checker === 'custom'} onClose={() => { setStressing(null); setView('test') }} onShow={() => showInput(stressing.failure!.input)}
                   onSave={() => { const f = stressing.failure!; setStressing(null); void newTest({ input: f.input, output: f.expected, note: 'From stress testing' }) }} />
                 : null}
             </Tests>

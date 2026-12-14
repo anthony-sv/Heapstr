@@ -6,7 +6,9 @@ import { parseShape } from '../shared/shape.ts'
 import { build, langOf } from './toolchains.ts'
 import type { Program } from './toolchains.ts'
 import type { ExecResult } from './exec.ts'
-import { readCode } from './store.ts'
+import { readCode, ROOT } from './store.ts'
+import { existsSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
 
 const PREVIEW = 200_000
 
@@ -22,8 +24,36 @@ export function same(a: string, b: string, checker: Meta['checker']): boolean {
   })
 }
 
-const verdictOf = (r: ExecResult, limit: number, expected: string | null, checker: Meta['checker']): Verdict =>
-  r.timedOut || r.ms > limit ? 'TLE' : r.exit !== 0 || r.truncated ? 'RE' : expected === null ? 'RAN' : same(r.stdout, expected, checker) ? 'AC' : 'WA'
+type Judged = { verdict: Verdict; note?: string }
+type Judge = (r: ExecResult, input: string, expected: string | null) => Promise<Judged>
+const CHECK_MS = 10_000
+/** An uncaught exception also ends Python and Java with code 1, which would look like "wrong answer". */
+const CRASH = /^Traceback \(most recent call last\)|^Exception in thread/m
+
+/**
+ * A custom checker gets three file names: the input, the program's output and the expected answer.
+ * It ends with 0 to accept and 1 (or 2) to reject, the same convention as testlib.
+ */
+async function custom(checker: Program, input: string, output: string, answer: string): Promise<Judged> {
+  const c = await checker.run({ input: '', timeout: CHECK_MS, memoryMb: 1024, files: [['input.txt', input], ['output.txt', output], ['answer.txt', answer]] })
+  const note = [c.stdout, c.stderr].map(s => s.trim()).filter(Boolean).join('\n').slice(0, 4000) || undefined
+  if (c.timedOut) return { verdict: 'JE', note: `The checker took over ${CHECK_MS / 1000} seconds.` }
+  if (c.exit === 0) return { verdict: 'AC', note }
+  if ((c.exit === 1 || c.exit === 2) && !CRASH.test(c.stderr)) return { verdict: 'WA', note }
+  return { verdict: 'JE', note: explain(c) || 'The checker crashed.' }
+}
+
+async function judgeFor(meta: Meta, emit: (e: RunEvent & StressEvent) => void): Promise<Judge | null> {
+  const checker = meta.checker === 'custom' ? await prepare(meta, 'checker', emit) : undefined
+  if (checker === null) return null
+  return async (r, input, expected) => {
+    if (r.timedOut || r.ms > meta.timeLimit) return { verdict: 'TLE' }
+    if (r.exit !== 0 || r.truncated) return { verdict: 'RE' }
+    if (expected === null) return { verdict: 'RAN' }
+    if (checker) return custom(checker, input, r.stdout, expected)
+    return { verdict: same(r.stdout, expected, meta.checker) ? 'AC' : 'WA' }
+  }
+}
 
 const explain = (r: ExecResult) => {
   const code = r.exit === null ? 0 : r.exit >>> 0
@@ -34,16 +64,23 @@ const explain = (r: ExecResult) => {
   return [why, r.stderr.trim()].filter(Boolean).join('\n')
 }
 
+/** Checkers written for Codeforces include testlib.h. Put a copy in the workspace folder and they work here. */
+function withTestlib(source: string): string {
+  const path = join(ROOT, 'testlib.h')
+  return /^\s*#\s*include\s*["<]testlib\.h[">]/m.test(source) && existsSync(path)
+    ? source.replace(/^\s*#\s*include\s*["<]testlib\.h[">].*$/m, () => `#line 1 "testlib.h"\n${readFileSync(path, 'utf8')}\n#line 2 "checker"`) : source
+}
+
 async function prepare(meta: Meta, slot: Slot, emit: (e: RunEvent & StressEvent) => void): Promise<Program | null> {
   const tc = meta.toolchain[slot]
   const lang = await langOf(tc)
   const source = lang && readCode(meta.id, slot, lang)
   if (!source?.trim()) {
-    emit({ type: 'error', message: slot === 'brute' ? 'Write a brute force first. It can be slow, as long as it is right.' : 'Write a solution first.' })
+    emit({ type: 'error', message: slot === 'brute' ? 'Write a brute force first. It can be slow, as long as it is right.' : slot === 'checker' ? 'Write the checker first, or compare answers another way under Constraints.' : 'Write a solution first.' })
     return null
   }
   emit({ type: 'compiling', slot })
-  const b = await build(tc, source)
+  const b = await build(tc, slot === 'checker' ? withTestlib(source) : source)
   if (b.ok) return b.program
   emit({ type: 'compile-error', slot, log: b.log })
   return null
@@ -52,13 +89,15 @@ async function prepare(meta: Meta, slot: Slot, emit: (e: RunEvent & StressEvent)
 export async function runTests(meta: Meta, slot: Slot, tests: Test[], emit: (e: RunEvent) => void, stopped: () => boolean) {
   const program = await prepare(meta, slot, emit)
   if (!program) return
+  const judge = await judgeFor(meta, emit)
+  if (!judge) return
   for (const t of tests) {
     if (stopped()) return
     // Run a little past the limit so a near miss shows its real time.
     const r = await program.run({ input: t.input, timeout: meta.timeLimit * 1.5 + 200, memoryMb: meta.memoryLimit })
     const result: RunResult = {
       testId: t.id, ms: Math.round(r.ms), exit: r.exit, stderr: explain(r).slice(0, 20_000),
-      verdict: verdictOf(r, meta.timeLimit, t.output.trim() ? t.output : null, meta.checker),
+      ...await judge(r, t.input, t.output.trim() ? t.output : null),
       output: r.stdout.length > PREVIEW ? r.stdout.slice(0, PREVIEW) + '\n… (cut)' : r.stdout,
     }
     emit({ type: 'result', result })
@@ -94,6 +133,9 @@ export async function stress(meta: Meta, total: number, emit: (e: StressEvent) =
   const brute = await prepare(meta, 'brute', emit)
   if (!brute) return
 
+  const judge = await judgeFor(meta, emit)
+  if (!judge) return
+
   type Failure = Extract<StressEvent, { type: 'failure' }>
   const seed0 = (Date.now() & 0x7fffffff) >>> 0
   // Brute forces often depend on the values themselves, so back off from sizes they can't handle.
@@ -117,8 +159,12 @@ export async function stress(meta: Meta, total: number, emit: (e: StressEvent) =
     const runSolution = () => solution.run({ input, timeout: meta.timeLimit * 1.5 + 200, memoryMb: meta.memoryLimit })
     let got = await runSolution()
     if (got.timedOut || got.ms > meta.timeLimit) got = await runSolution()
-    const verdict = verdictOf(got, meta.timeLimit, want.stdout, meta.checker)
-    return verdict === 'AC' ? 'ok' : { type: 'failure', input, expected: want.stdout, actual: got.stdout.slice(0, PREVIEW), verdict, stderr: explain(got), foundAt: i + 1 }
+    const { verdict, note } = await judge(got, input, want.stdout)
+    if (verdict === 'JE') {
+      emit({ type: 'error', message: `The checker failed on this input:\n${input.slice(0, 1000)}\n${note ?? ''}` })
+      return 'stop'
+    }
+    return verdict === 'AC' ? 'ok' : { type: 'failure', input, expected: want.stdout, actual: got.stdout.slice(0, PREVIEW), verdict, note, stderr: explain(got), foundAt: i + 1 }
   }
 
   for (let i = 0; i < total; i++) {

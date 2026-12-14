@@ -5,9 +5,10 @@ import type { Item, Meta, Problem, Toolchain } from '../shared/types.ts'
 import { api } from './api.ts'
 import { ago, isLink, message, readPaste } from './common.ts'
 import type { Notify } from './common.ts'
+import { Dock, Orb } from './Dock.tsx'
 import { Icon } from './icons.tsx'
 import type { IconName } from './icons.tsx'
-import { ThemeButton } from './ThemeButton.tsx'
+import { setTheme, useDark } from './theme.ts'
 import { Thumb } from './Thumb.tsx'
 
 type Ready = { file: string; name: string; about: string; preview: Preview }
@@ -20,6 +21,7 @@ export function Home({ items, tools, notify, remove }: { items: Item[] | null; t
   const [q, setQ] = useState('')
   const [tab, setTab] = useState<Tab>('all')
   const [busy, setBusy] = useState(false)
+  const dark = useDark()
   const [over, setOver] = useState(false)
   const [ready, setReady] = useState<Ready[]>([])
   const file = useRef<HTMLInputElement>(null)
@@ -90,8 +92,8 @@ export function Home({ items, tools, notify, remove }: { items: Item[] | null; t
   const included = ready.filter(r => (tab === 'all' || tab === 'lesson') && hit(r.name, r.about) && !items?.some(p => p.kind === 'lesson' && p.name === r.name))
   const below = included.length > 0
   const nothing = name ? `Nothing here matches “${name}”.`
-    : tab === 'board' ? 'No boards yet. Press New board to draw something.'
-    : tab === 'lesson' ? `No lessons of your own yet. Press New lesson${below ? ', or open the one below' : ''}.`
+    : tab === 'board' ? 'No boards yet. Press New board below to draw something.'
+    : tab === 'lesson' ? `No lessons of your own yet. Press New lesson${below ? ', or open the one that comes with Heapstr' : ''}.`
     : tab === 'problem' ? 'No problems yet. Paste one above.'
     : 'Paste a problem and you get its statement, its tests, your code and a whiteboard in one window. Boards and lessons start from a blank page.'
   return (
@@ -100,15 +102,13 @@ export function Home({ items, tools, notify, remove }: { items: Item[] | null; t
       onDragLeave={e => { if (!e.currentTarget.contains(e.relatedTarget as Element | null)) setOver(false) }}
       onDrop={e => { e.preventDefault(); setOver(false); void importFile(e.dataTransfer.files[0]) }}>
       <div className="home-head"><div className="inner">
-      <header className="home-top"><img src="/logo.svg" alt="" width={30} height={30} /><h1>Heapstr</h1><ThemeButton /></header>
+      <header className="home-top"><img src="/logo.svg" alt="" width={30} height={30} /><h1>Heapstr</h1></header>
       <form className="home-start" onSubmit={e => { e.preventDefault(); if (name && shown[0]) location.hash = shown[0].id; else if (name) void open({ name }) }}>
         <div className="finder">
           <Icon name="search" size={20} />
           <input autoFocus value={q} onChange={e => setQ(e.target.value)} placeholder="Paste a problem, or search" aria-label="Paste a problem, or search your work" aria-describedby="how" />
           {!q && <kbd>Ctrl V</kbd>}
         </div>
-        <button type="button" disabled={busy} onClick={() => start('board')}><Icon name="pen" size={18} />New board</button>
-        <button type="button" disabled={busy} onClick={() => start('lesson')}><Icon name="lesson" size={18} />New lesson</button>
       </form>
       <p id="how" className="how">
         {busy ? 'Opening…' : name ? <button type="button" className="link" onClick={() => void open({ name })}>Create an empty problem called “{name}”</button>
@@ -124,8 +124,6 @@ export function Home({ items, tools, notify, remove }: { items: Item[] | null; t
             return <button key={t} aria-pressed={tab === t} onClick={() => setTab(t)}>{label}{n > 0 && <span>{n}</span>}</button>
           })}
         </div>
-        <span className="grow" />
-        <button className="link" onClick={() => file.current!.click()}>Open a lesson file</button>
         <input ref={file} type="file" accept=".json,application/json" hidden onChange={e => { void importFile(e.target.files?.[0]); e.target.value = '' }} />
       </div>
 
@@ -155,6 +153,15 @@ export function Home({ items, tools, notify, remove }: { items: Item[] | null; t
         <p>{tools ? tools.length ? `Runs ${tools.map(t => t.label).join(', ')}` : 'No compilers found. Install GCC, Python, .NET or a JDK, then restart Heapstr.' : 'Looking for compilers…'}</p>
         <p>The <a href="https://github.com/jmerle/competitive-companion" target="_blank" rel="noreferrer">Competitive Companion</a> extension can send problems here too.</p>
       </footer>
+      </div>
+      <div className="home-dock">
+        <Dock label="Start something">
+          <Orb icon="pen" label="New board" text tint disabled={busy} onClick={() => start('board')} />
+          <Orb icon="lesson" label="New lesson" text tint disabled={busy} onClick={() => start('lesson')} />
+          <Orb icon="open" label="Open file" text tint onClick={() => file.current!.click()} />
+          <i />
+          <Orb icon={dark ? 'sun' : 'moon'} label={dark ? 'Light' : 'Dark'} text onClick={() => setTheme(dark ? 'light' : 'dark')} />
+        </Dock>
       </div>
     </main>
   )

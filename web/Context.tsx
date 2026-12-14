@@ -40,7 +40,7 @@ export function ContextStrip({ p, u, lang, open, setOpen }: { p: Problem; u: Und
   )
 }
 
-export function Setup({ p, u, patch, onClose }: { p: Problem; u: Understood; patch: (m: Partial<Meta>) => void; onClose: () => void }) {
+export function Setup({ p, u, patch, setChecker, onClose }: { p: Problem; u: Understood; patch: (m: Partial<Meta>) => void; setChecker: (c: Meta['checker']) => void; onClose: () => void }) {
   const [help, setHelp] = useState(false)
   const samples = p.tests.filter(t => t.input.length < 20_000)
   const status = useMemo(() => {
@@ -80,7 +80,7 @@ export function Setup({ p, u, patch, onClose }: { p: Problem; u: Understood; pat
       <div className="panel-col narrow">
         {num('timeLimit', 'Time limit (ms)')}
         {num('memoryLimit', 'Memory limit (MB)')}
-        <label>Compare answers<select value={p.checker} onChange={e => patch({ checker: e.target.value as Meta['checker'] })}><option value="tokens">Exactly</option><option value="float">Within 1e-6</option></select></label>
+        <label>Compare answers<select value={p.checker} onChange={e => setChecker(e.target.value as Meta['checker'])}><option value="tokens">Exactly</option><option value="float">Within 1e-6</option><option value="custom">With my checker</option></select></label>
         <button onClick={onClose}>Done</button>
       </div>
     </section>
