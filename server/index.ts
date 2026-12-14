@@ -1,0 +1,172 @@
+import { createReadStream, existsSync, statSync } from 'node:fs'
+import { createServer } from 'node:http'
+import type { IncomingMessage, ServerResponse } from 'node:http'
+import { extname, join, normalize, resolve, sep } from 'node:path'
+import type { Lang, Slot } from '../shared/types.ts'
+import { runTests, stress } from './judge.ts'
+import * as store from './store.ts'
+import { cleanup, listToolchains } from './toolchains.ts'
+
+const PORT = Number(process.env.PORT ?? 4700)
+// One of the ports Competitive Companion posts to out of the box.
+const IMPORT_PORT = Number(process.env.HEAPSTR_IMPORT_PORT ?? 10043)
+const DEV = process.argv.includes('--dev')
+const MAX_BODY = 64 * 2 ** 20
+
+class Bad extends Error {
+  status: number
+  constructor(status: number, message: string) { super(message); this.status = status }
+}
+
+const listeners = new Set<ServerResponse>()
+const broadcast = (data: unknown) => { for (const r of listeners) r.write(`data: ${JSON.stringify(data)}\n\n`) }
+
+async function body(req: IncomingMessage): Promise<any> {
+  const parts: Buffer[] = []
+  let size = 0
+  for await (const b of req) { size += b.length; if (size > MAX_BODY) throw new Bad(413, 'Too large'); parts.push(b) }
+  try { return JSON.parse(Buffer.concat(parts).toString() || '{}') } catch { throw new Bad(400, 'Expected JSON') }
+}
+const json = (res: ServerResponse, data: unknown, status = 200) => {
+  res.writeHead(status, { 'content-type': 'application/json', 'cache-control': 'no-store' })
+  res.end(JSON.stringify(data))
+}
+
+/**
+ * This server compiles and runs code, so no other website may talk to it.
+ * The Host check stops DNS rebinding; the Origin check stops cross-site requests.
+ */
+function guard(req: IncomingMessage) {
+  const hosts = [`localhost:${PORT}`, `127.0.0.1:${PORT}`]
+  if (!hosts.includes(req.headers.host ?? '')) throw new Bad(403, 'Forbidden')
+  const origin = req.headers.origin
+  if (origin && !hosts.some(h => origin === `http://${h}`)) throw new Bad(403, 'Forbidden')
+  const site = req.headers['sec-fetch-site']
+  if (site && site !== 'same-origin' && site !== 'none') throw new Bad(403, 'Forbidden')
+  if (req.method !== 'GET' && !(req.headers['content-type'] ?? '').startsWith('application/json')) throw new Bad(415, 'Expected JSON')
+}
+
+async function stream(res: ServerResponse, work: (emit: (e: unknown) => void, stopped: () => boolean) => Promise<void>) {
+  let closed = false
+  res.on('close', () => { closed = true })
+  res.writeHead(200, { 'content-type': 'application/x-ndjson', 'cache-control': 'no-store' })
+  const emit = (e: unknown) => { if (!closed) res.write(JSON.stringify(e) + '\n') }
+  try { await work(emit, () => closed) } catch (e) { emit({ type: 'error', message: (e as Error).message }) }
+  res.end()
+}
+
+const slotOf = (s: unknown): Slot => { if (!store.SLOTS.includes(s as Slot)) throw new Bad(400, 'Unknown slot'); return s as Slot }
+
+async function api(req: IncomingMessage, res: ServerResponse, path: string) {
+  guard(req)
+  const [, , a, id, sub, arg] = path.split('/').map(decodeURIComponent)
+  const is = (m: string) => req.method === m
+  if (a === 'toolchains' && is('GET')) return json(res, await listToolchains())
+  if (a === 'events' && is('GET')) {
+    res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store' })
+    res.write(': hello\n\n')
+    listeners.add(res)
+    res.on('close', () => listeners.delete(res))
+    return
+  }
+  if (a === 'trash' && id && is('POST')) return json(res, store.restore(id))
+  if (a === 'problems') {
+    if (!id) {
+      if (is('GET')) return json(res, store.list())
+      if (is('POST') && new URL(req.url!, 'http://x').searchParams.has('tidy')) { store.tidyFolders(); return json(res, store.list()) }
+      if (is('POST')) return json(res, store.create(await body(req)), 201)
+    } else if (!sub) {
+      if (is('GET')) return json(res, store.readProblem(id))
+      if (is('PATCH')) return json(res, store.patchMeta(id, await body(req)))
+      if (is('DELETE')) return json(res, { key: store.trash(id) })
+    } else if (sub === 'discard' && is('POST')) {
+      return json(res, { discarded: store.discardIfEmpty(id) })
+    } else if (sub === 'code' && is('PUT')) {
+      const b = await body(req)
+      if (!store.LANGS.includes(b.lang as Lang) || typeof b.text !== 'string') throw new Bad(400, 'Bad code update')
+      store.writeCode(id, slotOf(b.slot), b.lang, b.text)
+      return json(res, {})
+    } else if (sub === 'board' && is('PUT')) {
+      store.writeBoard(id, await body(req))
+      return json(res, {})
+    } else if (sub === 'statement' && is('PUT')) {
+      const b = await body(req)
+      if (typeof b.text !== 'string') throw new Bad(400, 'Bad statement')
+      store.writeStatement(id, b.text)
+      return json(res, {})
+    } else if (sub === 'tests') {
+      if (is('POST') || is('PUT')) {
+        const b = await body(req)
+        if (typeof b.input !== 'string' || typeof b.output !== 'string') throw new Bad(400, 'Bad test')
+        return json(res, store.writeTest(id, { id: is('PUT') ? arg : undefined, input: b.input, output: b.output, note: typeof b.note === 'string' ? b.note : undefined }))
+      }
+      if (is('DELETE') && arg) { store.deleteTest(id, arg); return json(res, {}) }
+    } else if (sub === 'run' && is('POST')) {
+      const b = await body(req)
+      const meta = store.readMeta(id)
+      const tests = store.readTests(id).filter(t => !Array.isArray(b.tests) || b.tests.includes(t.id))
+      return stream(res, (emit, stopped) => runTests(meta, slotOf(b.slot), tests, emit, stopped))
+    } else if (sub === 'stress' && is('POST')) {
+      const b = await body(req)
+      const meta = store.readMeta(id)
+      const total = Math.min(5000, Math.max(10, Number(b.total) || 300))
+      return stream(res, (emit, stopped) => stress(meta, total, emit, stopped))
+    }
+  }
+  throw new Bad(404, 'Not found')
+}
+
+const TYPES: Record<string, string> = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.woff2': 'font/woff2' }
+function serveStatic(res: ServerResponse, path: string) {
+  const dist = resolve('dist')
+  let file = normalize(join(dist, path))
+  if (!file.startsWith(dist + sep) || !existsSync(file) || statSync(file).isDirectory()) file = join(dist, 'index.html')
+  if (!existsSync(file)) return json(res, { error: 'Not built yet. Run "pnpm build", or use "pnpm dev".' }, 503)
+  res.writeHead(200, { 'content-type': TYPES[extname(file)] ?? 'application/octet-stream' })
+  createReadStream(file).pipe(res)
+}
+
+const server = createServer()
+const vite = DEV ? await (await import('vite')).createServer({ configFile: resolve('vite.config.ts'), server: { middlewareMode: true, hmr: { server } }, appType: 'spa' }) : null
+
+const onError = (res: ServerResponse, e: unknown) => {
+  const status = e instanceof Bad ? e.status : e instanceof store.NotFound ? 404 : 500
+  if (status === 500) console.error(e)
+  if (!res.headersSent) json(res, { error: (e as Error).message }, status)
+  else res.end()
+}
+
+server.on('request', (req, res) => {
+  const path = new URL(req.url ?? '/', 'http://x').pathname
+  if (path.startsWith('/api/')) api(req, res, path).catch(e => onError(res, e))
+  else if (vite) vite.middlewares(req, res)
+  else serveStatic(res, path)
+})
+
+// Imports arrive on their own port, which can only create problems and never runs anything.
+const importer = createServer((req, res) => {
+  const origin = req.headers.origin
+  const fromPage = origin && !/^(chrome|moz|safari-web)-extension:/.test(origin)
+  if (req.method !== 'POST' || fromPage) { res.writeHead(403); return void res.end() }
+  body(req).then(b => {
+    if (typeof b.name !== 'string' || !Array.isArray(b.tests)) throw new Bad(400, 'Not a problem')
+    const url = typeof b.url === 'string' && /^https?:\/\//.test(b.url) ? b.url : ''
+    const meta = store.create({ name: b.name, group: String(b.group ?? ''), url, timeLimit: b.timeLimit, memoryLimit: b.memoryLimit, tests: b.tests })
+    console.log(`Imported ${meta.name}`)
+    broadcast({ type: 'imported', id: meta.id })
+    json(res, {})
+  }).catch(e => onError(res, e))
+})
+importer.on('error', e => console.warn(`Problem import is off: ${(e as NodeJS.ErrnoException).code === 'EADDRINUSE' ? `port ${IMPORT_PORT} is in use` : e.message}`))
+
+server.on('error', e => { console.error(`Couldn't start on port ${PORT}: ${e.message}`); cleanup(); process.exit(1) })
+server.listen(PORT, '127.0.0.1', () => {
+  console.log(`Heapstr   http://localhost:${PORT}\nProblems  ${store.ROOT}`)
+  listToolchains().then(t => console.log(`Languages ${t.map(x => x.label).join(', ') || 'none found'}`))
+})
+importer.listen(IMPORT_PORT, '127.0.0.1')
+
+let closing = false
+const quit = () => { if (closing) return; closing = true; cleanup(); process.exit(0) }
+process.on('SIGINT', quit)
+process.on('SIGTERM', quit)

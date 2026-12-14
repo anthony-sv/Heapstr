@@ -1,0 +1,303 @@
+import { inferShape, parseShape, readInput } from '../../shared/shape.ts'
+import type { Case, Edge, Shape } from '../../shared/shape.ts'
+
+type Base = { id: string; x: number; y: number; /** came from a test, so the next test replaces it */ live?: boolean }
+export type ArrayObj = Base & { type: 'array'; name: string; cells: string[]; str: boolean; pointers: { name: string; i: number }[]; marks: number[] }
+export type Node = { id: number; x: number; y: number }
+export type GEdge = { a: number; b: number; w?: string }
+export type GraphObj = Base & { type: 'graph'; name: string; directed: boolean; nodes: Node[]; edges: GEdge[]; root?: number }
+export type GridObj = Base & { type: 'grid'; name: string; rows: string[][]; nums: boolean; fields?: string[]; palette: string; marks: string[] }
+type Dim = 'length' | 'rows' | 'cols' | 'nodes' | 'edges'
+export type Link = { id: string; dim: Dim }
+/** `links` ties a size such as n to the objects it measures, so it can't drift from them. */
+export type VarsObj = Base & { type: 'vars'; vars: [string, string][]; links?: Record<string, Link[]> }
+export type TextObj = Base & { type: 'text'; text: string }
+export type StrokeObj = Base & { type: 'stroke'; points: number[][]; color: string }
+export type Obj = ArrayObj | GraphObj | GridObj | VarsObj | TextObj | StrokeObj
+export type View = { x: number; y: number; z: number }
+export type BoardData = { objs: Obj[]; view: View }
+
+export const CELL = 42
+export const R = 19
+export const uid = () => Math.random().toString(36).slice(2, 10)
+export const emptyBoard = (): BoardData => ({ objs: [], view: { x: 90, y: 110, z: 1 } })
+
+export function box(o: Obj): { x: number; y: number; w: number; h: number } {
+  switch (o.type) {
+    case 'array': return { x: o.x, y: o.y, w: Math.max(1, o.cells.length) * CELL, h: CELL + 24 + (o.pointers.length ? 34 : 0) }
+    case 'grid': return { x: o.x, y: o.y, w: (o.rows[0]?.length ?? 1) * CELL, h: o.rows.length * CELL }
+    case 'vars': return { x: o.x, y: o.y, w: o.vars.length * 84, h: 36 }
+    case 'text': { const l = o.text.split('\n'); return { x: o.x, y: o.y, w: Math.max(...l.map(s => s.length), 4) * 10, h: l.length * 26 } }
+    case 'graph': {
+      const xs = o.nodes.map(n => n.x), ys = o.nodes.map(n => n.y)
+      if (!xs.length) return { x: o.x, y: o.y, w: 80, h: 40 }
+      const l = Math.min(...xs) - R, t = Math.min(...ys) - R
+      return { x: o.x + l, y: o.y + t, w: Math.max(...xs) + R - l, h: Math.max(...ys) + R - t }
+    }
+    case 'stroke': {
+      const xs = o.points.map(p => p[0]!), ys = o.points.map(p => p[1]!)
+      const l = Math.min(...xs), t = Math.min(...ys)
+      return { x: o.x + l, y: o.y + t, w: Math.max(...xs) - l, h: Math.max(...ys) - t }
+    }
+  }
+}
+
+export function bounds(objs: Obj[], size: typeof box = box) {
+  if (!objs.length) return null
+  const b = objs.map(size)
+  const x = Math.min(...b.map(q => q.x)), y = Math.min(...b.map(q => q.y))
+  return { x, y, w: Math.max(...b.map(q => q.x + q.w)) - x, h: Math.max(...b.map(q => q.y + q.h)) - y }
+}
+
+// ---- graph layout and facts ----
+
+export type LayoutKind = 'tree' | 'circle' | 'spread'
+const adjacency = (nodes: Node[], edges: GEdge[], directed = false) => {
+  const adj = new Map<number, number[]>(nodes.map(n => [n.id, []]))
+  for (const e of edges) { adj.get(e.a)?.push(e.b); if (!directed) adj.get(e.b)?.push(e.a) }
+  return adj
+}
+
+export function layout(nodes: Node[], edges: GEdge[], kind: LayoutKind, root?: number): Node[] {
+  const n = nodes.length
+  if (!n) return nodes
+  const pos = new Map<number, [number, number]>()
+  if (kind === 'tree') {
+    const adj = adjacency(nodes, edges)
+    const seen = new Set<number>()
+    let nextX = 0
+    const place = (start: number) => {
+      // Iterative so a long path can't overflow the stack.
+      const order: [number, number][] = [[start, 0]]
+      const kids = new Map<number, number[]>()
+      seen.add(start)
+      for (let i = 0; i < order.length; i++) {
+        const [u, d] = order[i]!
+        const k = adj.get(u)!.filter(v => !seen.has(v) && seen.add(v))
+        kids.set(u, k)
+        for (const v of k) order.push([v, d + 1])
+      }
+      const depth = new Map(order)
+      const stack: [number, boolean][] = [[start, false]]
+      while (stack.length) {
+        const [u, done] = stack.pop()!
+        const k = kids.get(u)!
+        if (!k.length) pos.set(u, [nextX++ * 58, depth.get(u)! * 74])
+        else if (!done) { stack.push([u, true]); for (const v of [...k].reverse()) stack.push([v, false]) }
+        else pos.set(u, [(pos.get(k[0]!)![0] + pos.get(k.at(-1)!)![0]) / 2, depth.get(u)! * 74])
+      }
+      nextX += 0.4
+    }
+    if (root && adj.has(root)) place(root)
+    for (const v of nodes) if (!seen.has(v.id)) place(v.id)
+  } else {
+    const r = Math.max(70, (n * 56) / (2 * Math.PI))
+    const p = nodes.map((_, i): [number, number] => { const a = (i / n) * 2 * Math.PI - Math.PI / 2; return [r + r * Math.cos(a), r + r * Math.sin(a)] })
+    if (kind === 'spread') {
+      const at = new Map(nodes.map((v, i) => [v.id, i]))
+      const k = 92
+      for (let it = 0; it < 260; it++) {
+        const t = 24 * (1 - it / 260) + 0.5
+        const f = p.map(() => [0, 0] as [number, number])
+        for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) {
+          const dx = p[i]![0] - p[j]![0] || 0.1, dy = p[i]![1] - p[j]![1] || 0.1
+          const d = Math.max(1, Math.hypot(dx, dy)), s = (k * k) / (d * d)
+          f[i]![0] += dx * s; f[i]![1] += dy * s; f[j]![0] -= dx * s; f[j]![1] -= dy * s
+        }
+        for (const e of edges) {
+          const i = at.get(e.a), j = at.get(e.b)
+          if (i === undefined || j === undefined || i === j) continue
+          const dx = p[i]![0] - p[j]![0], dy = p[i]![1] - p[j]![1], s = Math.hypot(dx, dy) / k
+          f[i]![0] -= dx * s; f[i]![1] -= dy * s; f[j]![0] += dx * s; f[j]![1] += dy * s
+        }
+        const cx = p.reduce((s, q) => s + q[0], 0) / n, cy = p.reduce((s, q) => s + q[1], 0) / n
+        for (let i = 0; i < n; i++) {
+          f[i]![0] += (cx - p[i]![0]) * 0.4; f[i]![1] += (cy - p[i]![1]) * 0.4
+          const d = Math.max(1, Math.hypot(...f[i]!))
+          p[i]![0] += (f[i]![0] / d) * Math.min(d, t); p[i]![1] += (f[i]![1] / d) * Math.min(d, t)
+        }
+      }
+    }
+    nodes.forEach((v, i) => pos.set(v.id, p[i]!))
+  }
+  const l = Math.min(...[...pos.values()].map(q => q[0])), t = Math.min(...[...pos.values()].map(q => q[1]))
+  return nodes.map(v => ({ id: v.id, x: pos.get(v.id)![0] - l + R, y: pos.get(v.id)![1] - t + R }))
+}
+
+export function distances(g: GraphObj, from: number): Map<number, number> {
+  const adj = adjacency(g.nodes, g.edges, g.directed)
+  const d = new Map([[from, 0]])
+  const q = [from]
+  for (const u of q) for (const v of adj.get(u) ?? []) if (!d.has(v)) { d.set(v, d.get(u)! + 1); q.push(v) }
+  return d
+}
+
+export function graphFacts(g: GraphObj): string[] {
+  const n = g.nodes.length, m = g.edges.length
+  const und = { ...g, directed: false }
+  const seen = new Set<number>()
+  let parts = 0, bipartite = true
+  for (const v of g.nodes) if (!seen.has(v.id)) {
+    parts++
+    const d = distances(und, v.id)
+    d.forEach((_, k) => seen.add(k))
+    for (const e of g.edges) if (d.has(e.a) && d.get(e.a)! % 2 === d.get(e.b)! % 2) bipartite = false
+  }
+  const out = [`${n} nodes`, `${m} edges`]
+  const tree = parts === 1 && m === n - 1
+  if (tree && !g.directed) {
+    const far = (s: number) => [...distances(und, s)].reduce((a, b) => (b[1] > a[1] ? b : a))
+    out.push('tree', `diameter ${n ? far(far(g.nodes[0]!.id)[0])[1] : 0}`)
+  } else {
+    if (n) out.push(parts === 1 ? 'connected' : `${parts} components`)
+    if (g.directed) {
+      const deg = new Map(g.nodes.map(v => [v.id, 0]))
+      for (const e of g.edges) deg.set(e.b, (deg.get(e.b) ?? 0) + 1)
+      const q = [...deg].filter(x => !x[1]).map(x => x[0])
+      for (const u of q) for (const e of g.edges) if (e.a === u) { deg.set(e.b, deg.get(e.b)! - 1); if (!deg.get(e.b)) q.push(e.b) }
+      out.push(q.length === n ? 'acyclic' : 'has a cycle')
+    } else if (m) out.push(bipartite ? 'bipartite' : 'has an odd cycle')
+  }
+  return out
+}
+
+const ints = (cells: string[]): bigint[] | null => (cells.length && cells.every(c => /^-?\d+$/.test(c)) ? cells.map(BigInt) : null)
+export function arrayFacts(a: ArrayObj): string[] {
+  const v = a.str ? null : ints(a.cells)
+  if (!v) return [`length ${a.cells.length}`, `${new Set(a.cells).size} distinct`]
+  const set = new Set(v)
+  let mex = 0n
+  while (set.has(mex)) mex++
+  const out = [`n ${v.length}`, `sum ${v.reduce((x, y) => x + y, 0n)}`, `min ${v.reduce((x, y) => (x < y ? x : y))}`, `max ${v.reduce((x, y) => (x > y ? x : y))}`, `mex ${mex}`]
+  if (v.every(x => x >= 0n)) out.push(`xor ${v.reduce((x, y) => x ^ y, 0n)}`)
+  let inv = 0
+  for (let i = 0; i < v.length; i++) for (let j = i + 1; j < v.length; j++) if (v[i]! > v[j]!) inv++
+  out.push(`inversions ${inv}`)
+  return out
+}
+export const sortCells = (cells: string[]) => {
+  const v = ints(cells)
+  return v ? v.sort((a, b) => (a < b ? -1 : a > b ? 1 : 0)).map(String) : [...cells].sort()
+}
+export const prefixSums = (cells: string[]): string[] | null => {
+  let s = 0n
+  return ints(cells)?.map(x => String((s += x))) ?? null
+}
+
+// ---- test input <-> board ----
+
+const MAX = { cells: 120, nodes: 80, side: 40 }
+
+function measure(o: Obj, dim: Dim): number | null {
+  if (o.type === 'array') return dim === 'length' ? o.cells.length : null
+  if (o.type === 'grid') return dim === 'rows' ? o.rows.length : dim === 'cols' ? o.rows[0]?.length ?? 0 : null
+  if (o.type === 'graph') return dim === 'nodes' ? o.nodes.length : dim === 'edges' ? o.edges.length : null
+  return null
+}
+
+/** Updates linked sizes after an edit, and drops them once everything they measured is gone. */
+export function syncSizes(objs: Obj[]): Obj[] {
+  if (!objs.some(o => o.type === 'vars' && o.links)) return objs
+  const at = new Map(objs.map(o => [o.id, o]))
+  return objs.flatMap((o): Obj[] => {
+    if (o.type !== 'vars' || !o.links) return [o]
+    const vars = o.vars.flatMap(([name, v]): [string, string][] => {
+      const links = o.links![name]
+      if (!links) return [[name, v]]
+      const link = links.find(l => at.has(l.id))
+      return link ? [[name, String(measure(at.get(link.id)!, link.dim) ?? v)]] : []
+    })
+    return vars.length ? [{ ...o, vars }] : []
+  })
+}
+
+function sizeLinks(shape: Shape, objs: Obj[]): Record<string, Link[]> {
+  const out: Record<string, Link[]> = {}
+  for (const it of shape.items) {
+    if (it.k === 'scalars') continue
+    const o = objs.find(q => 'name' in q && q.name === it.name)
+    if (!o) continue
+    const dims: [string | null, Dim][] = it.k === 'array' || it.k === 'str' ? [[it.len, 'length']] : it.k === 'matrix' || it.k === 'grid' ? [[it.rows, 'rows'], [it.cols, 'cols']] :
+      it.k === 'rows' ? [[it.count, 'rows']] : it.k === 'graph' ? [[it.n, 'nodes'], [it.m, 'edges']] : [[it.n, 'nodes']]
+    for (const [name, dim] of dims) if (name && /^[A-Za-z]\w*$/.test(name)) (out[name] ??= []).push({ id: o.id, dim })
+  }
+  return out
+}
+
+/** Throws with a readable reason when the case is too large to draw. */
+export function caseToObjs(c: Case, at: { x: number; y: number }, live: boolean, shape?: Shape): Obj[] {
+  const out: Obj[] = []
+  let y = at.y
+  const base = () => ({ id: uid(), x: at.x, y, ...(live ? { live } : {}) })
+  const push = (o: Obj, gap = 64) => { out.push(o); const b = box(o); y = b.y + b.h + gap }
+  const big = (what: string) => { throw new Error(`Too big to draw: ${what}. Try a small generated test.`) }
+  const vars = Object.entries(c).flatMap(([k, v]): [string, string][] => (v.k === 'num' ? [[k, String(v.v)]] : []))
+  if (vars.length) push({ ...base(), type: 'vars', vars }, 48)
+  for (const [name, v] of Object.entries(c)) {
+    if (v.k === 'array' || v.k === 'str') {
+      if (v.v.length > MAX.cells) big(`${name} has ${v.v.length.toLocaleString('en')} elements`)
+      push({ ...base(), type: 'array', name, str: v.k === 'str', cells: v.k === 'str' ? [...v.v] : v.v.map(String), pointers: [], marks: [] })
+    } else if (v.k === 'matrix' || v.k === 'grid') {
+      if (v.v.length > MAX.side || (v.v[0]?.length ?? 0) > MAX.side) big(`${name} is ${v.v.length}×${v.v[0]?.length ?? 0}`)
+      const rows = v.k === 'grid' ? v.v.map(r => [...r]) : v.v.map(r => r.map(String))
+      const palette = v.k === 'grid' ? [...new Set([...'.#', ...v.v.join('')])].slice(0, 8).join('') : ''
+      push({ ...base(), type: 'grid', name, rows, nums: v.k === 'matrix', fields: v.k === 'matrix' ? v.fields : undefined, palette, marks: [] })
+    } else if (v.k === 'graph') {
+      if (v.n > MAX.nodes) big(`the graph has ${v.n.toLocaleString('en')} nodes`)
+      const edges = v.edges.map((e): GEdge => (e[2] === undefined ? { a: e[0], b: e[1] } : { a: e[0], b: e[1], w: String(e[2]) }))
+      const nodes = Array.from({ length: v.n }, (_, i) => ({ id: i + 1, x: 0, y: 0 }))
+      const g: GraphObj = { ...base(), type: 'graph', name, directed: v.directed, nodes, edges }
+      const isTree = edges.length === v.n - 1 && distances({ ...g, directed: false }, 1).size === v.n
+      g.nodes = layout(nodes, edges, isTree ? 'tree' : 'spread', 1)
+      push(g)
+    }
+  }
+  if (shape && out[0]?.type === 'vars') out[0].links = sizeLinks(shape, out)
+  return out
+}
+
+/** Collects the named objects back into a case. Anything missing is reported by writeInput. */
+export function objsToCase(objs: Obj[]): Case {
+  const c: Case = {}
+  const int = (s: string, where: string) => { if (!/^-?\d+$/.test(s)) throw new Error(`${where} contains "${s}", which isn't an integer`); return BigInt(s) }
+  // Objects from the test win over your own copies with the same name.
+  for (const o of [...objs].sort((a, b) => Number(!!b.live) - Number(!!a.live))) {
+    if (o.type === 'vars') { for (const [k, v] of o.vars) c[k] ??= { k: 'num', v: int(v, k) } }
+    else if (o.type === 'array') c[o.name] ??= o.str ? { k: 'str', v: o.cells.join('') } : { k: 'array', v: o.cells.map(x => int(x, o.name)) }
+    else if (o.type === 'grid') c[o.name] ??= o.nums ? { k: 'matrix', v: o.rows.map(r => r.map(x => int(x, o.name))), fields: o.fields } : { k: 'grid', v: o.rows.map(r => r.join('')) }
+    else if (o.type === 'graph') c[o.name] ??= {
+      k: 'graph', n: o.nodes.length, directed: o.directed,
+      edges: o.edges.map((e): Edge => (e.w === undefined ? [e.a, e.b] : [e.a, e.b, int(e.w, 'An edge weight')])),
+    }
+  }
+  return c
+}
+
+/** Turns pasted text into live objects where it can, or plain text where it can't. */
+export function textToObjs(text: string, at: { x: number; y: number }): Obj[] {
+  const plain = (): Obj[] => [{ id: uid(), ...at, type: 'text', text: text.trim() }]
+  const lines = text.trim().split(/\r?\n/).map(l => l.trim()).filter(Boolean)
+  if (!lines.length || text.length > 20_000) return []
+  const toks = lines.map(l => l.split(/[\s,]+/).filter(Boolean))
+  const isInts = toks.every(l => l.every(t => /^-?\d+$/.test(t)))
+  const tryShape = (shape: Shape, src: string) => { try { return caseToObjs(readInput(shape, src)[0] ?? {}, at, false, shape) } catch { return null } }
+  if (isInts && lines.length === 1 && toks[0]!.length > 1) return caseToObjs({ a: { k: 'array', v: toks[0]!.map(BigInt) } }, at, false)
+  if (!isInts && lines.length > 1 && lines.every(l => l.length === lines[0]!.length && !/\s/.test(l)) && lines[0]!.length <= MAX.side && lines.length <= MAX.side)
+    return caseToObjs({ g: { k: 'grid', v: lines } }, at, false)
+  const even = isInts && lines.length > 1 && toks.every(l => l.length === toks[0]!.length)
+  const guess = even && toks[0]!.length > 2 ? null : inferShape([text], '')
+  const shape = guess && parseShape(guess)
+  // Plain rows are too weak a guess here; a bare edge list would often match by accident.
+  if (shape && shape.items.some(i => i.k !== 'scalars') && !shape.items.some(i => i.k === 'rows')) {
+    const made = tryShape(shape, text)
+    if (made?.length) return made
+  }
+  const w = toks[0]!.length
+  if (even) {
+    const v = toks.map(l => l.map(Number))
+    if (w === 2 && v.every(([a, b]) => a! > 0 && b! > 0 && a! <= 80 && b! <= 80 && a !== b))
+      return caseToObjs({ edges: { k: 'graph', n: Math.max(...v.flat()), directed: false, edges: v.map(([a, b]): Edge => [a!, b!]) } }, at, false)
+    return caseToObjs({ g: { k: 'matrix', v: toks.map(l => l.map(BigInt)) } }, at, false)
+  }
+  return plain()
+}

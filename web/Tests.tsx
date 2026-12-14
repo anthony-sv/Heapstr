@@ -1,0 +1,86 @@
+import { useState } from 'react'
+import type { Preset } from '../shared/generate.ts'
+import type { RunResult, StressEvent, Test } from '../shared/types.ts'
+
+export type Failure = Extract<StressEvent, { type: 'failure' }>
+export type StressState = { status: string; share?: number; failure?: Failure; clean?: number } | null
+export const VERDICT = { AC: 'Accepted', WA: 'Wrong answer', TLE: 'Too slow', RE: 'Runtime error', RAN: 'Finished' }
+const BIG = 20_000
+
+function Diff({ got, want }: { got: string; want: string }) {
+  const g = got.trimEnd().split('\n'), w = want.trimEnd().split('\n')
+  const same = (i: number) => (g[i] ?? '').trim().split(/\s+/).join(' ') === (w[i] ?? '').trim().split(/\s+/).join(' ')
+  const show = (lines: string[]) => <pre>{lines.slice(0, 400).map((l, i) => <span key={i} className={same(i) ? '' : 'off'}>{l || ' '}{'\n'}</span>)}{lines.length > 400 && '…'}</pre>
+  return <><Field label="Expected">{show(w)}</Field><Field label="Your output">{got.trim() ? show(g) : <pre className="quiet">No output</pre>}</Field></>
+}
+const Field = ({ label, children }: { label: string; children: React.ReactNode }) => <div className="field"><span>{label}</span>{children}</div>
+const Big = ({ text }: { text: string }) => <pre>{text.slice(0, 1500)}{text.length > 1500 && <em>{`\n… ${(text.length / 1024).toFixed(0)} KB in total`}</em>}</pre>
+
+export function StressView({ s, onShow, onSave, onClose }: { s: NonNullable<StressState>; onShow: () => void; onSave: () => void; onClose: () => void }) {
+  const f = s.failure
+  return (
+    <div className="stress">
+      <div className="row">
+        <strong className={f ? 'bad' : s.clean ? 'good' : ''}>{f ? `${VERDICT[f.verdict]}, found on round ${f.foundAt}` : s.clean ? `No difference in ${s.clean} rounds` : s.status}</strong>
+        <span className="grow" />
+        {f && <><button className="primary" onClick={onShow}>Show on board</button><button onClick={onSave}>Save as test</button></>}
+        {(f || s.clean) && <button onClick={onClose}>Close</button>}
+      </div>
+      {s.share !== undefined && !f && !s.clean && <progress value={s.share} max={1} aria-label="Stress test progress" />}
+      {f && <div className="io"><Field label="Input"><pre>{f.input}</pre></Field><Diff got={f.actual} want={f.expected} />{f.stderr && <Field label="Error"><pre className="bad">{f.stderr}</pre></Field>}</div>}
+    </div>
+  )
+}
+
+export function Tests({ tests, results, selected, select, save, add, remove, show, fill, presets, onPreset, canFill, busy, lead, summary, children }: {
+  tests: Test[]; results: Record<string, RunResult>; selected: string | null; select: (id: string) => void; save: (t: Test) => void; add: () => void
+  remove: (id: string) => void; show: (t: Test) => void; fill: (t: Test) => void; presets: Preset[] | null; onPreset: (p: Preset) => void; canFill: boolean; busy: boolean
+  /** tabs shown before the tests, and what they display; without children the selected test is shown */
+  lead: React.ReactNode; summary: React.ReactNode; children: React.ReactNode
+}) {
+  const [menu, setMenu] = useState(false)
+  const t = tests.find(x => x.id === selected) ?? tests[0]
+  const r = t && results[t.id]
+  return (
+    <div className="tests">
+      <div className="tabs">
+        {lead}
+        {tests.map(x => {
+          const v = results[x.id]
+          return <button key={x.id} className={`tab${!children && x === t ? ' on' : ''}`} aria-pressed={!children && x === t} data-v={v?.verdict} title={[x.note, v && `${VERDICT[v.verdict]}, ${v.ms} ms`].filter(Boolean).join(' · ')} onClick={() => select(x.id)}>{x.id.replace(/^0/, '')}{v && <i>{v.verdict === 'RAN' ? `${v.ms} ms` : v.verdict}</i>}</button>
+        })}
+        <button className="tab" onClick={add}>+ Test</button>
+        <div className="pop-anchor">
+          <button className={`tab${menu ? ' on' : ''}`} aria-expanded={menu} onClick={() => setMenu(!menu)}>Generate</button>
+          {menu && (
+            <div className="pop generate">
+              {presets ? presets.map(p => <button key={p.id} onClick={() => { onPreset(p); setMenu(false) }}><strong>{p.label}</strong><span>{p.why}</span></button>)
+                : <p>Describe the input format under Constraints, and Heapstr can generate tests for it.</p>}
+            </div>
+          )}
+        </div>
+        <span className="grow" />
+        {summary}
+      </div>
+      <div className="pane">{children ?? (t ? (
+        <div className="detail" key={t.id}>
+          <div className="row">
+            {r ? <strong className={r.verdict === 'AC' ? 'good' : r.verdict === 'RAN' ? '' : 'bad'}>{VERDICT[r.verdict]} <span className="quiet">{r.ms} ms</span></strong> : <span className="quiet">{t.note ?? 'Not run yet'}</span>}
+            <span className="grow" />
+            <button onClick={() => show(t)}>Show on board</button>
+            {!t.output.trim() && canFill && <button disabled={busy} onClick={() => fill(t)}>Answer from brute force</button>}
+            <button onClick={() => remove(t.id)}>Delete</button>
+          </div>
+          <div className="io">
+            <Field label="Input">{t.input.length > BIG ? <Big text={t.input} /> : <textarea spellCheck={false} aria-label="Input" value={t.input} onChange={e => save({ ...t, input: e.target.value })} />}</Field>
+            {r?.verdict === 'WA' ? <Diff got={r.output} want={t.output} /> : <>
+              <Field label="Expected">{t.output.length > BIG ? <Big text={t.output} /> : <textarea spellCheck={false} aria-label="Expected" value={t.output} placeholder="Unknown" onChange={e => save({ ...t, output: e.target.value })} />}</Field>
+              {r && <Field label="Your output"><Big text={r.output} /></Field>}
+            </>}
+            {r?.stderr && <Field label={r.verdict === 'RE' ? 'Error' : 'stderr'}><pre className={r.verdict === 'RE' ? 'bad' : ''}>{r.stderr}</pre></Field>}
+          </div>
+        </div>
+      ) : <p className="quiet pad">No tests yet. Add one from the statement, or generate some.</p>)}</div>
+    </div>
+  )
+}

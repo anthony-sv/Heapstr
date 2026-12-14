@@ -1,0 +1,187 @@
+import { createHash } from 'node:crypto'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { dirname, join } from 'node:path'
+import type { Lang, Toolchain } from '../shared/types.ts'
+import { exec, WslShell } from './exec.ts'
+import type { ExecResult } from './exec.ts'
+
+type RunOptions = { input: string; timeout: number; memoryMb: number }
+export type Program = { run(o: RunOptions): Promise<ExecResult> }
+export type Built = { ok: true; program: Program } | { ok: false; log: string }
+type Impl = Toolchain & { build(source: string, dir: string): Promise<Built> }
+
+const work = mkdtempSync(join(tmpdir(), 'heapstr-'))
+const wsl = new WslShell()
+const win = process.platform === 'win32'
+const COMPILE_MS = 60_000
+
+const first = (s: string) => s.trim().split(/\r?\n/)[0] ?? ''
+const quick = (cmd: string, args: string[], timeout = 15_000) => exec(cmd, args, { timeout })
+const which = async (cmd: string) => {
+  const r = await quick(win ? 'where.exe' : 'which', [cmd])
+  return r.exit === 0 ? r.stdout.trim().split(/\r?\n/).filter(p => !p.includes('WindowsApps'))[0] ?? null : null
+}
+const native = (cmd: string, args: (o: RunOptions) => string[], cwd: string): Program => ({
+  run: o => exec(cmd, args(o), { cwd, input: o.input, timeout: o.timeout }),
+})
+const fail = (r: ExecResult): Built => ({ ok: false, log: (r.timedOut ? 'The compiler took too long.\n' : '') + (r.stderr + r.stdout).trim() })
+
+async function nativeGcc(): Promise<Impl | null> {
+  const gpp = await which('g++')
+  if (!gpp) return null
+  const v = first((await quick(gpp, ['-dumpfullversion'])).stdout)
+  return {
+    id: 'gcc', lang: 'cpp', label: `C++23 · GCC ${v}`,
+    async build(source, dir) {
+      writeFileSync(join(dir, 'main.cpp'), source)
+      const exe = join(dir, win ? 'main.exe' : 'main')
+      const r = await exec(gpp, ['-std=gnu++23', '-O2', '-Wall', '-Wextra', ...(win ? ['-Wl,--stack,268435456'] : []), '-o', exe, 'main.cpp'], { cwd: dir, timeout: COMPILE_MS })
+      return r.exit === 0 ? { ok: true, program: native(exe, () => [], dir) } : fail(r)
+    },
+  }
+}
+
+async function wslGcc(): Promise<Impl | null> {
+  if (!win || !(await which('wsl'))) return null
+  // Highest versioned g++ wins, so an installed g++-14 beats a default g++ 13.
+  const probe = await quick('wsl.exe', ['-e', 'bash', '-c', 'for g in $(ls /usr/bin/g++-[0-9]* 2>/dev/null | sort -t- -k2 -nr) g++; do command -v $g >/dev/null && echo "$g $($g -dumpfullversion)" && break; done'], 40_000)
+  const [gpp, v] = first(probe.stdout).split(' ')
+  if (probe.exit !== 0 || !gpp || !v) return null
+  return {
+    id: 'wsl-gcc', lang: 'cpp', label: `C++23 · GCC ${v} (WSL)`,
+    async build(source) {
+      const id = createHash('sha1').update(source).digest('hex').slice(0, 16)
+      const r = await wsl.run(id, `${gpp} -std=gnu++23 -O2 -Wall -Wextra -fdiagnostics-color=never -o main main.cpp`, { timeout: COMPILE_MS, file: ['main.cpp', source] })
+      if (r.exit !== 0) return fail(r)
+      return { ok: true, program: { run: o => wsl.run(id, './main', o) } }
+    },
+  }
+}
+
+async function msvc(): Promise<Impl | null> {
+  const vswhere = join(process.env['ProgramFiles(x86)'] ?? '', 'Microsoft Visual Studio', 'Installer', 'vswhere.exe')
+  if (!win || !existsSync(vswhere)) return null
+  const r = await quick(vswhere, ['-latest', '-prerelease', '-products', '*', '-requires', 'Microsoft.VisualStudio.Component.VC.Tools.x86.x64', '-property', 'installationPath'])
+  const vcvars = join(first(r.stdout), 'VC', 'Auxiliary', 'Build', 'vcvars64.bat')
+  if (!r.stdout.trim() || !existsSync(vcvars)) return null
+  // vcvars64 is slow, so capture the environment it produces once.
+  let env: Promise<NodeJS.ProcessEnv> | null = null
+  const load = async () => {
+    const bat = join(work, 'vcenv.bat')
+    writeFileSync(bat, `@call "${vcvars}" >nul\r\n@set\r\n`)
+    const out = (await exec('cmd.exe', ['/d', '/c', bat], { timeout: 60_000 })).stdout
+    return Object.fromEntries(out.split(/\r?\n/).flatMap(l => { const i = l.indexOf('='); return i > 0 ? [[l.slice(0, i), l.slice(i + 1)]] : [] }))
+  }
+  return {
+    id: 'msvc', lang: 'cpp', label: 'C++23 · Visual Studio',
+    async build(source, dir) {
+      const e = await (env ??= load())
+      writeFileSync(join(dir, 'main.cpp'), source)
+      const path = (e.Path ?? e.PATH ?? '').split(';')
+      const cl = path.map(p => join(p, 'cl.exe')).find(p => existsSync(p))
+      if (!cl) { env = null; return { ok: false, log: 'cl.exe was not found in the Visual Studio environment.' } }
+      const c = await exec(cl, ['/nologo', '/std:c++latest', '/O2', '/EHsc', '/W3', '/utf-8', '/Fe:main.exe', 'main.cpp', '/link', '/STACK:268435456'], { cwd: dir, env: e, timeout: COMPILE_MS })
+      if (c.exit === 0) return { ok: true, program: native(join(dir, 'main.exe'), () => [], dir) }
+      const bad = fail(c)
+      if (!bad.ok && bad.log.includes('bits/stdc++.h')) bad.log = 'Visual Studio has no <bits/stdc++.h>. Switch to GCC, or include the headers you need.\n\n' + bad.log
+      return bad
+    },
+  }
+}
+
+async function python(): Promise<Impl | null> {
+  const exe = (await which('python')) ?? (await which('python3'))
+  if (!exe) return null
+  const v = first((await quick(exe, ['--version'])).stdout).replace('Python ', '')
+  return {
+    id: 'python', lang: 'python', label: `Python ${v}`,
+    async build(source, dir) {
+      writeFileSync(join(dir, 'main.py'), source)
+      const c = await exec(exe, ['-m', 'py_compile', 'main.py'], { cwd: dir, timeout: COMPILE_MS })
+      return c.exit === 0 ? { ok: true, program: native(exe, () => ['main.py'], dir) } : fail(c)
+    },
+  }
+}
+
+async function csharp(): Promise<Impl | null> {
+  const dotnet = await which('dotnet')
+  if (!dotnet) return null
+  const sdks = (await quick(dotnet, ['--list-sdks'])).stdout.trim().split(/\r?\n/).flatMap(l => { const m = /^(\S+) \[(.+)\]$/.exec(l); return m ? [{ v: m[1]!, dir: join(m[2]!, m[1]!) }] : [] })
+  const runtimes = (await quick(dotnet, ['--list-runtimes'])).stdout.split(/\r?\n/).flatMap(l => { const m = /^Microsoft\.NETCore\.App (\S+) \[(.+)\]$/.exec(l); return m ? [{ v: m[1]!, dir: join(m[2]!, m[1]!) }] : [] })
+  const sdk = sdks.filter(s => existsSync(join(s.dir, 'Roslyn', 'bincore', 'csc.dll'))).at(-1)
+  const rt = sdk && (runtimes.filter(r => r.v.split('.')[0] === sdk.v.split('.')[0]).at(-1) ?? runtimes.at(-1))
+  if (!sdk || !rt) return null
+  const major = rt.v.split('.')[0]
+  // Calling csc directly avoids MSBuild and restore, which add seconds to every run.
+  const refsIn = join(dirname(dirname(sdk.dir)), 'packs', 'Microsoft.NETCore.App.Ref')
+  const pack = existsSync(refsIn) ? readdirSync(refsIn).filter(d => d.split('.')[0] === major).at(-1) : undefined
+  const refDir = pack ? join(refsIn, pack, 'ref', `net${major}.0`) : rt.dir
+  const refs = readdirSync(refDir).filter(f => /^(System|Microsoft|mscorlib|netstandard).*\.dll$/.test(f) && !/Native/.test(f)).map(f => `/r:"${join(refDir, f)}"`)
+  return {
+    id: 'dotnet', lang: 'csharp', label: `C# · .NET ${major}`,
+    async build(source, dir) {
+      writeFileSync(join(dir, 'main.cs'), source)
+      writeFileSync(join(dir, 'usings.cs'), ['System', 'System.Collections.Generic', 'System.IO', 'System.Linq', 'System.Text'].map(n => `global using global::${n};`).join('\n'))
+      writeFileSync(join(dir, 'refs.rsp'), refs.join('\n'))
+      writeFileSync(join(dir, 'main.runtimeconfig.json'), JSON.stringify({ runtimeOptions: { tfm: `net${major}.0`, framework: { name: 'Microsoft.NETCore.App', version: rt.v }, configProperties: { 'System.Globalization.Invariant': true } } }))
+      const c = await exec(dotnet, [join(sdk.dir, 'Roslyn', 'bincore', 'csc.dll'), '/nologo', '/noconfig', '/o+', '/unsafe+', '/nullable-', '/langversion:latest', '/out:main.dll', '@refs.rsp', 'main.cs', 'usings.cs'], { cwd: dir, timeout: COMPILE_MS })
+      return c.exit === 0 ? { ok: true, program: native(dotnet, () => ['main.dll'], dir) } : fail(c)
+    },
+  }
+}
+
+async function java(): Promise<Impl | null> {
+  const shim = await which('java')
+  if (!shim) return null
+  // The javapath launcher starts a second process; use the real binary for honest timings.
+  const info = (await quick(shim, ['-XshowSettings:properties', '-version'])).stderr
+  const home = /java\.home = (.+)/.exec(info)?.[1]?.trim()
+  const bin = (n: string) => join(home ?? '', 'bin', win ? `${n}.exe` : n)
+  if (!home || !existsSync(bin('javac'))) return null
+  const v = /java\.version = (\S+)/.exec(info)?.[1]
+  return {
+    id: 'java', lang: 'java', label: `Java ${v}`,
+    async build(source, dir) {
+      const name = /public\s+(?:final\s+)?class\s+(\w+)/.exec(source)?.[1] ?? /class\s+(\w+)[^{]*\{(?=[\s\S]*static\s+void\s+main)/.exec(source)?.[1] ?? 'Main'
+      writeFileSync(join(dir, `${name}.java`), source)
+      const c = await exec(bin('javac'), ['-encoding', 'UTF-8', '-d', '.', `${name}.java`], { cwd: dir, timeout: COMPILE_MS })
+      return c.exit === 0 ? { ok: true, program: native(bin('java'), o => [`-Xmx${o.memoryMb}m`, '-Xss64m', '-XX:+UseSerialGC', '-XX:TieredStopAtLevel=4', '-cp', '.', name], dir) } : fail(c)
+    },
+  }
+}
+
+let found: Promise<Impl[]> | null = null
+const impls = () => (found ??= Promise.all([nativeGcc(), wslGcc(), msvc(), python(), csharp(), java()].map(p => p.catch(() => null))).then(l => l.filter(x => x !== null)))
+
+export const listToolchains = async (): Promise<Toolchain[]> => (await impls()).map(({ id, lang, label }) => ({ id, lang, label }))
+
+const cache = new Map<string, { built: Built; dir: string }>()
+
+/** Compiles, reusing the last builds so rerunning unchanged code is instant. */
+export async function build(id: string, source: string): Promise<Built> {
+  const tc = (await impls()).find(t => t.id === id)
+  if (!tc) return { ok: false, log: `The "${id}" toolchain isn't installed on this machine.` }
+  const key = createHash('sha1').update(id + '\0' + source).digest('hex')
+  const hit = cache.get(key)
+  if (hit) return hit.built
+  const dir = join(work, key.slice(0, 16))
+  mkdirSync(dir, { recursive: true })
+  const built = await tc.build(source, dir)
+  if (built.ok) {
+    cache.set(key, { built, dir })
+    if (cache.size > 12) {
+      const [old, v] = cache.entries().next().value!
+      cache.delete(old)
+      try { rmSync(v.dir, { recursive: true, force: true }) } catch { /* still in use */ }
+    }
+  }
+  return built
+}
+
+export const langOf = async (id: string): Promise<Lang | null> => (await impls()).find(t => t.id === id)?.lang ?? null
+
+export function cleanup() {
+  wsl.stop()
+  try { rmSync(work, { recursive: true, force: true }) } catch { /* temp files */ }
+}

@@ -1,0 +1,77 @@
+import test, { after } from 'node:test'
+import assert from 'node:assert/strict'
+import { existsSync, mkdtempSync, readdirSync, renameSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { cleanUrl, judgeOf, problemKey } from '../shared/links.ts'
+
+const root = mkdtempSync(join(tmpdir(), 'heapstr-store-'))
+process.env.HEAPSTR_WORKSPACE = root
+const s = await import('../server/store.ts')
+after(() => rmSync(root, { recursive: true, force: true }))
+const folders = () => readdirSync(root).filter(f => f !== '.trash').sort()
+
+test('folders follow the name, and old addresses keep working', () => {
+  const a = s.create({ name: 'Untitled' })
+  s.writeCode(a.id, 'solution', 'cpp', 'int main(){}')
+  s.patchMeta(a.id, { name: 'A. Road To Zero' })
+  s.tidyFolders()
+  assert.deepEqual(folders(), ['a-road-to-zero'])
+  assert.equal(s.readProblem('untitled').id, 'a-road-to-zero')
+  s.writeCode('untitled', 'solution', 'cpp', 'late save')
+  assert.equal(s.readCode('a-road-to-zero', 'solution', 'cpp'), 'late save')
+  // A new problem must not take over an address that an open tab may still use.
+  assert.equal(s.create({ name: 'Untitled' }).id, 'untitled-2')
+  s.patchMeta('a-road-to-zero', { name: 'Untitled' })
+  s.tidyFolders()
+  assert.equal(s.readProblem('a-road-to-zero').id, 'untitled')
+  assert.equal(s.readProblem('untitled').code.solution.cpp, 'late save')
+  for (const f of folders()) s.trash(f)
+})
+
+test('a folder you renamed yourself stays put', () => {
+  const a = s.create({ name: 'Two Sum' })
+  renameSync(join(root, a.id), join(root, 'my-folder'))
+  s.tidyFolders()
+  assert.deepEqual(folders(), ['my-folder'])
+  s.trash('my-folder')
+})
+
+test('only truly empty problems are discarded', () => {
+  const a = s.create({ name: 'Nothing' })
+  s.writeBoard(a.id, { objs: [], view: {} })
+  assert.equal(s.discardIfEmpty(a.id), true)
+  assert.equal(existsSync(join(root, a.id)), false)
+  const touch: ((id: string) => void)[] = [
+    id => s.writeCode(id, 'brute', 'python', 'x'), id => s.writeStatement(id, 'x'), id => s.writeBoard(id, { objs: [{}] }),
+    id => void s.writeTest(id, { input: '', output: '' }), id => void s.patchMeta(id, { constraints: '1≤n≤5' }),
+  ]
+  for (const t of touch) { const b = s.create({ name: 'Something' }); t(b.id); assert.equal(s.discardIfEmpty(b.id), false); s.trash(b.id) }
+})
+
+test('delete can be undone, even when the name was reused', () => {
+  const a = s.create({ name: 'Keep Me', tests: [{ input: '1\n', output: '2\n' }] })
+  const key = s.trash(a.id)
+  assert.equal(s.list().some(m => m.name === 'Keep Me'), false)
+  s.create({ name: 'Keep Me' })
+  const back = s.restore(key)
+  assert.equal(back.id, 'keep-me-2')
+  assert.equal(s.readTests(back.id).length, 1)
+  assert.throws(() => s.restore('../../x~1'), /no longer/)
+})
+
+test('links are cleaned, and importing a pasted problem attaches its link', () => {
+  assert.equal(cleanUrl(' codeforces.com/contest/1/problem/A '), 'https://codeforces.com/contest/1/problem/A')
+  for (const bad of ['javascript:alert(1)', 'file:///c:/x', 'hello', 'two words.com', '']) assert.equal(cleanUrl(bad), null, bad)
+  assert.equal(problemKey('https://codeforces.com/problemset/problem/1342/A'), problemKey('https://codeforces.com/contest/1342/problem/a?locale=en'))
+  assert.equal(judgeOf('https://codeforces.com/problemset/problem/1342/A'), 'Codeforces 1342')
+  assert.equal(judgeOf('https://atcoder.jp/contests/abc300/tasks/abc300_b'), 'AtCoder ABC300')
+
+  const a = s.create({ name: 'A. Linked', statement: 'Pasted.' })
+  const b = s.create({ name: 'A. Linked', url: 'https://codeforces.com/contest/1342/problem/A', group: 'Codeforces - Round', tests: [] })
+  assert.equal(b.id, a.id)
+  assert.equal(b.group, 'Codeforces - Round')
+  assert.equal(s.readProblem(a.id).statement, 'Pasted.')
+  assert.equal(s.create({ name: 'Other title', url: 'https://codeforces.com/problemset/problem/1342/A' }).id, a.id)
+  assert.equal(s.patchMeta(a.id, { url: 'javascript:alert(1)' }).url, '')
+})

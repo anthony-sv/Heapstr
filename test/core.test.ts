@@ -1,0 +1,120 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { evalExpr, parseConstraints, rangeOf } from '../shared/constraints.ts'
+import { inferShape, parseShape, readInput, writeInput } from '../shared/shape.ts'
+import { generate, missingRanges, presets } from '../shared/generate.ts'
+import { analyze } from '../shared/analyze.ts'
+import { calc, factor } from '../shared/calc.ts'
+
+const R = (t: string, n: string, env = {}) => rangeOf(parseConstraints(t), n, env)
+
+test('expressions', () => {
+  assert.equal(evalExpr('2*10^5'), 200000n)
+  assert.equal(evalExpr('n(n-1)/2', { n: 5n }), 10n)
+  assert.equal(evalExpr('2^31 - 1'), 2147483647n)
+  assert.equal(evalExpr('10^9+7'), 1000000007n)
+  assert.throws(() => evalExpr('n +'))
+})
+
+test('constraints in every pasted form', () => {
+  for (const t of ['1 ≤ n ≤ 2·10⁵', '$1 \\le n \\le 2 \\cdot 10^5$', '1≤n≤2⋅105', '1 <= n <= 200,000', '$1 \\leq n \\leq 2 \\times 10^{5}$'])
+    assert.deepEqual(R(t, 'n'), [1n, 200000n], t)
+  assert.deepEqual(R('−109≤ai≤109', 'a'), [-(10n ** 9n), 10n ** 9n])
+  assert.deepEqual(R('$-10^9 \\le a_i \\le 10^9$', 'a'), [-(10n ** 9n), 10n ** 9n])
+  const c = parseConstraints('The first line contains two integers n and m (1 ≤ n, m ≤ 10^5), 1 ≤ k ≤ n. 1 ≤ l_i ≤ r_i ≤ n')
+  assert.deepEqual(rangeOf(c, 'm'), [1n, 100000n])
+  assert.deepEqual(rangeOf(c, 'k', { n: 7n }), [1n, 7n])
+  assert.ok(c.orders.some(o => o.a === 'l' && o.b === 'r'))
+  assert.deepEqual(R('1 ≤ n ≤ 5, 1 ≤ m ≤ 6', 'm'), [1n, 6n])
+  assert.deepEqual(R('0 ≤ x < 10', 'x'), [0n, 9n])
+  assert.deepEqual(R('1≤n≤10^5\n-10^9≤a_i≤10^9', 'a'), [-(10n ** 9n), 10n ** 9n])
+  assert.deepEqual(R('1≤n≤10^5\n-10^9≤a_i≤10^9', 'n'), [1n, 100000n])
+  assert.deepEqual(R('1\n≤\nn\n≤\n2⋅105', 'n'), [1n, 200000n])
+  const s = parseConstraints('It is guaranteed that the sum of $n$ over all test cases does not exceed $2 \\cdot 10^5$.')
+  assert.equal(s.sums[0]?.name, 'n')
+  assert.equal(evalExpr(s.sums[0]!.hi), 200000n)
+})
+
+test('shape inference', () => {
+  assert.equal(inferShape(['5\n1 2 3 4 5\n'], '1≤n≤100\n1≤a_i≤10'), 'n\na[n]')
+  assert.equal(inferShape(['2\n3\n1 2 3\n2\n5 5\n'], '1≤t≤10\n1≤n≤100\n1≤a_i≤10'), 'tests t:\nn\na[n]')
+  assert.equal(inferShape(['4 3\n1 2\n2 3\n3 4\n', '5 4\n1 2\n1 3\n4 5\n2 3\n'], '1≤n,m≤10^5'), 'n m\ngraph n m')
+  assert.equal(inferShape(['5\n1 2\n1 3\n3 4\n3 5\n'], '1≤n≤10^5'), 'n\ntree n')
+  assert.equal(inferShape(['3 4\n..#.\n#...\n....\n'], '1≤n,m≤50'), 'n m\ngrid g[n][m] #.')
+  assert.equal(inferShape(['8 3\n3 2 4 5 1 1 5 3\n2 4\n5 6\n1 8\n'], '1≤n,q≤2*10^5\n1≤x_i≤10^9\n1≤a≤b≤n'), 'n q\nx[n]\nrows q: a b')
+})
+
+test('an edge list stays a graph when only other values have constraints', () => {
+  assert.equal(inferShape(['5 6\n4 -2 7 1 3\n1 2\n1 3\n2 4\n3 4\n4 5\n2 5\n'], '1≤n,m≤2⋅105\n-109≤ai≤109'), 'n m\na[n]\ngraph n m')
+})
+
+test('samples where n = m', () => {
+  assert.equal(inferShape(['3 3\n1 2\n2 3\n3 1\n'], '1≤n,m≤100'), 'n m\ngraph n m')
+  assert.equal(inferShape(['4 4\n1 2 3 4\n5 6 7 8\n1 2 3 4\n5 6 7 8\n'], '1≤n,m≤100\n1≤a_{ij}≤9'), 'n m\na[n][m]')
+})
+
+test('round trip and size updates', () => {
+  const shape = parseShape('n m\na[n]\ngraph n m w')
+  const text = '3 2\n5 6 7\n1 2 9\n2 3 8\n'
+  assert.equal(writeInput(shape, readInput(shape, text)), text)
+  const plain = parseShape('n\na[n]')
+  const one = readInput(plain, '2\n1 2\n')
+  ;(one[0]!.a as { v: bigint[] }).v.push(9n)
+  assert.equal(writeInput(plain, one), '3\n1 2 9\n')
+  assert.throws(() => readInput(plain, '2\n1 2 3\n'), /left over/)
+})
+
+test('every preset obeys the constraints', () => {
+  const specs: [string, string][] = [
+    ['tests t:\nn k\na[n]', '1≤t≤10^4\n1≤k≤n≤2*10^5\n-10^9≤a_i≤10^9\nthe sum of n over all test cases does not exceed 2*10^5'],
+    ['n m\ngraph n m connected w', '2≤n≤1000, 1≤m≤2000\n1≤w≤10^9'],
+    ['n m\ngraph n m', '1≤n≤2000, 1≤m≤3000'],
+    ['n m\ndigraph n m connected', '1≤n≤5000, 3≤m≤3000'],
+    ['n\ntree n', '1≤n≤10^5'],
+    ['n m\ngrid g[n][m] .#', '1≤n,m≤10^5\n1≤n*m≤10^5'],
+    ['n q\nperm p[n]\nrows q: l r', '2≤n,q≤1000\n1≤l<r≤n'],
+    ['str s ab', '1≤|s|≤1000'],
+    ['n\nparents p[n]', '2≤n≤1000'],
+  ]
+  for (const [st, ct] of specs) {
+    const shape = parseShape(st), c = parseConstraints(ct)
+    assert.deepEqual(missingRanges(shape, c), [], st)
+    for (const p of presets(shape)) for (let seed = 1; seed <= 4; seed++) {
+      const cases = readInput(shape, generate(shape, c, { ...p.opts, seed }))
+      let sum = 0n
+      for (const k of cases) {
+        const env = Object.fromEntries(Object.entries(k).flatMap(([n, v]) => (v.k === 'num' ? [[n, v.v]] : [])))
+        sum += env.n ?? 0n
+        for (const [n, v] of Object.entries(k)) {
+          if (v.k === 'num' || (v.k === 'array' && n === 'a')) {
+            const r = rangeOf(c, n, env)!
+            for (const x of v.k === 'num' ? [v.v] : v.v) if (x < r[0] || x > r[1]) assert.fail(`${st} ${p.id}: ${n}=${x}`)
+          }
+          if (v.k === 'graph') assert.equal(new Set(v.edges.map(e => (v.directed ? [e[0], e[1]] : [e[0], e[1]].sort((a, b) => a - b)).join())).size, v.edges.length)
+          if (v.k === 'matrix' && v.fields) for (const row of v.v) assert.ok(row[0]! < row[1]!, `${p.id} ${row}`)
+        }
+        if (st.includes('grid')) assert.ok(env.n! * env.m! <= 100000n)
+      }
+      if (c.sums.length) assert.ok(sum <= 200000n, `${p.id} sum ${sum}`)
+    }
+  }
+  const same = () => generate(parseShape('n\na[n]'), parseConstraints('1≤n≤9,1≤a_i≤9'), { size: 'small', seed: 3 })
+  assert.equal(same(), same())
+})
+
+test('hints', () => {
+  const a = analyze(parseConstraints('1≤n≤2*10^5\n1≤a_i≤10^9'), parseShape('n\na[n]'), 2000, 256, 'cpp')
+  assert.equal(a.main?.max, 200000)
+  assert.equal(a.target, 'O(n√n)')
+  assert.ok(a.warnings.some(w => w.title === 'Sum of a needs long long'))
+  assert.ok(a.warnings.some(w => w.title === 'No n×n table'))
+})
+
+test('calculator', () => {
+  assert.equal(calc('inv 3 998244353')?.value, '332748118')
+  assert.equal(calc('pow 2 10 1000')?.value, '24')
+  assert.equal(calc('C 5 2')?.value, '10')
+  assert.equal(calc('2^31 - 1')?.detail, 'fits 32-bit')
+  assert.deepEqual(factor(1000000007n * 998244353n), [998244353n, 1000000007n])
+  assert.equal(calc('run'), null)
+})

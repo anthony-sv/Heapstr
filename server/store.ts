@@ -1,0 +1,206 @@
+import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { join, resolve } from 'node:path'
+import type { Lang, Meta, Problem, Slot, Test } from '../shared/types.ts'
+import { cleanUrl, judgeOf, problemKey } from '../shared/links.ts'
+import { inferShape } from '../shared/shape.ts'
+
+// Each problem is a plain folder, so it works with any editor and with git:
+//   problem.json, statement.md, board.json, solution.cpp, brute.py, tests/01.in, tests/01.out
+
+export const ROOT = resolve(process.env.HEAPSTR_WORKSPACE ?? 'workspace')
+export const LANGS: Lang[] = ['cpp', 'python', 'csharp', 'java']
+export const SLOTS: Slot[] = ['solution', 'brute']
+const EXT: Record<Lang, string> = { cpp: 'cpp', python: 'py', csharp: 'cs', java: 'java' }
+
+export class NotFound extends Error {}
+
+/** Old folder name -> current one, so tabs and runs that started before a rename keep working. */
+const moved = new Map<string, string>()
+const TRASH = join(ROOT, '.trash')
+
+const dirOf = (id: string) => {
+  if (!/^[a-z0-9][a-z0-9-]{0,80}$/.test(id)) throw new NotFound('No such problem')
+  return join(ROOT, moved.get(id) ?? id)
+}
+const write = (path: string, data: string) => {
+  writeFileSync(path + '.tmp', data)
+  renameSync(path + '.tmp', path) // never leave a half-written file behind
+}
+
+const DEFAULTS: Omit<Meta, 'id' | 'created'> = {
+  name: 'Untitled', group: '', url: '', timeLimit: 2000, memoryLimit: 256, constraints: '', shape: '', checker: 'tokens',
+  toolchain: { solution: '', brute: '' },
+}
+
+export function readMeta(id: string): Meta {
+  const p = join(dirOf(id), 'problem.json')
+  if (!existsSync(p)) throw new NotFound('No such problem')
+  return { ...DEFAULTS, created: '', ...JSON.parse(readFileSync(p, 'utf8')), id: moved.get(id) ?? id }
+}
+
+export function list(): Meta[] {
+  if (!existsSync(ROOT)) return []
+  return readdirSync(ROOT, { withFileTypes: true }).filter(d => d.isDirectory()).flatMap(d => {
+    try { return [readMeta(d.name)] } catch { return [] }
+  }).sort((a, b) => b.created.localeCompare(a.created))
+}
+
+export function patchMeta(id: string, patch: Partial<Meta>): Meta {
+  const meta = readMeta(id)
+  if (typeof patch.url === 'string') meta.url = cleanUrl(patch.url) ?? ''
+  for (const k of ['name', 'group', 'constraints', 'shape'] as const) if (typeof patch[k] === 'string') meta[k] = patch[k]
+  for (const k of ['timeLimit', 'memoryLimit'] as const) {
+    const v = patch[k]
+    if (typeof v === 'number' && v > 0 && v <= 60_000) meta[k] = v
+  }
+  if (patch.checker === 'tokens' || patch.checker === 'float') meta.checker = patch.checker
+  if (patch.toolchain) meta.toolchain = { ...meta.toolchain, ...patch.toolchain }
+  const { id: _, ...rest } = meta // keeps `folder` too
+  write(join(dirOf(id), 'problem.json'), JSON.stringify(rest, null, 2))
+  return meta
+}
+
+export function readTests(id: string): Test[] {
+  const dir = join(dirOf(id), 'tests')
+  if (!existsSync(dir)) return []
+  return readdirSync(dir).filter(f => /^[\w-]+\.in$/.test(f)).sort().map(f => {
+    const t = f.slice(0, -3)
+    const opt = (ext: string) => (existsSync(join(dir, t + ext)) ? readFileSync(join(dir, t + ext), 'utf8') : '')
+    return { id: t, input: readFileSync(join(dir, f), 'utf8'), output: opt('.out'), note: opt('.note') || undefined }
+  })
+}
+
+export function writeTest(id: string, t: Omit<Test, 'id'> & { id?: string }): Test {
+  readMeta(id)
+  const dir = join(dirOf(id), 'tests')
+  mkdirSync(dir, { recursive: true })
+  let tid = t.id
+  if (!tid) {
+    const last = Math.max(0, ...readTests(id).map(x => parseInt(x.id, 10) || 0))
+    tid = String(last + 1).padStart(2, '0')
+  }
+  if (!/^[\w-]+$/.test(tid)) throw new NotFound('No such test')
+  write(join(dir, `${tid}.in`), t.input)
+  write(join(dir, `${tid}.out`), t.output)
+  if (t.note) write(join(dir, `${tid}.note`), t.note)
+  return { ...t, id: tid }
+}
+
+export function deleteTest(id: string, tid: string) {
+  if (!/^[\w-]+$/.test(tid)) throw new NotFound('No such test')
+  for (const ext of ['.in', '.out', '.note']) rmSync(join(dirOf(id), 'tests', tid + ext), { force: true })
+}
+
+export const readCode = (id: string, slot: Slot, lang: Lang): string | undefined => {
+  const p = join(dirOf(id), `${slot}.${EXT[lang]}`)
+  return existsSync(p) ? readFileSync(p, 'utf8') : undefined
+}
+export function writeCode(id: string, slot: Slot, lang: Lang, text: string) {
+  readMeta(id)
+  write(join(dirOf(id), `${slot}.${EXT[lang]}`), text)
+}
+export function writeBoard(id: string, board: unknown) {
+  readMeta(id)
+  write(join(dirOf(id), 'board.json'), JSON.stringify(board))
+}
+
+export function writeStatement(id: string, text: string) {
+  readMeta(id)
+  write(join(dirOf(id), 'statement.md'), text)
+}
+
+export function readProblem(id: string): Problem {
+  const meta = readMeta(id)
+  const code = Object.fromEntries(SLOTS.map(s => [s, Object.fromEntries(LANGS.flatMap(l => { const c = readCode(id, s, l); return c === undefined ? [] : [[l, c]] }))])) as Problem['code']
+  const b = join(dirOf(id), 'board.json')
+  let board: unknown = null
+  if (existsSync(b)) try { board = JSON.parse(readFileSync(b, 'utf8')) } catch { /* unreadable board: start fresh */ }
+  const s = join(dirOf(id), 'statement.md')
+  return { ...meta, code, tests: readTests(id), board, statement: existsSync(s) ? readFileSync(s, 'utf8') : '' }
+}
+
+const slugOf = (name: string) => name.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60) || 'problem'
+function freeId(slug: string, self?: string) {
+  for (let i = 1; ; i++) {
+    const id = i === 1 ? slug : `${slug}-${i}`
+    if (id === self || (!existsSync(join(ROOT, id)) && (!moved.has(id) || moved.get(id) === self))) return id
+  }
+}
+const move = (from: string, to: string) => {
+  try { renameSync(from, to) } catch (e) {
+    throw ['EPERM', 'EBUSY', 'EACCES'].includes((e as NodeJS.ErrnoException).code ?? '') ? new Error('Another program is using this folder. Close it there and try again.') : e
+  }
+}
+
+/** Makes folders follow their problem's name. Folders you named yourself are left alone. */
+export function tidyFolders() {
+  for (const m of list()) {
+    const { folder } = m as Meta & { folder?: string }
+    const ours = folder ? folder === m.id : /^untitled(-\d+)?$/.test(m.id)
+    if (!ours || !m.name.trim()) continue
+    const slug = slugOf(m.name)
+    if (m.id === slug || (m.id.startsWith(`${slug}-`) && /^\d+$/.test(m.id.slice(slug.length + 1)))) continue
+    const id = freeId(slug, m.id)
+    try { move(join(ROOT, m.id), join(ROOT, id)) } catch { continue /* open elsewhere: try again next time */ }
+    moved.delete(id)
+    for (const [k, v] of moved) if (v === m.id) moved.set(k, id)
+    moved.set(m.id, id)
+    const p = join(ROOT, id, 'problem.json')
+    write(p, JSON.stringify({ ...JSON.parse(readFileSync(p, 'utf8')), folder: id }, null, 2))
+  }
+}
+
+/** Removes a problem only if nothing was ever put in it. */
+export function discardIfEmpty(id: string): boolean {
+  const meta = readMeta(id)
+  const dir = dirOf(id)
+  if (meta.url || meta.constraints.trim() || meta.shape.trim()) return false
+  for (const f of readdirSync(dir)) {
+    if (f === 'problem.json') continue
+    if (f === 'tests' && !readdirSync(join(dir, f)).length) continue
+    if (f === 'board.json') try { if (JSON.parse(readFileSync(join(dir, f), 'utf8')).objs.length === 0) continue } catch { /* keep it */ }
+    return false
+  }
+  rmSync(dir, { recursive: true })
+  return true
+}
+
+/** Deleting moves the folder to workspace/.trash, so it can be undone. */
+export function trash(id: string): string {
+  const real = readMeta(id).id
+  const key = `${real}~${Date.now()}`
+  mkdirSync(TRASH, { recursive: true })
+  move(join(ROOT, real), join(TRASH, key))
+  return key
+}
+export function restore(key: string): Meta {
+  if (!/^[a-z0-9-]+~\d+$/.test(key) || !existsSync(join(TRASH, key))) throw new NotFound('That problem is no longer in the trash')
+  const id = freeId(key.split('~')[0]!)
+  move(join(TRASH, key), join(ROOT, id))
+  return readMeta(id)
+}
+
+export type NewProblem = Partial<Pick<Meta, 'name' | 'group' | 'url' | 'timeLimit' | 'memoryLimit' | 'constraints'>> & { statement?: string; tests?: { input: string; output: string }[] }
+
+export function create(p: NewProblem): Meta {
+  // Importing the same problem twice reopens it instead of making a copy.
+  if (p.url) {
+    const key = problemKey(p.url)
+    const all = list()
+    const same = all.find(m => m.url && problemKey(m.url) === key)
+    if (same) return same
+    // It may have been started by pasting its statement, which carries no link.
+    const named = (p.name ?? '').trim().toLowerCase()
+    const pasted = all.find(m => !m.url && named && m.name.trim().toLowerCase() === named)
+    if (pasted) return patchMeta(pasted.id, { url: p.url, group: pasted.group || p.group || judgeOf(p.url) })
+  }
+  const name = (p.name ?? '').trim() || 'Untitled'
+  const id = freeId(slugOf(name))
+  mkdirSync(join(ROOT, id, 'tests'), { recursive: true })
+  write(join(ROOT, id, 'problem.json'), JSON.stringify({ ...DEFAULTS, created: new Date().toISOString(), folder: id }, null, 2))
+  const tests = (p.tests ?? []).filter(t => typeof t?.input === 'string' && typeof t?.output === 'string')
+  for (const t of tests) writeTest(id, { input: t.input, output: t.output })
+  if (typeof p.statement === 'string' && p.statement) writeStatement(id, p.statement)
+  const constraints = typeof p.constraints === 'string' ? p.constraints : ''
+  return patchMeta(id, { ...p, name, shape: inferShape(tests.map(t => t.input), constraints) ?? '' })
+}
