@@ -6,7 +6,7 @@ import katex from 'katex'
 const md = new MarkdownIt({ html: false, breaks: true, linkify: false }).disable('image')
 
 const math = (tex: string, displayMode: boolean) =>
-  katex.renderToString(tex.trim(), { displayMode, throwOnError: false, errorColor: '#ff7a86', trust: false, strict: false, maxExpand: 200, maxSize: 20 })
+  katex.renderToString(tex.trim(), { displayMode, throwOnError: false, errorColor: 'var(--bad)', trust: false, strict: false, maxExpand: 200, maxSize: 20 })
 
 md.inline.ruler.before('escape', 'math', (state, silent) => {
   const { src, pos } = state

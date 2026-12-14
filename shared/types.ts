@@ -1,4 +1,5 @@
 import type { Lesson } from './lesson.ts'
+import type { Preview } from './preview.ts'
 
 export type Lang = 'cpp' | 'python' | 'csharp' | 'java'
 export type Slot = 'solution' | 'brute'
@@ -18,7 +19,11 @@ export type Meta = {
   checker: 'tokens' | 'float'
   toolchain: Record<Slot, string>
   created: string
+  /** false for a lesson from someone else's file, until you allow its code to run */
+  trusted?: boolean
 }
+/** An entry on the home screen. */
+export type Item = Meta & { updated: number; preview: Preview }
 export type Problem = Meta & { tests: Test[]; code: Record<Slot, Partial<Record<Lang, string>>>; board: unknown; statement: string; lesson: Lesson | null }
 export type Verdict = 'AC' | 'WA' | 'TLE' | 'RE' | 'RAN'
 export type RunResult = { testId: string; verdict: Verdict; ms: number; output: string; stderr: string; exit: number | null }

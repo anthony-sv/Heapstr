@@ -1,3 +1,5 @@
+import { cleanObjs } from './preview.ts'
+
 export type Val =
   | { t: 'scalar'; v: string; chars?: string[] }
   | { t: 'list' | 'queue' | 'set'; v: string[] }
@@ -26,7 +28,7 @@ export type RunPage = {
   show: 'all' | 'changes'
 }
 export type Page = BoardPage | RunPage
-export type Lesson = { pages: Page[] }
+export type Lesson = { pages: Page[]; about?: string }
 
 /** One step to show: a line, with the variables before and after it ran. */
 export type Frame = { key: string; line: number; before: Vars; after: Vars; changed: Record<string, number[] | true>; stack: string[]; out: number }
@@ -92,5 +94,17 @@ export function checkLesson(x: unknown): Lesson | null {
   if (!Array.isArray(pages) || !pages.length) return null
   const ok = pages.every(p => typeof p?.id === 'string' && typeof p.title === 'string' && (p.type === 'board' ||
     (p.type === 'run' && typeof p.code === 'string' && typeof p.input === 'string' && typeof p.notes === 'object' && p.notes && ['all', 'changes'].includes(p.show))))
-  return ok ? { pages } : null
+  if (!ok) return null
+  const about = (x as Lesson).about
+  return {
+    ...(typeof about === 'string' && about.trim() ? { about } : {}),
+    pages: pages.map((p: Page) => (p.type === 'board' && p.board ? { ...p, board: { view: { x: 90, y: 110, z: 1 }, ...p.board, objs: cleanObjs(p.board) } } : p)),
+  }
+}
+
+/** A lesson as one file, to send to someone or add to Heapstr. The files in lessons/ look the same. */
+export const lessonToFile = (name: string, l: Lesson) => JSON.stringify({ name, about: l.about ?? '', pages: l.pages }, null, 1)
+export function lessonFromFile(x: unknown): { name: string; lesson: Lesson } | null {
+  const lesson = checkLesson(x), name = (x as { name?: unknown } | null)?.name
+  return lesson && { name: typeof name === 'string' && name.trim() ? name.trim().slice(0, 120) : 'Untitled lesson', lesson }
 }

@@ -20,6 +20,8 @@ const PATHS = {
   grid: 'M4 4h16v16H4zM9.3 4v16M14.7 4v16M4 9.3h16M4 14.7h16',
   table: 'M4 4h16v16H4zM4 9h16M9 4v16M12 12l4.5 4.5M16.5 13v3.5H13',
   lesson: 'M3 5h18v11H3zM12 16v4M8 20h8M7 12l3-3 2.5 2L17 8',
+  sun: 'M12 8a4 4 0 100 8 4 4 0 000-8zM12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4',
+  moon: 'M20 14.5A8.5 8.5 0 019.5 4a8.5 8.5 0 1010.5 10.5z',
   stop: 'M6 6h12v12H6z',
 }
 export type IconName = keyof typeof PATHS

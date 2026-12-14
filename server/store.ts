@@ -1,9 +1,11 @@
-import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
-import type { Lang, Meta, Problem, Slot, Test } from '../shared/types.ts'
+import type { Item, Lang, Meta, Problem, Slot, Test } from '../shared/types.ts'
 import { cleanUrl, judgeOf, problemKey } from '../shared/links.ts'
 import { checkLesson } from '../shared/lesson.ts'
 import type { Lesson } from '../shared/lesson.ts'
+import { cleanObjs, glimpse, sketch } from '../shared/preview.ts'
+import type { Preview } from '../shared/preview.ts'
 import { inferShape } from '../shared/shape.ts'
 
 // Each problem is a plain folder, so it works with any editor and with git:
@@ -56,6 +58,7 @@ export function patchMeta(id: string, patch: Partial<Meta>): Meta {
     if (typeof v === 'number' && v > 0 && v <= 60_000) meta[k] = v
   }
   if (patch.kind === 'problem' || patch.kind === 'board' || patch.kind === 'lesson') meta.kind = patch.kind
+  if (typeof patch.trusted === 'boolean') meta.trusted = patch.trusted
   if (patch.checker === 'tokens' || patch.checker === 'float') meta.checker = patch.checker
   if (patch.toolchain) meta.toolchain = { ...meta.toolchain, ...patch.toolchain }
   const { id: _, ...rest } = meta // keeps `folder` too
@@ -122,10 +125,37 @@ const readJson = (p: string): unknown => { try { return JSON.parse(readFileSync(
 
 /** Ready-made lessons that come with Heapstr. */
 const SHIPPED = resolve(import.meta.dirname, '..', 'lessons')
-export type Shipped = { file: string; name: string; about: string }
+const LINES = 14
+const ofLesson = (l: Lesson | null): Preview => {
+  for (const p of l?.pages ?? []) {
+    if (p.type === 'run') return { kind: 'code', lines: p.code.split('\n').slice(0, LINES) }
+    const objs = cleanObjs(p.board)
+    if (objs.length) return { kind: 'board', objs: sketch(objs) }
+  }
+  return null
+}
+function previewOf(m: Meta): Preview {
+  const dir = dirOf(m.id)
+  if (m.kind === 'lesson') return ofLesson(checkLesson(readJson(join(dir, 'lesson.json'))))
+  const objs = cleanObjs(readJson(join(dir, 'board.json')))
+  if (objs.length) return { kind: 'board', objs: sketch(objs) }
+  const code = LANGS.map(l => readCode(m.id, 'solution', l)).find(c => c?.trim())
+  if (code) return { kind: 'code', lines: code.split('\n').slice(0, LINES) }
+  const s = join(dir, 'statement.md')
+  const text = existsSync(s) ? glimpse(readFileSync(s, 'utf8')) : ''
+  return text ? { kind: 'text', text } : null
+}
+/** Everything on the home screen, most recently changed first. */
+export const library = (): Item[] => list().map(m => {
+  const dir = dirOf(m.id)
+  const times = readdirSync(dir).filter(f => /^(board|lesson)\.json$|^statement\.md$|^(solution|brute)\./.test(f)).map(f => statSync(join(dir, f)).mtimeMs)
+  return { ...m, updated: Math.round(Math.max(Date.parse(m.created) || 0, ...times)), preview: previewOf(m) }
+}).sort((a, b) => b.updated - a.updated)
+
+export type Shipped = { file: string; name: string; about: string; preview: Preview }
 export const shippedLessons = (): Shipped[] => (existsSync(SHIPPED) ? readdirSync(SHIPPED) : []).filter(f => /^[\w-]+\.json$/.test(f)).flatMap(f => {
   const x = readJson(join(SHIPPED, f)) as { name?: string; about?: string } | null
-  return x?.name ? [{ file: f, name: x.name, about: x.about ?? '' }] : []
+  return x?.name ? [{ file: f, name: x.name, about: x.about ?? '', preview: ofLesson(checkLesson(x)) }] : []
 })
 export function copyLesson(file: string): Meta {
   const s = shippedLessons().find(x => x.file === file)
@@ -205,7 +235,7 @@ export function restore(key: string): Meta {
   return readMeta(id)
 }
 
-export type NewProblem = Partial<Pick<Meta, 'kind' | 'name' | 'group' | 'url' | 'timeLimit' | 'memoryLimit' | 'constraints'>> & { statement?: string; lesson?: Lesson; tests?: { input: string; output: string }[] }
+export type NewProblem = Partial<Pick<Meta, 'kind' | 'trusted' | 'name' | 'group' | 'url' | 'timeLimit' | 'memoryLimit' | 'constraints'>> & { statement?: string; lesson?: Lesson; tests?: { input: string; output: string }[] }
 
 export function create(p: NewProblem): Meta {
   // Importing the same problem twice reopens it instead of making a copy.

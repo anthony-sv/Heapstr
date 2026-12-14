@@ -4,6 +4,7 @@ import type { Toolchain } from '../../shared/types.ts'
 import { Board, strokePath } from '../board/Board.tsx'
 import type { BoardData } from '../board/model.ts'
 import { Icon } from '../icons.tsx'
+import { ThemeButton } from '../ThemeButton.tsx'
 import { Stage } from './Stage.tsx'
 import { framesOf } from './useRuns.ts'
 import type { Run } from './useRuns.ts'
@@ -21,7 +22,7 @@ function Pen() {
     const up = () => { window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up); window.removeEventListener('pointercancel', up) }
     window.addEventListener('pointermove', move); window.addEventListener('pointerup', up); window.addEventListener('pointercancel', up)
   }
-  return <svg ref={box} className="talk-ink" onPointerDown={down}>{strokes.map((s, i) => <path key={i} d={strokePath(s)} fill="#ff7a86" />)}</svg>
+  return <svg ref={box} className="talk-ink" onPointerDown={down}>{strokes.map((s, i) => <path key={i} d={strokePath(s)} fill="var(--pen-4)" />)}</svg>
 }
 
 export function Present({ pages, runs, tools, from, onClose }: { pages: Page[]; runs: Record<string, Run>; tools: Toolchain[] | null; from: { page: number; step: number }; onClose: (at: { page: number; step: number }) => void }) {
@@ -89,6 +90,7 @@ export function Present({ pages, runs, tools, from, onClose }: { pages: Page[]; 
         <button className="primary" onClick={() => move(1)} disabled={last}>{waiting ? 'Show' : 'Next'}</button>
         <span className="grow" />
         {page.type === 'run' && <button aria-pressed={pen} className={pen ? 'on' : ''} title="Draw over this step (D)" onClick={() => setPen(!pen)}><Icon name="pen" size={15} />Draw</button>}
+        <ThemeButton />
         <button onClick={() => close.current()}>End</button>
       </nav>
     </div>

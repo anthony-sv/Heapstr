@@ -1,7 +1,14 @@
 import { useEffect, useRef, useState } from 'react'
 import { calc, CALC_HELP } from '../shared/calc.ts'
+import { setTheme } from './theme.ts'
 
 export type Action = { label: string; hint?: string; run: () => void }
+
+const THEMES: Action[] = [
+  { label: 'Use light mode', run: () => setTheme('light') },
+  { label: 'Use dark mode', run: () => setTheme('dark') },
+  { label: 'Match the system theme', run: () => setTheme('system') },
+]
 
 export function Palette({ actions, onClose }: { actions: Action[]; onClose: () => void }) {
   const [q, setQ] = useState('')
@@ -11,7 +18,7 @@ export function Palette({ actions, onClose }: { actions: Action[]; onClose: () =
   useEffect(() => { const d = dialog.current!; d.showModal(); return () => d.close() }, [])
   const result = calc(q)
   const words = q.toLowerCase().split(/\s+/).filter(Boolean)
-  const found = actions.filter(a => words.every(w => a.label.toLowerCase().includes(w))).slice(0, 12)
+  const found = [...actions, ...THEMES].filter(a => words.every(w => a.label.toLowerCase().includes(w))).slice(0, 12)
   const copy = () => { if (result) void navigator.clipboard.writeText(result.value).then(() => setCopied(true)) }
   const pick = (a?: Action) => { if (a) { onClose(); a.run() } }
   return (

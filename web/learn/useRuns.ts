@@ -7,10 +7,11 @@ export type Run = { sig: string; trace: Trace | null; error: string | null }
 const sigOf = (p: RunPage) => `${p.code}\0${p.input}`
 
 /** Keeps a recording for every code page, made again shortly after its code or input changes. */
-export function useRuns(pages: Page[]): Record<string, Run> {
+export function useRuns(pages: Page[], allowed: boolean): Record<string, Run> {
   const [runs, setRuns] = useState<Record<string, Run>>({})
   const asked = useRef<Record<string, string>>({})
   useEffect(() => {
+    if (!allowed) return
     const stale = pages.filter((p): p is RunPage => p.type === 'run' && asked.current[p.id] !== sigOf(p))
     if (!stale.length) return
     const go = async () => {
@@ -23,7 +24,7 @@ export function useRuns(pages: Page[]): Record<string, Run> {
     }
     const timer = setTimeout(() => void go(), Object.keys(asked.current).length ? 600 : 0)
     return () => clearTimeout(timer)
-  }, [pages])
+  }, [pages, allowed])
   return runs
 }
 

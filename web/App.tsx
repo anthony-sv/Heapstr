@@ -3,7 +3,7 @@ import { generate, presets } from '../shared/generate.ts'
 import type { Preset } from '../shared/generate.ts'
 import { cleanUrl, judgeOf } from '../shared/links.ts'
 import { inferShape, readInput, writeInput } from '../shared/shape.ts'
-import type { Lang, Meta, Problem, RunEvent, RunResult, Slot, StressEvent, Test, Toolchain } from '../shared/types.ts'
+import type { Item, Lang, Meta, Problem, RunEvent, RunResult, Slot, StressEvent, Test, Toolchain } from '../shared/types.ts'
 import { api, Saver, stream } from './api.ts'
 import { Board } from './board/Board.tsx'
 import type { BoardHandle } from './board/Board.tsx'
@@ -15,16 +15,15 @@ import { Palette } from './Palette.tsx'
 import type { Action } from './Palette.tsx'
 import { LessonView } from './learn/LessonView.tsx'
 import { Sketch } from './Sketch.tsx'
-import { readStatement } from './statement.ts'
-import type { Statement } from './statement.ts'
+import { isLink, message, readPaste } from './common.ts'
+import type { Notify } from './common.ts'
+import { Home } from './Home.tsx'
 import { StatementView } from './StatementView.tsx'
 import { StressView, Tests } from './Tests.tsx'
 import type { StressState } from './Tests.tsx'
 
-const message = (e: unknown) => (e as Error).message
 const idFromUrl = () => decodeURIComponent(location.hash.slice(1)) || null
 
-type Notify = (text: string, action?: { label: string; run: () => void }) => void
 
 /** Saves still running for a workspace that was just closed. Home waits for them before listing. */
 let leaving: Promise<unknown> = Promise.resolve()
@@ -33,18 +32,10 @@ let leaving: Promise<unknown> = Promise.resolve()
 const SHARE = 0.52
 /** Names Heapstr made up, which a real one may replace. */
 const AUTO_NAME = /^(Untitled|(?:Board|Lesson) \d{1,2} [A-Z][a-z]+( \(\d+\))?)$/
-const isLink = (text: string) => /^https?:\/\/\S+$/.test(text.trim())
-
-/** Reads the clipboard of a paste event, or explains why it can't. */
-function readPaste(html: string, text: string): Statement | string {
-  if (/MathJax_Process/.test(html)) return 'The formulas were still loading when you copied. Wait until they appear on the page, then copy and paste again.'
-  const s = readStatement(html, text, x => new DOMParser().parseFromString(x, 'text/html'))
-  return s.body ? s : 'Nothing to read there. Copy the statement from the problem page and paste again.'
-}
 
 export function App() {
   const [tools, setTools] = useState<Toolchain[] | null>(null)
-  const [problems, setProblems] = useState<Meta[] | null>(null)
+  const [problems, setProblems] = useState<Item[] | null>(null)
   const [id, setId] = useState(idFromUrl)
   const [toast, setToast] = useState<{ text: string; action?: { label: string; run: () => void } } | null>(null)
   const notify = useCallback<Notify>((text, action) => setToast({ text, action }), [])
@@ -52,7 +43,7 @@ export function App() {
     try {
       await leaving
       // Folders only get renamed while no problem is open here.
-      setProblems(await (idFromUrl() ? api<Meta[]>('GET', 'problems') : api<Meta[]>('POST', 'problems?tidy')))
+      setProblems(await (idFromUrl() ? api<Item[]>('GET', 'problems') : api<Item[]>('POST', 'problems?tidy')))
     } catch (e) { notify(message(e)) }
   }, [notify])
 
@@ -77,7 +68,7 @@ export function App() {
 
   return (
     <>
-      {id ? <Opened key={id} id={id} tools={tools} problems={problems ?? []} notify={notify} remove={remove} /> : <Home problems={problems} notify={notify} tools={tools} remove={remove} />}
+      {id ? <Opened key={id} id={id} tools={tools} problems={problems ?? []} notify={notify} remove={remove} /> : <Home items={problems} notify={notify} tools={tools} remove={remove} />}
       {toast && (
         <div className="toast" role="status">
           <span>{toast.text}</span>
@@ -103,102 +94,6 @@ function Opened(o: OpenProps) {
   // Boards don't need compilers, so they never wait for them.
   if (item.kind === 'board') return <Sketch initial={item} tools={o.tools} problems={o.problems} remove={o.remove} onError={o.notify} onLeave={s => { leaving = s }} onConvert={() => { setConverted(true); void load() }} />
   return o.tools && <Workspace {...o} tools={o.tools} converted={converted} />
-}
-
-function Home({ problems, tools, notify, remove }: { problems: Meta[] | null; tools: Toolchain[] | null; notify: Notify; remove: (id: string, name: string) => void }) {
-  const [name, setName] = useState('')
-  const [busy, setBusy] = useState(false)
-  const open = async (body: object) => {
-    setBusy(true)
-    try { location.hash = (await api<Meta>('POST', 'problems', body)).id } catch (e) { notify(message(e)); setBusy(false) }
-  }
-  const paste = async (html: string, text: string) => {
-    if (isLink(text)) return notify("That's only the link. Open it, copy the statement itself, and paste that here.")
-    const s = readPaste(html, text)
-    if (typeof s === 'string') return notify(s)
-    const same = problems?.find(p => p.kind === 'problem' && s.name && p.name.trim().toLowerCase() === s.name.toLowerCase())
-    if (same) {
-      // Already here, perhaps from Competitive Companion: add the statement to it instead of making a copy.
-      try {
-        const old = await api<Problem>('GET', `problems/${same.id}`)
-        if (!old.statement) await api('PUT', `problems/${same.id}/statement`, { text: s.body })
-        if (!old.constraints.trim() && s.constraints) await api('PATCH', `problems/${same.id}`, { constraints: s.constraints })
-        notify(old.statement ? 'You already had this problem.' : 'You already had this problem, so the statement was added to it.')
-        location.hash = same.id
-      } catch (e) { notify(message(e)) }
-      return
-    }
-    const heading = /^#+ (.+)$/m.exec(s.body)?.[1]
-    await open({
-      name: s.name ?? (heading && !/^(input|output|problem statement|constraints|examples?)$/i.test(heading) ? heading : 'Untitled'),
-      statement: s.body, constraints: s.constraints, tests: s.tests, ...(s.timeLimit ? { timeLimit: s.timeLimit } : {}), ...(s.memoryLimit ? { memoryLimit: s.memoryLimit } : {}),
-    })
-  }
-  const [ready, setReady] = useState<{ file: string; name: string; about: string }[]>([])
-  useEffect(() => { api<typeof ready>('GET', 'lessons').then(setReady, () => {}) }, [])
-  const openReady = async (file: string) => { try { location.hash = (await api<Meta>('POST', `lessons/${file}`)).id } catch (e) { notify(message(e)) } }
-  const start = (kind: 'board' | 'lesson') => {
-    const base = `${kind === 'board' ? 'Board' : 'Lesson'} ${new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}`
-    let name = base
-    for (let i = 2; problems?.some(p => p.name === name); i++) name = `${base} (${i})`
-    void open({ kind, name })
-  }
-  // Ctrl+V works anywhere on this page, without having to click the box first.
-  const onPaste = useRef(paste)
-  onPaste.current = paste
-  useEffect(() => {
-    const on = (e: ClipboardEvent) => {
-      const text = e.clipboardData?.getData('text/plain') ?? ''
-      if ((e.target as HTMLElement).closest?.('input') && !text.trim().includes('\n')) return
-      e.preventDefault()
-      void onPaste.current(e.clipboardData?.getData('text/html') ?? '', text)
-    }
-    document.addEventListener('paste', on)
-    return () => document.removeEventListener('paste', on)
-  }, [])
-  return (
-    <main className="home">
-      <header><img src="/logo.svg" alt="" width={44} height={44} /><h1>Heapstr</h1></header>
-      <section className="start" aria-labelledby="start">
-        <h2 id="start">Paste a problem to start</h2>
-        <ol>
-          <li>Open a problem on Codeforces, AtCoder or CSES</li>
-          <li>Select from the title to the last sample and copy</li>
-          <li>Come back here and press <kbd>Ctrl V</kbd></li>
-        </ol>
-        <p className="quiet">{busy ? 'Opening…' : 'The name, limits, samples and constraints are filled in for you.'}</p>
-      </section>
-      <div className="ways">
-      <button className="new-board" disabled={busy} onClick={() => start('board')}>
-        <Icon name="pen" size={20} />
-        <span><strong>Just brainstorm</strong>A blank whiteboard</span>
-      </button>
-      <button className="new-board" disabled={busy} onClick={() => start('lesson')}>
-        <Icon name="lesson" size={20} />
-        <span><strong>Make a lesson</strong>Boards and code, one step at a time</span>
-      </button>
-      </div>
-      <form onSubmit={e => { e.preventDefault(); if (name.trim()) void open({ name: name.trim() }) }}>
-        <input required value={name} onChange={e => setName(e.target.value)} placeholder="Or name an empty problem" aria-label="Name for an empty problem" />
-        <button disabled={busy}>Create</button>
-      </form>
-      <p className="quiet">
-        The <a href="https://github.com/jmerle/competitive-companion" target="_blank" rel="noreferrer">Competitive Companion</a> browser extension can also send problems here in one click, without the statement.
-      </p>
-      {problems && problems.length > 0 && (
-        <ul>{problems.map(p => (
-          <li key={p.id}>
-            <a href={`#${p.id}`}><strong>{p.name || 'Untitled'}</strong><span>{p.kind === 'board' ? 'Board' : p.kind === 'lesson' ? 'Lesson' : p.group}</span></a>
-            <button aria-label={`Delete ${p.name || 'Untitled'}`} title="Delete" onClick={() => remove(p.id, p.name || 'Untitled')}><Icon name="trash" size={16} /></button>
-          </li>
-        ))}</ul>
-      )}
-      {ready.some(r => !problems?.some(p => p.kind === 'lesson' && p.name === r.name)) && (
-        <section className="ready"><h2>Ready-made lessons</h2><ul>{ready.filter(r => !problems?.some(p => p.kind === 'lesson' && p.name === r.name)).map(r => <li key={r.file}><button onClick={() => void openReady(r.file)}><strong>{r.name}</strong><span>{r.about}</span></button></li>)}</ul></section>
-      )}
-      <footer>{tools ? tools.length ? tools.map(t => <span key={t.id}>{t.label}</span>) : 'No compilers found. Install GCC, Python, .NET or a JDK, then restart.' : 'Looking for compilers…'}</footer>
-    </main>
-  )
 }
 
 function Workspace({ id, tools, problems, notify, remove, converted }: OpenProps & { tools: Toolchain[]; converted: boolean }) {

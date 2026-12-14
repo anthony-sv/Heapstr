@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { emptyLesson } from '../../shared/lesson.ts'
+import { emptyLesson, lessonToFile } from '../../shared/lesson.ts'
 import type { Lesson, Note, Page, RunPage } from '../../shared/lesson.ts'
 import type { Meta, Problem, Toolchain } from '../../shared/types.ts'
 import { api, Saver } from '../api.ts'
@@ -25,6 +25,7 @@ export function LessonView({ initial, tools, problems, onLeave, remove, onError 
   const [name, setName] = useState(initial.name)
   const [lesson, setLesson] = useState<Lesson>(() => initial.lesson ?? emptyLesson(uid()))
   const [at, setAt] = useState(0)
+  const [trusted, setTrusted] = useState(initial.trusted !== false)
   const [steps, setSteps] = useState<Record<string, number>>({})
   const [presenting, setPresenting] = useState<{ page: number; step: number } | null>(null)
   const [palette, setPalette] = useState(false)
@@ -32,10 +33,10 @@ export function LessonView({ initial, tools, problems, onLeave, remove, onError 
   const saver = useMemo(() => new Saver(), [])
   saver.onError = e => onError(`Not saved: ${e.message}`)
   const path = `problems/${initial.id}`
-  const runs = useRuns(lesson.pages)
+  const runs = useRuns(lesson.pages, trusted)
 
   const update = useCallback((fn: (p: Page[]) => Page[]) => setLesson(l => {
-    const next = { pages: fn(l.pages) }
+    const next = { ...l, pages: fn(l.pages) }
     saver.queue('lesson', () => api('PUT', `${path}/lesson`, next), 600)
     return next
   }), [])
@@ -68,10 +69,26 @@ export function LessonView({ initial, tools, problems, onLeave, remove, onError 
     setAt(Math.max(0, i - 1))
     onError(`Deleted "${nameOf(gone, i)}".`, { label: 'Undo', run: () => { update(ps => [...ps.slice(0, i), gone, ...ps.slice(i)]); setAt(i) } })
   }
+  const setAbout = (about: string) => setLesson(l => {
+    const next = { ...l, about }
+    saver.queue('lesson', () => api('PUT', `${path}/lesson`, next), 600)
+    return next
+  })
+  const save = () => {
+    const a = document.createElement('a')
+    a.href = URL.createObjectURL(new Blob([lessonToFile(name.trim() || 'Untitled lesson', lesson)], { type: 'application/json' }))
+    a.download = `${name.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'lesson'}.json`
+    a.click()
+    setTimeout(() => URL.revokeObjectURL(a.href), 10_000)
+    onError('Lesson exported. Anyone with Heapstr can open the file from their home screen.')
+  }
+  const allow = () => { setTrusted(true); saver.queue('trusted', () => api('PATCH', path, { trusted: true }), 0) }
+  const codePages = lesson.pages.filter(p => p.type === 'run').length
   const present = (from = { page: here, step: steps[page.id] ?? 0 }) => setPresenting(from)
   const actions: Action[] = [
     { label: 'Present from here', run: () => present() },
     { label: 'Present from the start', run: () => present({ page: 0, step: 0 }) },
+    { label: 'Export this lesson', run: save },
     { label: 'Delete this lesson', run: () => void saver.flush().then(() => { location.hash = ''; remove(initial.id, name || 'Untitled') }) },
     { label: 'Back to home', run: () => { location.hash = '' } },
     ...problems.filter(q => q.id !== initial.id).map(q => ({ label: `Open: ${q.name}`, run: () => { location.hash = q.id } })),
@@ -83,11 +100,19 @@ export function LessonView({ initial, tools, problems, onLeave, remove, onError 
         <input className="title" aria-label="Lesson name" value={name} size={Math.max(8, name.length)} onChange={e => { const v = e.target.value; setName(v); saver.queue('name', () => api('PATCH', path, { name: v })) }} />
         <span className="grow" />
         <button className="search" onClick={() => setPalette(true)}><Icon name="search" size={15} />Commands and calculator<kbd>Ctrl K</kbd></button>
-        <button className="primary" onClick={() => present()}><Icon name="play" size={15} />Present</button>
+        <button onClick={save}>Export</button>
+        <button className="primary" disabled={!trusted && codePages > 0} onClick={() => present()}><Icon name="play" size={15} />Present</button>
       </header>
+      {!trusted && codePages > 0 && (
+        <div className="trust" role="alert">
+          <p><strong>This lesson came from a file and contains Python.</strong> It would run on your computer with your permissions. Read the code on {codePages === 1 ? 'its code page' : `its ${codePages} code pages`} first, and only allow it if you trust where it came from.</p>
+          <button onClick={allow}>Allow it to run</button>
+        </div>
+      )}
       <div className="lesson">
         <aside className="pages" aria-label="Pages">
           <ol>{pages.map((p, i) => <li key={p.id}><button className={i === here ? 'on' : ''} aria-current={i === here ? 'page' : undefined} onClick={() => setAt(i)}><Icon name={p.type === 'run' ? 'code' : 'text'} size={15} /><span>{nameOf(p, i)}</span></button></li>)}</ol>
+          <label className="about">What it's about<textarea value={lesson.about ?? ''} placeholder="One line, shown with the lesson" rows={3} onChange={e => setAbout(e.target.value)} /></label>
           <div className="pages-tools">
             <button aria-expanded={adding} onClick={() => setAdding(!adding)}><Icon name="plus" size={15} />Add page</button>
             {adding && <div className="menu">
@@ -106,7 +131,7 @@ export function LessonView({ initial, tools, problems, onLeave, remove, onError 
           </div>
           {page.type === 'board'
             ? <div className="sketch"><Board key={page.id} tools={tools} initial={page.board as BoardData | null} fitFirst onSave={b => patch(page.id, { board: b })} onMakeTest={() => {}} canMakeTest={false} /></div>
-            : <RunEditor key={page.id} page={page} run={runs[page.id]} step={steps[page.id] ?? 0} setStep={n => setSteps(s => ({ ...s, [page.id]: n }))} patch={p => patch(page.id, p)} />}
+            : <RunEditor key={page.id} page={page} trusted={trusted} run={runs[page.id]} step={steps[page.id] ?? 0} setStep={n => setSteps(s => ({ ...s, [page.id]: n }))} patch={p => patch(page.id, p)} />}
         </section>
       </div>
       {palette && <Palette actions={actions} onClose={() => setPalette(false)} />}
@@ -115,7 +140,7 @@ export function LessonView({ initial, tools, problems, onLeave, remove, onError 
   )
 }
 
-function RunEditor({ page, run, step, setStep, patch }: { page: RunPage; run: Run | undefined; step: number; setStep: (n: number) => void; patch: (p: Partial<RunPage>) => void }) {
+function RunEditor({ page, trusted, run, step, setStep, patch }: { page: RunPage; trusted: boolean; run: Run | undefined; step: number; setStep: (n: number) => void; patch: (p: Partial<RunPage>) => void }) {
   const [editing, setEditing] = useState(page.code === STARTER)
   const [preview, setPreview] = useState(false)
   const frames = useMemo(() => framesOf(page, run), [page, run])
@@ -146,7 +171,7 @@ function RunEditor({ page, run, step, setStep, patch }: { page: RunPage; run: Ru
         {problem && <span className="bad">{problem}</span>}
       </div>
       {t && frame ? <Stage t={t} frame={frame} code={page.code} id={page.id} hidden={preview && !!note.ask} ask={note.ask} say={note.say} side={editing ? editor : undefined} />
-        : <div className="stage"><div className="stage-draw"><p className="quiet pad">{problem ? 'Fix the code to see its steps.' : run ? 'Write some Python, and its steps appear here.' : 'Recording…'}</p></div><div className="stage-code">{editor}</div></div>}
+        : <div className="stage"><div className="stage-draw"><p className="quiet pad">{problem ? 'Fix the code to see its steps.' : run ? 'Write some Python, and its steps appear here.' : trusted ? 'Recording…' : 'The steps appear here once you allow the code to run.'}</p></div><div className="stage-code">{editor}</div></div>}
       {frame && <>
         <div className="run-bar">
           <button disabled={!n} onClick={() => go(n - 1)}>Back</button>

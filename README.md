@@ -30,6 +30,8 @@ A lesson is a series of boards and programs that you go through one step at a ti
 
 **Present** fills the screen. Arrow keys and presentation clickers move between steps, and you can draw over any of them while you talk. One lesson is included, on two pointers and the sliding window.
 
+**Export** saves a lesson as one file. Someone else can open it from their home screen, and Heapstr won't run its code until they allow it. The lessons in `lessons/` use the same format, so to contribute one, add the file there and open a pull request.
+
 ## Install
 
 You need [Node](https://nodejs.org) 22.18 or newer, [pnpm](https://pnpm.io), and a compiler for at least one language.
@@ -62,7 +64,7 @@ So far it has only been tested on Windows 11. It should work on macOS and Linux;
 | --- | --- |
 | Ctrl+Enter | Run |
 | Ctrl+Shift+Enter | Stress test |
-| Ctrl+K | Commands, and a calculator: `inv 3 998244353`, `C 50 25`, `factor 360360` |
+| Ctrl+K | Commands, light and dark mode, and a calculator: `inv 3 998244353`, `C 50 25`, `factor 360360` |
 | V P T E H | Select, pen, text, eraser, pan |
 | E again | Switch between erasing part of a drawing and deleting all of it |
 | [ and ] | Eraser size |

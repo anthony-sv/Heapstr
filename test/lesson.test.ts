@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import test, { after } from 'node:test'
 import assert from 'node:assert/strict'
-import { checkLesson, settle, toFrames } from '../shared/lesson.ts'
+import { checkLesson, lessonFromFile, lessonToFile, settle, toFrames } from '../shared/lesson.ts'
 import { cleanup, tracePython } from '../server/toolchains.ts'
 
 after(cleanup)
@@ -102,4 +102,14 @@ test('index variables left over from reading the input are dropped', async () =>
   assert.deepEqual([...new Set(t.pointers.map(p => p[1]))], ['v'])
   const last = t.steps.at(-1)!.vars
   assert.deepEqual([last.a, last.b, last.n?.t], [undefined, undefined, 'scalar'])
+})
+
+test('a lesson survives being exported and opened, and bad files are refused', () => {
+  const l = checkLesson(JSON.parse(readFileSync(new URL('../lessons/sliding-window.json', import.meta.url), 'utf8')))!
+  const back = lessonFromFile(JSON.parse(lessonToFile('Mine', l)))
+  assert.deepEqual(back, { name: 'Mine', lesson: l })
+  for (const bad of [null, 5, [], {}, { name: 'x' }, { pages: [{ type: 'board' }] }]) assert.equal(lessonFromFile(bad), null)
+  // Broken objects would crash the board, so they are left out.
+  const odd = checkLesson({ pages: [{ id: 'a', type: 'board', title: '', board: { objs: [{ id: 'x', x: 0, y: 0, type: 'array' }, { id: 'y', x: 0, y: 0, type: 'text', text: 'ok' }, null, { type: 'nope' }] } }] })!
+  assert.deepEqual((odd.pages[0] as { board: { objs: { id: string }[] } }).board.objs.map(o => o.id), ['y'])
 })

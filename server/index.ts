@@ -86,8 +86,8 @@ async function api(req: IncomingMessage, res: ServerResponse, path: string) {
   if (a === 'trash' && id && is('POST')) return json(res, store.restore(id))
   if (a === 'problems') {
     if (!id) {
-      if (is('GET')) return json(res, store.list())
-      if (is('POST') && new URL(req.url!, 'http://x').searchParams.has('tidy')) { store.tidyFolders(); return json(res, store.list()) }
+      if (is('GET')) return json(res, store.library())
+      if (is('POST') && new URL(req.url!, 'http://x').searchParams.has('tidy')) { store.tidyFolders(); return json(res, store.library()) }
       if (is('POST')) return json(res, store.create(await body(req)), 201)
     } else if (!sub) {
       if (is('GET')) return json(res, store.readProblem(id))

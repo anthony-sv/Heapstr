@@ -10,6 +10,7 @@ import { ArrayView, drag, GraphView, GridView, ObjectBar, TextView, VarsView } f
 import type { Tool } from './objects.tsx'
 import { Icon } from '../icons.tsx'
 import type { IconName } from '../icons.tsx'
+import { penColor, PENS } from '../theme.ts'
 
 export type BoardHandle = { show: (c: Case, shape: Shape) => void; read: () => Case }
 
@@ -41,7 +42,6 @@ function ContextMenu({ at, items, close }: { at: { x: number; y: number }; items
   )
 }
 
-const COLORS = ['#e8ecf8', '#5eb0ff', '#ffb547', '#4fd69c', '#ff7a86']
 const TOOLS: [Tool, string, string][] = [['select', 'Select', 'V'], ['pen', 'Pen', 'P'], ['text', 'Text', 'T'], ['rub', 'Eraser', 'E'], ['pan', 'Pan', 'H']]
 
 export const strokePath = (points: number[][], last = true) => {
@@ -62,7 +62,7 @@ const Ink = memo(function Ink({ s, selected, onDown }: { s: StrokeObj; selected:
           {s.cuts.map((c, i) => <path key={i} d={`M${c.p[0]!.join(' ')}L${(c.p.length > 1 ? c.p.slice(1) : c.p).map(q => q.join(' ')).join(' ')}`} fill="none" stroke="#000" strokeWidth={c.r * 2} strokeLinecap="round" strokeLinejoin="round" />)}
         </mask>
       )}
-      <path d={d} fill={s.color} mask={s.cuts && `url(#cut-${s.id})`} className={selected ? 'sel' : ''} onPointerDown={e => onDown(e, s)} />
+      <path d={d} fill={penColor(s.color)} mask={s.cuts && `url(#cut-${s.id})`} className={selected ? 'sel' : ''} onPointerDown={e => onDown(e, s)} />
     </g>
   )
 })
@@ -82,7 +82,7 @@ export const Board = forwardRef<BoardHandle, { tools: Toolchain[] | null; initia
   function Board({ tools, initial, onSave, onMakeTest, canMakeTest, fitFirst, fitMax = 1.1 }, handle) {
     const [data, setData] = useState<BoardData>(() => (initial && Array.isArray(initial.objs) ? initial : emptyBoard()))
     const [tool, setTool] = useState<Tool>('select')
-    const [color, setColor] = useState(COLORS[0]!)
+    const [color, setColor] = useState(PENS[0]!)
     const [sel, setSel] = useState<string | null>(null)
     const [live, setLive] = useState<StrokeObj | null>(null)
     const [inserting, setInserting] = useState(false)
@@ -369,7 +369,7 @@ export const Board = forwardRef<BoardHandle, { tools: Toolchain[] | null; initia
           })}
           <svg className="ink" width={1} height={1} overflow="visible">
             {strokes.map(s => <Ink key={s.id} s={s} selected={sel === s.id} onDown={inkDown} />)}
-            {live && <path d={strokePath(live.points, false)} fill={live.color} />}
+            {live && <path d={strokePath(live.points, false)} fill={penColor(live.color)} />}
           </svg>
         </div>
 
@@ -409,7 +409,7 @@ export const Board = forwardRef<BoardHandle, { tools: Toolchain[] | null; initia
             <button className={tool === 'erase' ? 'on' : ''} aria-pressed={tool === 'erase'} title="Delete whatever you click (E)" onClick={() => setTool('erase')}>Whole</button>
             {tool === 'rub' && <input className="eraser-size" type="range" min={6} max={160} value={size} aria-label="Eraser size" title={`Size ${size}. Use [ and ]`} onChange={e => setSize(e.target.valueAsNumber)} />}
           </>}
-          {tool === 'pen' && <><i />{COLORS.map((c, k) => <button key={c} className={`swatch${c === color ? ' on' : ''}`} aria-label={`Pen colour ${k + 1}`} onClick={() => setColor(c)}><b style={{ background: c }} /></button>)}</>}
+          {tool === 'pen' && <><i />{PENS.map((c, k) => <button key={c} className={`swatch${c === color ? ' on' : ''}`} aria-label={`Pen colour ${k + 1}`} onClick={() => setColor(c)}><b style={{ background: penColor(c) }} /></button>)}</>}
         </div>
 
         <div className="board-view" onPointerDown={e => e.stopPropagation()}>

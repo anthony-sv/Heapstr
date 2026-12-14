@@ -89,3 +89,16 @@ test('boards are saved like problems, and can become one', () => {
   const empty = s.create({ kind: 'board', name: 'Nothing drawn' })
   assert.equal(s.discardIfEmpty(empty.id), true)
 })
+
+test('the home screen gets a preview and the newest first', () => {
+  for (const m of s.list()) s.trash(m.id)
+  const a = s.create({ name: 'Words', statement: '### Words\n\nTime limit: 1 s\n\nFind $a \\le b$.' })
+  const b = s.create({ name: 'Code' }), c = s.create({ kind: 'board', name: 'Drawn' })
+  s.writeCode(b.id, 'solution', 'python', 'print(1)\n')
+  s.writeBoard(c.id, { objs: [{ id: 't', type: 'text', x: 0, y: 0, text: 'hi' }, { id: 'broken' }], view: {} })
+  const by = Object.fromEntries(s.library().map(x => [x.name, x]))
+  assert.deepEqual(by.Words!.preview, { kind: 'text', text: 'Find a ≤ b.' })
+  assert.deepEqual(by.Code!.preview, { kind: 'code', lines: ['print(1)', ''] })
+  assert.equal(by.Drawn!.preview?.kind === 'board' && by.Drawn!.preview.objs.length, 1)
+  assert.ok(by.Drawn!.updated >= by.Words!.updated && a.id)
+})

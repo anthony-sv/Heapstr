@@ -3,7 +3,10 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="color-scheme" content="dark" />
+    <meta name="color-scheme" content="light dark" />
+    <!-- Heapstr has its own light and dark themes, so recolouring extensions should leave it alone. -->
+    <meta name="darkreader-lock" />
+    <script>try { const t = localStorage.getItem('theme'); if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t } catch {}</script>
     <link rel="icon" href="/logo.svg" type="image/svg+xml" />
     <title>Heapstr</title>
   </head>
