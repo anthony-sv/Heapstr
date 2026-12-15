@@ -8,7 +8,15 @@ Competitive programming with the whiteboard, the editor and the judge in one win
 
 Paste a problem from Codeforces, AtCoder or CSES and Heapstr reads the statement, limits, constraints and samples. Any test can be put on the board, where it becomes an array, graph or grid that you can edit and draw over.
 
-A problem can have several solutions: copy the one you have to clean it up, try another idea, or write it in another language. Run and stress testing use the solution you are on. A timer at the top counts how long you spend, if you want it to.
+A problem can have several solutions, each in its own tab: copy the one you have to clean it up, try another idea, or write it in another language. Run and stress testing use the tab you are on. A timer at the top counts how long you spend, if you want it to.
+
+## Home
+
+![The home screen: a search box, folders for a contest and for teaching, and problems, boards and lessons shown as small pictures of what they hold](docs/home.png)
+
+Press Ctrl+V anywhere on the home screen to add a problem you copied, or let [Competitive Companion](https://github.com/jmerle/competitive-companion) send it. Everything you make shows as a small picture of what it holds.
+
+Right-click to make a folder, and drag problems, boards, lessons and other folders into it. Folders can go inside folders; drag something onto a step of the path at the top to move it back out. **Show only** narrows the view to problems, boards or lessons, and the switch beside it shows everything as a list, with a preview of whatever the pointer rests on.
 
 ## Finding the bug
 
@@ -66,6 +74,8 @@ pnpm start
 
 Then open http://localhost:4700.
 
+To update, run `git pull`, `pnpm install` and `pnpm build` in the same folder, then start it again. Your problems stay where they are.
+
 | Language | Heapstr uses |
 | --- | --- |
 | C++ | `g++` on your PATH or inside WSL, or Visual Studio |
@@ -78,37 +88,54 @@ So far it has only been tested on Windows 11. It should work on macOS and Linux;
 > [!WARNING]
 > Code runs directly on your computer, with your permissions and no sandbox. Only run code you trust, and don't host Heapstr for other people.
 
+Heapstr has no account and sends nothing anywhere. It only goes online to fetch a picture whose address you pasted onto a board.
+
 ## Shortcuts
 
-| | |
+The **?** button at the bottom left lists them all, and holds the settings: the theme, and which compilers Heapstr found.
+
+| Anywhere | |
 | --- | --- |
-| Alt+N | On the home screen: new problem, board or lesson (then P, B or L). Ctrl+N belongs to the browser |
-| Right-click, or drag | On the home screen: make folders, folders inside folders, and drag problems, boards and lessons into them (or onto a step of the path at the top to move them back out). Folders only group things; the files stay put. The switch beside the filter shows everything as a list instead, with a preview of whatever the pointer rests on |
-| Alt+O, Alt+L | On the home screen: import a lesson file, or your own code library |
+| Ctrl+K | Commands, light and dark mode, and quick answers: `2^31 - 1`, `inv 3 998244353`, `C 50 25`, `factor 360360` |
+| ? | All the shortcuts |
+
+| Home | |
+| --- | --- |
+| Alt+N | New problem, board, lesson or folder (then P, B, L or F). Ctrl+N belongs to the browser |
+| Alt+O, Alt+L | Import a lesson file, or your own code library |
+| Ctrl+V | Add the problem you copied |
+| Right-click | Make a folder, move or delete something, rename a folder |
+| Esc | Go up out of a folder |
+
+| A problem | |
+| --- | --- |
 | Ctrl+Enter | Run |
 | Ctrl+Shift+Enter | Stress test |
-| Alt+T | Start or pause the timer on a problem |
-| Ctrl+K | Commands, light and dark mode, and quick answers: `2^31 - 1`, `inv 3 998244353`, `C 50 25`, `factor 360360` |
-| = | Open the calculator on the board. It's also in the right-click menu |
-| ? | All the shortcuts, in the help button at the bottom left |
+| Alt+T | Start or pause the timer |
+| Double-click a solution's tab | Rename it |
+
+| The board | |
+| --- | --- |
 | V P A S T E H | Select, pen, arrow, figure, text, eraser, pan |
-| Shift while drawing a figure | Make it a true circle or square |
-| Enter, or double-click, on a figure or arrow | Type on it. `$math$` works; Enter finishes |
 | P again | Switch between the pen and the highlighter |
 | E again | Switch between erasing part of a drawing and deleting all of it |
 | I, with the pen | Pick a colour from the screen (Chrome and Edge) |
 | [ and ] | Eraser size |
+| Shift while drawing a figure | Make it a true circle or square |
+| Enter, or double-click, on a figure or arrow | Type on it. `$math$` works; Enter finishes |
 | C | Add a code block |
+| = | Open the calculator. It's also in the right-click menu |
+| The + button in the dock | Arrays, graphs, trees, grids, tables, code and the bigger structures. Drag one out to place it where you drop it |
 | Drag on an empty spot | Pick everything in a box, then move, duplicate or delete it all at once. Shift+click adds or takes out one thing |
 | The frame around what's picked | Drag its edge or the move button to move it, a corner to resize it, the turn button to turn it (Shift for steps of 15°, double-click to straighten) |
-| Ctrl+A | Pick everything |
-| Ctrl+D | Duplicate what's picked |
-| Space+drag, or the middle mouse button | Pan |
+| Ctrl+A, Ctrl+D | Pick everything; duplicate what's picked |
+| Ctrl+Z, Ctrl+Y | Undo, redo |
 | Ctrl+V, or drop a file | Put a picture or a GIF on the board. Pasting the address of one works too |
 | Right-click something | Bring to front, send to back, lock, duplicate, delete |
-| Drag out of the + menu in the dock | Place an array, graph, tree, grid, table, code or a bigger structure where you drop it |
-| F | Zoom to fit |
 | Shift+drag between nodes | Add or remove an edge |
+| Space+drag, or the middle mouse button | Pan |
+| Ctrl+wheel | Zoom |
+| F | Zoom to fit |
 
 ## The input format
 
@@ -125,7 +152,7 @@ graph n m w
 
 ## Your files
 
-Each problem is a folder in `workspace/problems/` containing ordinary files such as `solution.cpp`, `statement.md` and `tests/01.in`, so you can keep using your own editor. Boards and lessons are in `workspace/boards/` and `workspace/lessons/`, and pictures in `workspace/_images/`, where those no board or lesson uses any more are removed after half an hour. The **VS Code** button opens the folder there. Whenever you save a solution in another editor, the tests run in Heapstr. Git ignores that folder. Deleted problems move to `workspace/.trash`.
+Each problem is a folder in `workspace/problems/` containing ordinary files such as `solution.cpp` (and `solution-2.cpp` for a second solution), `statement.md` and `tests/01.in`, so you can keep using your own editor. Boards and lessons are in `workspace/boards/` and `workspace/lessons/`, and pictures in `workspace/_images/`, where those no board or lesson uses any more are removed after half an hour. Folders are only a list in `workspace/_folders.json`: moving something into one doesn't move its files. The **VS Code** button opens the folder there. Whenever you save a solution in another editor, the tests run in Heapstr. Git ignores that folder. Deleted things move to `workspace/.trash`.
 
 | Variable | Default | |
 | --- | --- | --- |
@@ -135,7 +162,7 @@ Each problem is a folder in `workspace/problems/` containing ordinary files such
 
 ## Development
 
-`pnpm dev` starts Heapstr with live reload. `pnpm test` runs the tests, including real compiles with whatever you have installed. `pnpm typecheck` checks types.
+`pnpm dev` starts Heapstr with live reload. Issues and pull requests are welcome; for anything big, open an issue first so we can talk it over. `pnpm test` runs the tests, including real compiles with whatever you have installed. `pnpm typecheck` checks types.
 
 ## License
 
