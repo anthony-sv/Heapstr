@@ -1,4 +1,6 @@
+import { useSyncExternalStore } from 'react'
 import type { Lang } from '../shared/types.ts'
+import { api } from './api.ts'
 
 /** Starting points for a checker: they read the three files and show how to accept and reject. */
 export const CHECKERS: Record<Lang, string> = {
@@ -177,3 +179,22 @@ public class Main {
 }
 `,
 }
+
+// Your own starting code, set in Settings. It takes the place of the one above for new solutions.
+let mine: Partial<Record<Lang, string>> = {}
+let both: Record<Lang, string> = TEMPLATES
+let loading: Promise<void> | null = null
+const listeners = new Set<() => void>()
+const keep = (t: Partial<Record<Lang, string>>) => { mine = t; both = { ...TEMPLATES, ...t }; for (const l of listeners) l() }
+
+/** Asks once for the starting code you saved. Heapstr's is used until it arrives, or if it can't. */
+export const loadTemplates = () => (loading ??= api<Partial<Record<Lang, string>>>('GET', 'templates').then(keep, () => {}))
+/** What a new solution starts with in each language: yours where you set one. */
+export const templates = () => both
+/** The starting code you saved for a language, if you did. */
+export const ownTemplate = (l: Lang): string | undefined => mine[l]
+/** Saves your starting code for a language. Null goes back to Heapstr's. */
+export const saveTemplate = async (l: Lang, code: string | null) => keep(await api<Partial<Record<Lang, string>>>('PUT', `templates/${l}`, { code }))
+const subscribe = (f: () => void) => { listeners.add(f); return () => { listeners.delete(f) } }
+/** The starting code in each language, and a new render when it changes. */
+export const useTemplates = () => useSyncExternalStore(subscribe, templates)

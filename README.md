@@ -36,7 +36,9 @@ When a problem accepts several answers, write a small checker in any of the lang
 
 60 C++ snippets and a few in Python, from a Fenwick tree to link-cut trees, general matching and polynomial multiplication. **Insert** puts one above `main`, along with anything it needs. The algorithms are tested against slow versions of themselves.
 
-Save your own next to them, or use **Add my folder** to list the code files you already keep somewhere. They are ordinary files in [`library/`](library) and `workspace/_library/`, so they can be used without Heapstr too.
+Save your own next to them, or use **Add my folder** to list the code files you already keep somewhere. A snippet of statements, like fast input setup or a loop over test cases, goes where the cursor is instead; a line `// where: cursor` or `// where: top` at the top of a file says which, if the guess is wrong.
+
+New solutions start from your own starting code if you set one in **Settings**, or pick a whole program in the library and press **Use as my starting code**. C++ is compiled with `LOCAL` defined, so `#ifdef LOCAL` debug output works; it goes to the error output and doesn't affect the verdict. They are ordinary files in [`library/`](library) and `workspace/_library/`, so they can be used without Heapstr too.
 
 ## Just a whiteboard
 

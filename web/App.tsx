@@ -13,11 +13,12 @@ import type { BoardHandle } from './board/Board.tsx'
 import type { BoardData } from './board/model.ts'
 import { ContextStrip, Setup, understand } from './Context.tsx'
 import { Editor } from './Editor.tsx'
+import type { Caret } from './Editor.tsx'
 import type { Put } from './Editor.tsx'
-import { isWhole, placeSnippet } from '../shared/snippet.ts'
+import { atCursor, forCursor, isWhole, placeSnippet } from '../shared/snippet.ts'
 import type { Snippet } from '../shared/snippet.ts'
 import { fetchLibrary, Library } from './Library.tsx'
-import { CHECKERS, GENERATORS, TEMPLATES } from './templates.ts'
+import { CHECKERS, GENERATORS, loadTemplates, templates, useTemplates } from './templates.ts'
 import { Icon } from './icons.tsx'
 import { Palette } from './Palette.tsx'
 import { openActions } from './Palette.tsx'
@@ -40,9 +41,16 @@ const idFromUrl = () => decodeURIComponent(location.hash.slice(1)) || null
 let leaving: Promise<unknown> = Promise.resolve()
 
 const NAMES: Record<'brute' | 'checker' | 'generator', string> = { brute: 'Brute force', checker: 'Checker', generator: 'Generator' }
-const STARTERS: Record<'brute' | 'checker' | 'generator', Record<Lang, string>> = { brute: TEMPLATES, checker: CHECKERS, generator: GENERATORS }
 /** What a new file in a slot starts with. */
-const starter = (s: Slot): Record<Lang, string> => (isSolution(s) ? TEMPLATES : STARTERS[s as keyof typeof STARTERS])
+/** Where code goes when you never put the cursor anywhere: the first line inside main, or the end. */
+function inBody(program: string, lang: Lang): NonNullable<Caret> {
+  const main = lang === 'python' ? null : /\bmain\s*\([^)]*\)[^{;]*\{[ \t]*\n?/.exec(program)
+  if (!main) return { at: program.length, indent: '', before: program.endsWith('\n') || !program ? '' : 'x' }
+  const at = main.index + main[0].length, next = /^[ \t]*/.exec(program.slice(at))![0]
+  return { at: at + next.length, indent: next || '    ', before: next }
+}
+/** A brute force is a solution too, so it starts with your starting code. */
+const starter = (s: Slot): Record<Lang, string> => (isSolution(s) || s === 'brute' ? templates() : s === 'checker' ? CHECKERS : GENERATORS)
 const FIRST: Solution[] = [{ slot: 'solution', name: 'Solution' }]
 /** Code saved in another editor, as the server reports it. */
 type CodeSaved = { id: string; slot: Slot; lang: Lang }
@@ -85,7 +93,8 @@ export function App() {
   }, [notify])
 
   useEffect(() => {
-    api<Toolchain[]>('GET', 'toolchains').then(setTools, e => notify(message(e)))
+    // Your starting code comes first, so a new solution never opens with Heapstr's by mistake.
+    Promise.all([api<Toolchain[]>('GET', 'toolchains'), loadTemplates()]).then(([t]) => setTools(t), e => notify(message(e)))
     const onHash = () => setId(idFromUrl())
     window.addEventListener('hashchange', onHash)
     const stop = listen(d => {
@@ -166,6 +175,8 @@ function Workspace({ id, tools, problems, notify, remove, converted }: OpenProps
   const [library, setLibrary] = useState<{ start?: string } | null>(null)
   const [snippets, setSnippets] = useState<Snippet[]>([])
   const picked = useRef('')
+  const caret = useRef<Caret>(null)
+  useTemplates()
   useEffect(() => { if (!library) fetchLibrary().then(l => setSnippets(l.snippets), () => { /* only missing from the commands */ }) }, [library])
   const [debuggable, setDebuggable] = useState(false)
   const [onSave, setOnSave] = useState(() => localStorage.getItem('run-on-save') !== 'off')
@@ -261,7 +272,7 @@ function Workspace({ id, tools, problems, notify, remove, converted }: OpenProps
     const q = latest.current
     if (!q || busy) return
     if (q.inputs !== 'custom' && !u.shape) { setSetup(true); return notify('Describe the input format first, so tests can be generated. Or write your own generator.') }
-    if (!code('brute').trim() || code('brute') === TEMPLATES[langFor('brute')]) { setSlot('brute'); return notify('Write a brute force here first. It can be slow, as long as it is right.') }
+    if (!code('brute').trim() || code('brute') === templates()[langFor('brute')]) { setSlot('brute'); return notify('Write a brute force here first. It can be slow, as long as it is right.') }
     setBusy('Stress testing'); setLog(null); setStressing({ status: 'Compiling' }); setView('result')
     const ctl = (abort.current = new AbortController())
     let ended = false
@@ -394,6 +405,17 @@ function Workspace({ id, tools, problems, notify, remove, converted }: OpenProps
   const insertSnippet = (s: Snippet, all: Snippet[]) => {
     const now = p.code[slot]?.[lang] ?? starter(slot)[lang]
     if (isWhole(s)) return setPut({ from: 0, to: now.length, text: s.code, slot })
+    if (atCursor(s)) {
+      // Lines like fast input setup go where you are, lined up with the code around them.
+      const guessed = !caret.current, c = caret.current ?? inBody(now, lang)
+      const opens = /[{:]\s*$/.test(c.before), fresh = !!c.before.trim()
+      const indent = fresh ? c.indent + (opens ? '    ' : '') : c.indent
+      // On a blank line, the first line still needs its indentation; a guessed place keeps what follows on its own line.
+      const pad = !fresh && c.indent.startsWith(c.before) ? c.indent.slice(c.before.length) : ''
+      const text = (fresh ? `\n${indent}` : pad) + forCursor(s.code, indent) + (guessed ? `\n${c.before}` : '')
+      setJump(null)
+      return setPut({ from: c.at, to: c.at, text, slot })
+    }
     const place = placeSnippet(s, all, now)
     if (!place) return notify(`${s.title} is already in your code.`)
     setJump(null)
@@ -503,7 +525,7 @@ function Workspace({ id, tools, problems, notify, remove, converted }: OpenProps
     const list = solutions(p), n = Math.max(1, ...list.map(s => Number(s.slot.split('-')[1] ?? 1))) + 1
     if (list.length >= 20) return notify('That is plenty of solutions for one problem.')
     const s = `solution-${n}` as Slot, from = current, l = langFor(from), name = copy ? `${nameOf(from)} copy` : `Solution ${n}`
-    const text = copy ? code(from) || TEMPLATES[l] : TEMPLATES[l]
+    const text = copy ? code(from) || templates()[l] : templates()[l]
     const next = [...list, { slot: s, name }], toolchain = { ...p.toolchain, [s]: toolFor(from)! }
     setP(q => q && { ...q, solutions: next, toolchain, code: { ...q.code, [s]: { [l]: text } } })
     latest.current = { ...p, solutions: next, toolchain, code: { ...p.code, [s]: { [l]: text } } }
@@ -606,7 +628,7 @@ function Workspace({ id, tools, problems, notify, remove, converted }: OpenProps
               <button className="tab" title="Open this problem's folder in VS Code" onClick={() => void openInVSCode()}>VS Code</button>
               <select aria-label="Language" value={p.toolchain[slot] || p.toolchain.solution} onChange={e => setTool(e.target.value)}>{tools.map(t => <option key={t.id} value={t.id}>{t.label}</option>)}</select>
             </div>
-            <Editor key={`${slot}:${lang}:${rev}`} lang={lang} initial={text} onChange={setCode} onRun={() => void run()} jump={jump?.slot === slot ? jump : null} put={put?.slot === slot ? put : null} picked={picked} />
+            <Editor key={`${slot}:${lang}:${rev}`} lang={lang} initial={text} onChange={setCode} onRun={() => void run()} jump={jump?.slot === slot ? jump : null} put={put?.slot === slot ? put : null} picked={picked} caret={caret} />
           </section>
           <section className="bottom" aria-label="Statement and tests">
             <Divider label="Resize code and statement" share={share} normal={SHARE} box={right} resize={resize} />

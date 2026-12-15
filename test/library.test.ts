@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { readdirSync, readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { build, canDebug, cleanup, debugCpp, listToolchains } from '../server/toolchains.ts'
-import { EXTENSIONS, placeSnippet, readSnippet, withNeeds } from '../shared/snippet.ts'
+import { atCursor, EXTENSIONS, forCursor, isWhole, placeSnippet, readSnippet, withNeeds } from '../shared/snippet.ts'
 import type { Snippet } from '../shared/snippet.ts'
 import { TEMPLATES } from '../web/templates.ts'
 
@@ -140,4 +140,29 @@ test('files of your own are read without any special format', () => {
   // Two that need each other don't loop.
   const a = readSnippet('a.cpp', 'cpp', '// A\n// needs: b\nint a;', 'own'), b = readSnippet('b.cpp', 'cpp', '// B\n// needs: a\nint b;', 'own')
   assert.deepEqual(withNeeds(a, [a, b]), [b, a])
+})
+
+test('statements go at the cursor; functions, types and includes go above main', () => {
+  const at = (code: string, lang: 'cpp' | 'python' = 'cpp') => atCursor(readSnippet(`x.${lang === 'cpp' ? 'cpp' : 'py'}`, lang, code, 'own'))
+  assert.equal(at('ios_base::sync_with_stdio(false);\ncin.tie(nullptr);\n'), true)
+  assert.equal(at('int t = 1;\ncin >> t;\nwhile (t--) {\n    solve();\n}\n'), true)
+  assert.equal(at('if (a) {\n} else if (b) {\n}\n'), true, 'else if is not a function')
+  assert.equal(at('long long power(long long a, long long b) {\n    return a;\n}\n'), false)
+  assert.equal(at('struct DSU {};\n'), false)
+  assert.equal(at('#define all(x) begin(x), end(x)\n'), false)
+  assert.equal(at('using ll = long long;\n'), false)
+  assert.equal(at('template <class T> T sq(T x) { return x * x; }\n'), false)
+  assert.equal(at('for _ in range(int(input())):\n    solve()\n', 'python'), true)
+  assert.equal(at('import sys\ninput = sys.stdin.readline\n', 'python'), false)
+  // The file can say so itself, either way.
+  assert.equal(at('// Fast IO\n// where: top\n\nios::sync_with_stdio(false);\n'), false)
+  const said = readSnippet('s.cpp', 'cpp', '// S\n// where: cursor\n\nstruct S {};\n', 'own')
+  assert.deepEqual([atCursor(said), said.about, said.title], [true, '', 'S'])
+  // None of the ones that come with Heapstr is a statement.
+  assert.deepEqual(all.filter(s => !isWhole(s) && atCursor(s)).map(s => s.key), [])
+})
+
+test('code put at the cursor lines up with the line it lands on', () => {
+  assert.equal(forCursor('a;\n  b;\nc;\n', '    '), 'a;\n      b;\n    c;')
+  assert.equal(forCursor('    x;\n    y;\n', '\t'), 'x;\n\ty;')
 })

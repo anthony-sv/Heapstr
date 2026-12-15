@@ -42,7 +42,7 @@ async function nativeGcc(): Promise<Impl | null> {
     async build(source, dir, header) {
       writeFileSync(join(dir, 'main.cpp'), inFront(header, source))
       const exe = join(dir, win ? 'main.exe' : 'main')
-      const r = await exec(gpp, [...(header ? win ? RECORD.slice(0, -2) : RECORD : ['-std=gnu++23', '-O2', '-Wall', '-Wextra']), ...(win ? ['-Wl,--stack,268435456'] : []), '-o', exe, 'main.cpp'], { cwd: dir, timeout: COMPILE_MS })
+      const r = await exec(gpp, [...(header ? win ? RECORD.slice(0, -2) : RECORD : ['-std=gnu++23', '-O2', '-DLOCAL', '-Wall', '-Wextra']), ...(win ? ['-Wl,--stack,268435456'] : []), '-o', exe, 'main.cpp'], { cwd: dir, timeout: COMPILE_MS })
       return r.exit === 0 ? { ok: true, program: native(exe, () => [], dir) } : fail(r)
     },
   }
@@ -68,7 +68,7 @@ async function wslGcc(): Promise<Impl | null> {
         prepare(header)
         if ((await prepared!).exit !== 0) { const r = await prepared!; prepared = null; return fail(r) }
       }
-      const r = await wsl.run(id, `${gpp} ${header ? `${RECORD.join(' ')} -include ../recorder/recorder.h` : '-std=gnu++23 -O2 -Wall -Wextra'} -fdiagnostics-color=never -o main main.cpp`, { timeout: COMPILE_MS, files: [['main.cpp', source]] })
+      const r = await wsl.run(id, `${gpp} ${header ? `${RECORD.join(' ')} -include ../recorder/recorder.h` : '-std=gnu++23 -O2 -DLOCAL -Wall -Wextra'} -fdiagnostics-color=never -o main main.cpp`, { timeout: COMPILE_MS, files: [['main.cpp', source]] })
       if (r.exit !== 0) return fail(r)
       return { ok: true, program: { run: o => wsl.run(id, ['./main', ...(o.files ?? []).map(f => f[0]), ...(o.args ?? []).map(Number)].join(' '), o) } }
     },
@@ -76,9 +76,10 @@ async function wslGcc(): Promise<Impl | null> {
 }
 
 /** The last two need libraries that GCC for Windows doesn't have. */
-const RECORD = ['-std=gnu++23', '-O0', '-w', '-D_GLIBCXX_ASSERTIONS', '-ftrivial-auto-var-init=zero', '-fsanitize=undefined', '-fno-sanitize-recover=all']
+/** LOCAL is defined everywhere, as most contest templates expect on your own computer: their debug output goes to stderr. */
+const RECORD = ['-std=gnu++23', '-DLOCAL', '-O0', '-w', '-D_GLIBCXX_ASSERTIONS', '-ftrivial-auto-var-init=zero', '-fsanitize=undefined', '-fno-sanitize-recover=all']
 const inFront = (header: string | undefined, source: string) => (header ? `${header}\n#line 1 "main.cpp"\n${source}` : source)
-const CHECKED = ['-std=gnu++23', '-O1', '-g', '-fno-omit-frame-pointer', '-D_GLIBCXX_DEBUG', '-fsanitize=address,undefined', '-fno-sanitize-recover=undefined', '-fdiagnostics-color=never']
+const CHECKED = ['-std=gnu++23', '-DLOCAL', '-O1', '-g', '-fno-omit-frame-pointer', '-D_GLIBCXX_DEBUG', '-fsanitize=address,undefined', '-fno-sanitize-recover=undefined', '-fdiagnostics-color=never']
 const CHECKED_ENV = { ASAN_OPTIONS: 'handle_abort=1:detect_leaks=0:color=never', UBSAN_OPTIONS: 'print_stacktrace=1' }
 const DEBUG_MS = 20_000
 const onWsl = () => impls().then(l => l.find(t => t.id === 'wsl-gcc'))
@@ -137,7 +138,7 @@ async function msvc(): Promise<Impl | null> {
       const path = (e.Path ?? e.PATH ?? '').split(';')
       const cl = path.map(p => join(p, 'cl.exe')).find(p => existsSync(p))
       if (!cl) { env = null; return { ok: false, log: 'cl.exe was not found in the Visual Studio environment.' } }
-      const c = await exec(cl, ['/nologo', '/std:c++latest', '/O2', '/EHsc', '/W3', '/utf-8', '/I', include, '/Fe:main.exe', 'main.cpp', '/link', '/STACK:268435456'], { cwd: dir, env: e, timeout: COMPILE_MS })
+      const c = await exec(cl, ['/nologo', '/std:c++latest', '/O2', '/DLOCAL', '/EHsc', '/W3', '/utf-8', '/I', include, '/Fe:main.exe', 'main.cpp', '/link', '/STACK:268435456'], { cwd: dir, env: e, timeout: COMPILE_MS })
       if (c.exit === 0) return { ok: true, program: native(join(dir, 'main.exe'), () => [], dir) }
       return fail(c)
     },

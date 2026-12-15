@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs'
 import { basename, extname, isAbsolute, join, resolve } from 'node:path'
 import { EXTENSIONS, readSnippet } from '../shared/snippet.ts'
-import type { Library, Snippet } from '../shared/snippet.ts'
+import type { Library, Snippet, Where } from '../shared/snippet.ts'
 import type { Lang } from '../shared/types.ts'
 import { ROOT } from './store.ts'
 
@@ -39,7 +39,25 @@ function scan(root: string, from: Snippet['from']): Snippet[] {
   return out
 }
 
-const settings = (): { library?: string } => { try { return JSON.parse(readFileSync(SETTINGS, 'utf8')) ?? {} } catch { return {} } }
+type Settings = { library?: string; /** the code a new solution starts with, per language */ templates?: Partial<Record<Lang, string>> }
+const settings = (): Settings => { try { return JSON.parse(readFileSync(SETTINGS, 'utf8')) ?? {} } catch { return {} } }
+const keep = (s: Settings) => { mkdirSync(ROOT, { recursive: true }); writeFileSync(SETTINGS + '.tmp', JSON.stringify(s, null, 2)); renameSync(SETTINGS + '.tmp', SETTINGS) }
+
+/** Your own starting code, for the languages you set one for. */
+export const readTemplates = (): Partial<Record<Lang, string>> => {
+  const t = settings().templates ?? {}
+  return Object.fromEntries(Object.entries(t).filter(([l, code]) => l in EXT && typeof code === 'string' && code.trim()))
+}
+/** Sets the code new solutions start with in a language. Nothing, or only spaces, goes back to Heapstr's. */
+export function setTemplate(lang: Lang, code: string | null): Partial<Record<Lang, string>> {
+  if (!(lang in EXT)) throw new Error('No such language')
+  if (code !== null && code.length > BIGGEST) throw new Error('That is too long for starting code.')
+  const s = settings(), templates = { ...s.templates }
+  if (code?.trim()) templates[lang] = code.replace(/\r\n/g, '\n').replace(/\s*$/, '\n')
+  else delete templates[lang]
+  keep({ ...s, templates: Object.keys(templates).length ? templates : undefined })
+  return readTemplates()
+}
 
 let shipped: Snippet[] | null = null
 export function readLibrary(): Library {
@@ -55,8 +73,7 @@ export function setFolder(raw: string): Library {
     if (!isAbsolute(path)) throw new Error('Give the full path, for example C:\\code\\library')
     if (!existsSync(path) || !statSync(path).isDirectory()) throw new Error("There's no folder at that path.")
   }
-  mkdirSync(ROOT, { recursive: true })
-  writeFileSync(SETTINGS, JSON.stringify({ ...settings(), library: path || undefined }, null, 2))
+  keep({ ...settings(), library: path || undefined })
   return readLibrary()
 }
 
@@ -66,7 +83,7 @@ const ownPath = (file: string) => {
 }
 
 /** Saves a snippet written in the app as a plain file: a comment with the title and notes, then the code. */
-export function saveSnippet(s: { file?: string; lang: Lang; title: string; about: string; needs: string[]; code: string }): string {
+export function saveSnippet(s: { file?: string; lang: Lang; title: string; about: string; needs: string[]; where?: Where; code: string }): string {
   const title = s.title.replace(/[;{}\s]+/g, ' ').trim().slice(0, 60)
   if (!title || !s.code.trim()) throw new Error('A snippet needs a name and some code.')
   mkdirSync(OWN, { recursive: true })
@@ -76,7 +93,7 @@ export function saveSnippet(s: { file?: string; lang: Lang; title: string; about
     for (let i = 1; !file || existsSync(join(OWN, file)); i++) file = `${slug}${i > 1 ? `-${i}` : ''}.${EXT[s.lang]}`
   }
   const path = ownPath(file), mark = s.lang === 'python' ? '#' : '//'
-  const top = [title, ...s.about.trim().split(/\r?\n/).filter(l => l.trim()), ...(s.needs.length ? [`needs: ${s.needs.join(', ')}`] : [])]
+  const top = [title, ...s.about.trim().split(/\r?\n/).filter(l => l.trim()), ...(s.needs.length ? [`needs: ${s.needs.join(', ')}`] : []), ...(s.where === 'cursor' || s.where === 'top' ? [`where: ${s.where}`] : [])]
   // A blank line keeps a comment at the start of the code from being read as a note.
   writeFileSync(path + '.tmp', `${top.map(l => `${mark} ${l.trim()}`).join('\n')}\n\n${s.code.trim()}\n`)
   renameSync(path + '.tmp', path)

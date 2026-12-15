@@ -41,9 +41,11 @@ const colors = syntaxHighlighting(HighlightStyle.define([
 ]))
 
 export type Put = { from: number; to: number; text: string }
+/** Where the cursor is: its place, the line's indentation and what comes before it on the line. Null until you click or type in the code. */
+export type Caret = { at: number; indent: string; before: string } | null
 const placed = new WeakSet<Put>()
 
-export function Editor({ lang, initial, onChange, onRun, jump, put, picked, readOnly, focus }: { lang: Lang; initial: string; onChange: (s: string) => void; onRun: () => void; /** a line to go to; a new object goes there again */ jump?: { line: number } | null; /** text to put in, once for each object */ put?: Put | null; /** always holds the selected text */ picked?: { current: string }; readOnly?: boolean; /** start with the cursor in it */ focus?: boolean }) {
+export function Editor({ lang, initial, onChange, onRun, jump, put, picked, caret, readOnly, focus }: { lang: Lang; initial: string; onChange: (s: string) => void; onRun: () => void; /** a line to go to; a new object goes there again */ jump?: { line: number } | null; /** text to put in, once for each object */ put?: Put | null; /** always holds the selected text */ picked?: { current: string }; /** always holds where the cursor is */ caret?: { current: Caret }; readOnly?: boolean; /** start with the cursor in it */ focus?: boolean }) {
   const host = useRef<HTMLDivElement>(null)
   const shown = useRef<EditorView>(null)
   const cb = useRef({ onChange, onRun })
@@ -60,7 +62,15 @@ export function Editor({ lang, initial, onChange, onRun, jump, put, picked, read
           basicSetup, keymap.of([indentWithTab]), indentUnit.of('    '), EditorState.tabSize.of(4), LANG[lang](), look.of(theme(isDark())), colors,
           ...(readOnly ? [EditorState.readOnly.of(true)] : []),
           EditorView.contentAttributes.of({ 'aria-label': 'Code' }),
-          EditorView.updateListener.of(u => { if (u.docChanged) cb.current.onChange(u.state.doc.toString()); if (picked && u.selectionSet) { const { from, to } = u.state.selection.main; picked.current = u.state.sliceDoc(from, to) } }),
+          EditorView.updateListener.of(u => {
+            if (u.docChanged) cb.current.onChange(u.state.doc.toString())
+            if (picked && u.selectionSet) { const { from, to } = u.state.selection.main; picked.current = u.state.sliceDoc(from, to) }
+            // Only once you have put the cursor somewhere: the start of the file is no place to guess.
+            if (caret && (u.selectionSet || (u.docChanged && caret.current)) && (u.transactions.some(t => t.isUserEvent('select') || t.isUserEvent('input') || t.isUserEvent('delete')) || caret.current)) {
+              const at = u.state.selection.main.head, line = u.state.doc.lineAt(at), before = line.text.slice(0, at - line.from)
+              caret.current = { at, indent: /^\s*/.exec(line.text)![0], before }
+            }
+          }),
         ],
       }),
     })

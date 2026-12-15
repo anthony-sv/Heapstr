@@ -6,7 +6,7 @@ import { isSlot, isSolution } from '../shared/types.ts'
 import type { Lang, Slot } from '../shared/types.ts'
 import { generateOne, runScratch, runTests, stress } from './judge.ts'
 import { openInEditor } from './open.ts'
-import { readLibrary, removeSnippet, saveSnippet, setFolder } from './library.ts'
+import { readLibrary, readTemplates, removeSnippet, saveSnippet, setFolder, setTemplate } from './library.ts'
 import { traceCpp, warmUp } from './record.ts'
 import * as store from './store.ts'
 import { canDebug, cleanup, debugCpp, langOf, listToolchains, tracePython } from './toolchains.ts'
@@ -105,6 +105,14 @@ async function api(req: IncomingMessage, res: ServerResponse, path: string) {
     if (typeof b.toolchain !== 'string' || typeof b.code !== 'string' || typeof b.input !== 'string') throw new Bad(400, 'Bad code')
     return json(res, await runScratch(b.toolchain, b.code, b.input))
   }
+  if (a === 'templates') {
+    if (!id && is('GET')) return json(res, readTemplates())
+    if (id && is('PUT')) {
+      const b = await body(req)
+      if (!store.LANGS.includes(id as never) || (b.code !== null && typeof b.code !== 'string')) throw new Bad(400, 'Bad starting code')
+      try { return json(res, setTemplate(id as never, b.code)) } catch (e) { throw new Bad(400, (e as Error).message) }
+    }
+  }
   if (a === 'library') {
     if (!id && is('GET')) return json(res, readLibrary())
     const b = await body(req)
@@ -113,7 +121,7 @@ async function api(req: IncomingMessage, res: ServerResponse, path: string) {
       if (id === 'folder' && is('PUT')) { text('path'); return json(res, setFolder(b.path)) }
       if (id === 'own' && is('PUT')) {
         text('title', 'about', 'code')
-        if (!store.LANGS.includes(b.lang) || !Array.isArray(b.needs) || !b.needs.every((n: unknown) => typeof n === 'string' && /^[\w./-]+$/.test(n)) || (b.file !== undefined && typeof b.file !== 'string')) throw new Bad(400, 'Bad snippet')
+        if (!store.LANGS.includes(b.lang) || !Array.isArray(b.needs) || !b.needs.every((n: unknown) => typeof n === 'string' && /^[\w./-]+$/.test(n)) || (b.file !== undefined && typeof b.file !== 'string') || (b.where !== undefined && b.where !== 'cursor' && b.where !== 'top')) throw new Bad(400, 'Bad snippet')
         return json(res, { file: saveSnippet(b) })
       }
       if (id === 'own' && is('DELETE')) { text('file'); removeSnippet(b.file); return json(res, {}) }

@@ -17,7 +17,10 @@ export type Snippet = {
   code: string
   /** comes with Heapstr, written here, or read from a folder of yours */
   from: 'heapstr' | 'own' | 'folder'
+  /** where it goes, when its file says: at the cursor, or with the functions above main. Guessed from the code otherwise */
+  where?: Where
 }
+export type Where = 'cursor' | 'top'
 
 export type Library = { snippets: Snippet[]; /** a folder of yours that is read too */ folder: string; /** that folder isn't there any more */ missing: boolean }
 
@@ -33,11 +36,12 @@ export function readSnippet(path: string, lang: Lang, text: string, from: Snippe
   const lines = text.replace(/\r\n/g, '\n').split('\n'), top: string[] = []
   for (const l of lines) { const m = mark.exec(l); if (!m) break; top.push(m[1]!.trim()) }
   const needs = top.flatMap(l => (/^needs: /.test(l) ? l.slice(7).split(/[,\s]+/).filter(Boolean) : []))
-  const said = top.filter(l => !/^needs: /.test(l))
+  const where = top.map(l => /^where: (cursor|top)\s*$/.exec(l)?.[1]).find(Boolean) as Where | undefined
+  const said = top.filter(l => !/^(needs|where): /.test(l))
   // A long or code-like first comment is a note, not a title.
   const titled = !!said[0] && said[0].length <= 60 && !/[;{}]/.test(said[0])
   return {
-    key, file: path, lang, from, needs, title: titled ? said[0]! : tidy(parts.at(-1)!), about: (titled ? said.slice(1) : said).join('\n').trim(),
+    key, file: path, lang, from, needs, ...(where ? { where } : {}), title: titled ? said[0]! : tidy(parts.at(-1)!), about: (titled ? said.slice(1) : said).join('\n').trim(),
     group: GROUPS[folder] ?? (folder ? folder.split('/').map(tidy).join(' · ') : 'Mine'), code: lines.slice(top.length).join('\n').trim() + '\n',
   }
 }
@@ -62,6 +66,30 @@ const commented = (s: Snippet) => `${s.lang === 'python' ? '#' : '//'} ${s.title
 
 /** A whole program, which replaces what's there instead of joining it. */
 export const isWhole = (s: Snippet) => (s.lang === 'cpp' ? /^int main\s*\(/m : s.lang === 'java' ? /static void main\b/ : /^threading\.Thread|^thread\.start/m).test(s.code)
+
+/** Lines that only make sense outside a function: definitions, includes, imports. */
+const OUTSIDE: Record<Snippet['lang'], RegExp> = {
+  cpp: /^\s*(#|template\b|struct\b|class\b|union\b|enum\b|using\b|typedef\b|namespace\b|static\b|constexpr\b|const\s+\w[\w:<>,\s]*\s\w+\s*=)|^[\w:<>,*&\s]+\s[\w:~]+\s*\([^;]*\)\s*(const\s*)?(noexcept\s*)?(->\s*[\w:<>]+\s*)?(\{.*)?$/,
+  python: /^(def|class|import|from|async\s+def)\b|^@/,
+  java: /^\s*((public|private|protected|static|final|abstract)\s+)*(class|interface|record|enum|import)\b|^\s*((public|private|protected|static|final)\s+)*[\w<>\[\],\s]+\s\w+\s*\([^;]*\)\s*(throws\s[\w,\s]+)?(\{.*)?$/,
+  csharp: /^\s*((public|private|internal|static|readonly)\s+)*(class|struct|record|interface|enum|using)\b|^\s*((public|private|internal|static)\s+)*[\w<>\[\],?\s]+\s\w+\s*\([^;]*\)\s*(=>.*|\{.*)?$/,
+}
+/** `else if (x) {` looks like a function to the patterns above. */
+const CONTROL = /^\s*(}\s*)?(else|if|for|while|switch|do|return|case|try|catch|foreach)\b/
+/** Whether a snippet goes where the cursor is: statements, like fast input setup, rather than functions or types. */
+export function atCursor(s: Snippet): boolean {
+  if (s.where) return s.where === 'cursor'
+  if (isWhole(s)) return false
+  const lines = s.code.split('\n').filter(l => l.trim() && !/^\s*(\/\/|#(?!\w)|\/\*|\*)/.test(l))
+  // Python comments start with # too; a C++ preprocessor line still counts as outside.
+  return lines.length > 0 && !lines.some(l => (!CONTROL.test(l) && OUTSIDE[s.lang].test(l)) || (s.lang !== 'python' && /^\s*#\w/.test(l)))
+}
+/** A snippet's code as it goes in at the cursor: lined up with the line it lands on. */
+export function forCursor(code: string, indent: string): string {
+  const lines = code.replace(/\s+$/, '').split('\n')
+  const least = Math.min(...lines.filter(l => l.trim()).map(l => /^\s*/.exec(l)![0].length))
+  return lines.map((l, i) => (i && l.trim() ? indent : '') + l.slice(Number.isFinite(least) ? least : 0)).join('\n')
+}
 
 /** Where a snippet goes in a program, and what to put there. Null when all of it is there already. */
 export function placeSnippet(s: Snippet, all: Snippet[], program: string): { at: number; text: string } | null {

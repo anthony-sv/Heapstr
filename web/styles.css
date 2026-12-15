@@ -659,7 +659,7 @@ textarea.note { font-family: var(--ui); background: none; border: 1px dashed var
 .lib-close:hover { background: var(--hover); color: var(--text); }
 .lib-code { flex: 1; min-height: 0; border: 1px solid var(--line); border-radius: 8px; background: var(--board); overflow: hidden; }
 .lib-edit { grid-column: 1 / -1; }
-.lib-fields { display: grid; grid-template-columns: 1fr 160px; gap: 12px; }
+.lib-fields { display: grid; grid-template-columns: 1fr 160px 200px; gap: 12px; }
 @media (max-width: 720px) { .library[open] { grid-template-columns: 1fr; grid-template-rows: 45% 55%; } .lib-side { border-right: 0; border-bottom: 1px solid var(--line); } }
 
 /* Help and settings: a small round button in the corner, and the panel it opens. */
@@ -865,3 +865,11 @@ sup { font-size: .68em; line-height: 0; vertical-align: .5em; margin-left: .04em
 .peek small { display: block; margin: 2px 4px 0; color: var(--muted); font-size: 13px; }
 @keyframes peek-in { from { opacity: 0; transform: translateY(4px); } }
 @media (prefers-reduced-motion: reduce) { .peek { animation: none; } }
+.help-start { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
+.help-start-bar { display: flex; align-items: center; gap: 8px; }
+.help-start-bar .grow { flex: 1; }
+.help-start .help-choice button { position: relative; }
+.help-dot { position: absolute; top: 4px; right: 4px; width: 6px; height: 6px; border-radius: 50%; background: var(--good); }
+.help-start-code { height: 300px; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; background: var(--board); }
+.help-start-code .cm-editor { height: 100%; }
+.help-start p { margin: 0; }

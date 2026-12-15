@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { api } from './api.ts'
+import { Editor } from './Editor.tsx'
 import { Icon } from './icons.tsx'
+import { ownTemplate, saveTemplate, useTemplates } from './templates.ts'
 import type { Lang, Toolchain } from '../shared/types.ts'
 import { setTheme, onTheme } from './theme.ts'
 import type { Choice } from './theme.ts'
@@ -110,6 +112,35 @@ const Keys = ({ k }: { k: string }) => (
 )
 
 const LANGS: [Lang, string][] = [['cpp', 'C++'], ['python', 'Python'], ['csharp', 'C#'], ['java', 'Java']]
+/** The code new solutions start with, one language at a time. */
+function StartingCode() {
+  const all = useTemplates()
+  const [lang, setLang] = useState<Lang>('cpp')
+  const [draft, setDraft] = useState<string | null>(null)
+  const [rev, setRev] = useState(0)
+  const [said, setSaid] = useState('')
+  const mine = ownTemplate(lang) !== undefined, text = draft ?? all[lang]
+  const pick = (l: Lang) => { setLang(l); setDraft(null); setSaid(''); setRev(r => r + 1) }
+  const save = async (code: string | null) => {
+    try { await saveTemplate(lang, code); setDraft(null); setRev(r => r + 1); setSaid(code === null ? "Back to Heapstr's." : 'Saved. New solutions start with it.') } catch (e) { setSaid((e as Error).message) }
+  }
+  return (
+    <div className="help-start">
+      <div className="help-start-bar">
+        <div className="help-choice" role="radiogroup" aria-label="Language">
+          {LANGS.map(([l, name]) => <button key={l} role="radio" aria-checked={lang === l} className={lang === l ? 'on' : ''} onClick={() => pick(l)}>{name}{ownTemplate(l) !== undefined && <i className="help-dot" title="Your own" />}</button>)}
+        </div>
+        <span className="grow" />
+        {mine && draft === null && <button onClick={() => void save(null)}>Use Heapstr's</button>}
+        {draft !== null && <button onClick={() => { setDraft(null); setRev(r => r + 1) }}>Cancel</button>}
+        <button className="primary" disabled={draft === null || draft === all[lang]} onClick={() => void save(draft)}>Save</button>
+      </div>
+      <div className="help-start-code"><Editor key={`${lang}:${rev}`} lang={lang} initial={text} onChange={setDraft} onRun={() => {}} /></div>
+      <p className="quiet">{said || (mine ? 'Your starting code. ' : "Heapstr's starting code. ") + 'Every solution and brute force you have not written yet starts with this; code you wrote keeps what it has. C++ is compiled with LOCAL defined, so #ifdef LOCAL debug output works.'}</p>
+    </div>
+  )
+}
+
 const savedTheme = (): Choice => { const v = localStorage.getItem('theme'); return v === 'light' || v === 'dark' ? v : 'system' }
 const THEME_NAMES: [Choice, string][] = [['light', 'Light'], ['dark', 'Dark'], ['system', 'Same as the system']]
 
@@ -168,6 +199,10 @@ function Panel({ first, onClose }: { first: Tab; onClose: () => void }) {
                   <p className="quiet">Heapstr looks for these when it starts. After installing one, restart Heapstr.</p>
                 </>}
             </div>
+          </div>
+          <div className="help-setting top">
+            <span>Starting code</span>
+            <StartingCode />
           </div>
         </div>
       )}

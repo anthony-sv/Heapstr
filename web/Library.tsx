@@ -1,12 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { GROUPS, isWhole, withNeeds } from '../shared/snippet.ts'
-import type { Library as Lib, Snippet } from '../shared/snippet.ts'
+import { atCursor, GROUPS, isWhole, withNeeds } from '../shared/snippet.ts'
+import type { Library as Lib, Snippet, Where } from '../shared/snippet.ts'
 import type { Lang } from '../shared/types.ts'
 import { api } from './api.ts'
 import { message } from './common.ts'
 import type { Notify } from './common.ts'
 import { Editor } from './Editor.tsx'
 import { Icon } from './icons.tsx'
+import { saveTemplate } from './templates.ts'
 
 const LANGS: [Lang, string][] = [['cpp', 'C++'], ['python', 'Python'], ['csharp', 'C#'], ['java', 'Java']]
 const ORDER = Object.values(GROUPS)
@@ -15,7 +16,8 @@ const idOf = (s: Snippet) => `${s.from}:${s.lang}:${s.file}`
 export const fetchLibrary = () => api<Lib>('GET', 'library')
 export const matches = (s: Snippet, words: string[]) => { const t = `${s.title} ${s.group} ${s.key} ${s.about}`.toLowerCase(); return words.every(w => t.includes(w)) }
 
-type Draft = { file?: string; lang: Lang; title: string; about: string; needs: string[]; code: string }
+type Draft = { file?: string; lang: Lang; title: string; about: string; needs: string[]; where?: Where; code: string }
+const WHERE: [Where | '', string][] = [['', 'Guess from the code'], ['top', 'Above main'], ['cursor', 'Where the cursor is']]
 
 /** Ready-made code to look up, copy and insert, next to your own. */
 export function Library({ lang, into, start, addFolder, onClose }: {
@@ -66,6 +68,9 @@ export function Library({ lang, into, start, addFolder, onClose }: {
     try { await navigator.clipboard.writeText(withNeeds(s, all).map(x => x.code).join('\n')); notify(`Copied ${s.title}.`) } catch { notify("Couldn't copy. Select the code and press Ctrl+C.") }
   }
   const canInsert = !!now && into?.lang === now.lang
+  const useAsStart = async (s: Snippet) => {
+    try { await saveTemplate(s.lang, s.code); notify(`New ${nameOf(s.lang)} solutions start with ${s.title} now. Change it in Settings.`) } catch (e) { notify(message(e)) }
+  }
   const insert = () => { if (now && canInsert) { onClose(); into!.insert(now, all) } }
   const save = async () => {
     if (!draft) return
@@ -105,6 +110,7 @@ export function Library({ lang, into, start, addFolder, onClose }: {
           <div className="lib-fields">
             <label>Name<input autoFocus data-first maxLength={60} value={draft.title} onChange={e => setDraft({ ...draft, title: e.target.value })} /></label>
             <label>Language<select value={draft.lang} disabled={!!draft.file} onChange={e => setDraft({ ...draft, lang: e.target.value as Lang, needs: [] })}>{LANGS.map(([l, n]) => <option key={l} value={l}>{n}</option>)}</select></label>
+            <label>Where it goes<select value={draft.where ?? ''} onChange={e => setDraft({ ...draft, where: (e.target.value || undefined) as Where | undefined })}>{WHERE.map(([w, n]) => <option key={w} value={w}>{n}</option>)}</select></label>
           </div>
           <label>Notes<textarea rows={3} placeholder="What it does, how fast it is, how to call it" value={draft.about} onChange={e => setDraft({ ...draft, about: e.target.value })} /></label>
           <div className="lib-code"><Editor key={draft.lang} lang={draft.lang} initial={draft.code} onChange={code => setDraft(d => d && { ...d, code })} onRun={() => {}} /></div>
@@ -139,9 +145,10 @@ export function Library({ lang, into, start, addFolder, onClose }: {
           {now ? <>
             <div className="row">
               <h2>{now.title}</h2><span className="grow" />
-              {now.from === 'own' && <><button onClick={() => void remove(now)}>Delete</button><button onClick={() => setDraft({ file: now.file, lang: now.lang, title: now.title, about: now.about, needs: now.needs, code: now.code })}>Edit</button></>}
+              {now.from === 'own' && <><button onClick={() => void remove(now)}>Delete</button><button onClick={() => setDraft({ file: now.file, lang: now.lang, title: now.title, about: now.about, needs: now.needs, where: now.where, code: now.code })}>Edit</button></>}
               <button onClick={() => void copy(now)}>Copy</button>
-              {canInsert && <button className="primary" onClick={insert}>{isWhole(now) ? 'Replace my code' : 'Insert'}</button>}
+              {isWhole(now) && <button title="New solutions start with this program" onClick={() => void useAsStart(now)}>Use as my starting code</button>}
+              {canInsert && <button className="primary" onClick={insert} title={isWhole(now) ? undefined : atCursor(now) ? 'Goes where the cursor is' : 'Goes above main, with anything it needs'}>{isWhole(now) ? 'Replace my code' : atCursor(now) ? 'Insert at the cursor' : 'Insert'}</button>}
             </div>
             {now.about && <p className="lib-about">{now.about}</p>}
             {needs.length > 0 && <p className="quiet">Brings along {needs.map(s => s.title).join(', ')}.</p>}
