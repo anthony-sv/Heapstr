@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { api } from './api.ts'
 import { Icon } from './icons.tsx'
+import type { Lang, Toolchain } from '../shared/types.ts'
 import { setTheme, onTheme } from './theme.ts'
 import type { Choice } from './theme.ts'
 
@@ -8,13 +10,20 @@ const OPEN = 'heapstr-help'
 export const openHelp = (tab: Tab = 'keys') => window.dispatchEvent(new CustomEvent(OPEN, { detail: tab }))
 
 type Tab = 'keys' | 'settings'
-const MOD = /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘' : 'Ctrl'
+const MAC = /Mac|iPhone|iPad/.test(navigator.platform)
+const MOD = MAC ? '⌘' : 'Ctrl', ALT = MAC ? '⌥' : 'Alt'
 
 /** Each line is the keys, then what they do. A + joins keys pressed together; / separates other ways. */
 const KEYS: [string, [string, string][]][] = [
   ['Everywhere', [
     ['Mod K', 'Commands, the quick calculator and the theme'],
     ['?', 'This help'],
+  ]],
+  ['Home', [
+    ['Alt N', 'New: then P for a problem, B for a board, L for a lesson'],
+    ['Alt O', 'Import a lesson file'],
+    ['Alt L', 'Import your own code library'],
+    ['Mod V', 'Paste a problem from anywhere on the page'],
   ]],
   ['Problem', [
     ['Mod Enter', 'Run the tests'],
@@ -88,12 +97,13 @@ const Keys = ({ k }: { k: string }) => (
     {k.split(' / ').map((way, i) => (
       <span key={i}>
         {i > 0 && <span className="help-or">or</span>}
-        {way.split(/ (?:\+ )?/).map((key, j, all) => <span key={j}><kbd>{key === 'Mod' ? MOD : key}</kbd>{j < all.length - 1 && way.includes('+') && <span className="help-or">+</span>}</span>)}
+        {way.split(/ (?:\+ )?/).map((key, j, all) => <span key={j}><kbd>{key === 'Mod' ? MOD : key === 'Alt' ? ALT : key}</kbd>{j < all.length - 1 && way.includes('+') && <span className="help-or">+</span>}</span>)}
       </span>
     ))}
   </span>
 )
 
+const LANGS: [Lang, string][] = [['cpp', 'C++'], ['python', 'Python'], ['csharp', 'C#'], ['java', 'Java']]
 const savedTheme = (): Choice => { const v = localStorage.getItem('theme'); return v === 'light' || v === 'dark' ? v : 'system' }
 const THEME_NAMES: [Choice, string][] = [['light', 'Light'], ['dark', 'Dark'], ['system', 'Same as the system']]
 
@@ -102,10 +112,12 @@ function Panel({ first, onClose }: { first: Tab; onClose: () => void }) {
   const [tab, setTab] = useState(first)
   const [q, setQ] = useState('')
   const theme = useSyncExternalStore(onTheme, savedTheme)
+  const [tools, setTools] = useState<Toolchain[] | null | 'failed'>(null)
+  useEffect(() => { if (tab === 'settings' && !tools) api<Toolchain[]>('GET', 'toolchains').then(setTools, () => setTools('failed')) }, [tab])
   useEffect(() => { const d = dialog.current!; d.showModal(); d.querySelector<HTMLInputElement>('.help-find')?.focus(); return () => d.close() }, [])
   const shown = useMemo(() => {
     const words = q.toLowerCase().split(/\s+/).filter(Boolean)
-    return KEYS.map(([group, rows]) => [group, rows.filter(([k, what]) => words.every(w => `${group} ${k.replace(/Mod/g, MOD)} ${what}`.toLowerCase().includes(w)))] as const).filter(([, rows]) => rows.length)
+    return KEYS.map(([group, rows]) => [group, rows.filter(([k, what]) => words.every(w => `${group} ${k.replace(/Mod/g, MOD).replace(/Alt/g, ALT)} ${what}`.toLowerCase().includes(w)))] as const).filter(([, rows]) => rows.length)
   }, [q])
   return (
     <dialog ref={dialog} className="help" aria-label="Help and settings" onClose={onClose} onClick={e => e.target === dialog.current && onClose()}>
@@ -135,6 +147,20 @@ function Panel({ first, onClose }: { first: Tab; onClose: () => void }) {
             <span>Theme</span>
             <div className="help-choice" role="radiogroup" aria-label="Theme">
               {THEME_NAMES.map(([c, name]) => <button key={c} role="radio" aria-checked={theme === c} className={theme === c ? 'on' : ''} onClick={() => setTheme(c)}>{name}</button>)}
+            </div>
+          </div>
+          <div className="help-setting top">
+            <span>Languages</span>
+            <div className="help-langs">
+              {tools === null ? <p className="quiet">Looking for compilers…</p>
+                : tools === 'failed' ? <p className="quiet">Couldn't ask Heapstr which compilers it found.</p>
+                : <>
+                  <ul>{LANGS.map(([l, name]) => {
+                    const found = tools.filter(t => t.lang === l)
+                    return <li key={l}><strong>{name}</strong>{found.length ? <span>{found.map(t => t.label.replace(/^[^·]*·\s*/, '')).join(', ')}</span> : <span className="quiet">Not found</span>}</li>
+                  })}</ul>
+                  <p className="quiet">Heapstr looks for these when it starts. After installing one, restart Heapstr.</p>
+                </>}
             </div>
           </div>
         </div>

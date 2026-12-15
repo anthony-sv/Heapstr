@@ -78,7 +78,7 @@ export function Orb({ icon, label, hint, on, tint, text, disabled, onClick, onPo
   return (
     <button type="button" className={`orb${on ? ' on' : ''}${tint ? ' tint' : ''}${text ? ' named' : ''}`} aria-label={label} aria-pressed={on} aria-expanded={expanded} disabled={disabled} onClick={onClick} onPointerDown={onPointerDown}>
       <span className="orb-face"><Icon name={icon} size={text ? 22 : 19} /></span>
-      {text ? <span className="orb-name">{label}</span> : <span className="orb-tip" aria-hidden="true">{label}{hint && <kbd>{hint}</kbd>}</span>}
+      {text ? <><span className="orb-name">{label}</span>{hint && <span className="orb-tip" aria-hidden="true"><kbd>{hint}</kbd></span>}</> : <span className="orb-tip" aria-hidden="true">{label}{hint && <kbd>{hint}</kbd>}</span>}
     </button>
   )
 }

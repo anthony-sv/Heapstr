@@ -80,6 +80,8 @@ So far it has only been tested on Windows 11. It should work on macOS and Linux;
 
 | | |
 | --- | --- |
+| Alt+N | On the home screen: new problem, board or lesson (then P, B or L). Ctrl+N belongs to the browser |
+| Alt+O, Alt+L | On the home screen: import a lesson file, or your own code library |
 | Ctrl+Enter | Run |
 | Ctrl+Shift+Enter | Stress test |
 | Ctrl+K | Commands, light and dark mode, and quick answers: `2^31 - 1`, `inv 3 998244353`, `C 50 25`, `factor 360360` |

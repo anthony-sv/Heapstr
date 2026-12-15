@@ -18,20 +18,23 @@ export const matches = (s: Snippet, words: string[]) => { const t = `${s.title} 
 type Draft = { file?: string; lang: Lang; title: string; about: string; needs: string[]; code: string }
 
 /** Ready-made code to look up, copy and insert, next to your own. */
-export function Library({ lang, into, start, onClose }: {
+export function Library({ lang, into, start, addFolder, onClose }: {
   /** the language to begin with */
   lang: Lang
   /** puts a snippet in the program that's open; absent where there is none */
   into?: { lang: Lang; insert: (s: Snippet, all: Snippet[]) => void }
   /** code to save as a new snippet */
-  start?: string; onClose: () => void
+  start?: string
+  /** opens on the form for adding a folder of your own code */
+  addFolder?: boolean
+  onClose: () => void
 }) {
   const [lib, setLib] = useState<Lib | null>(null)
   const [q, setQ] = useState('')
   const [only, setOnly] = useState<Lang>(lang)
   const [at, setAt] = useState<string | null>(null)
   const [draft, setDraft] = useState<Draft | null>(start === undefined ? null : { lang, title: '', about: '', needs: [], code: start })
-  const [folder, setFolder] = useState<string | null>(null)
+  const [folder, setFolder] = useState<string | null>(addFolder ? '' : null)
   // Said in here, because a dialog covers the app's own messages.
   const [said, setSaid] = useState<{ text: string; action?: { label: string; run: () => void } } | null>(null)
   const notify: Notify = (text, action) => setSaid({ text, action })

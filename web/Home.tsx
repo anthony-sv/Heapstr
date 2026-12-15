@@ -7,8 +7,11 @@ import { ago, isLink, message, readPaste } from './common.ts'
 import type { Notify } from './common.ts'
 import { Dock, Orb } from './Dock.tsx'
 import { Icon } from './icons.tsx'
+import type { IconName } from './icons.tsx'
 import { Library } from './Library.tsx'
-import { KIND_ICON } from './Palette.tsx'
+import { openHelp } from './Help.tsx'
+import { KIND_ICON, openActions, Palette } from './Palette.tsx'
+import type { Action } from './Palette.tsx'
 import { ThemeButton } from './ThemeButton.tsx'
 import { Thumb } from './Thumb.tsx'
 
@@ -17,11 +20,41 @@ type Tab = 'all' | Meta['kind']
 const TABS: [Tab, string][] = [['all', 'All'], ['problem', 'Problems'], ['board', 'Boards'], ['lesson', 'Lessons']]
 const MAX_FILE = 20 * 2 ** 20
 
+const MAC = /Mac|iPhone|iPad/.test(navigator.platform)
+const MOD = MAC ? '⌘' : 'Ctrl', ALT = MAC ? '⌥' : 'Alt'
+const KINDS: [Meta['kind'], string, IconName, string][] = [['problem', 'Problem', 'code', 'P'], ['board', 'Board', 'pen', 'B'], ['lesson', 'Lesson', 'lesson', 'L']]
+
+/** What New makes: a letter picks one, or the arrows and Enter. */
+function NewMenu({ pick, close }: { pick: (k: Meta['kind']) => void; close: () => void }) {
+  const box = useRef<HTMLDivElement>(null)
+  useEffect(() => { box.current!.querySelector('button')!.focus() }, [])
+  return (
+    <div ref={box} className="new-menu" role="menu" aria-label="New"
+      onBlur={e => { if (!e.currentTarget.contains(e.relatedTarget)) close() }}
+      onKeyDown={e => {
+        const hit = KINDS.find(k => k[3] === e.key.toUpperCase())
+        if (hit && !e.ctrlKey && !e.metaKey && !e.altKey) { e.preventDefault(); return pick(hit[0]) }
+        if (e.key === 'Escape') { e.preventDefault(); return close() }
+        const step = e.key === 'ArrowDown' || e.key === 'ArrowRight' ? 1 : e.key === 'ArrowUp' || e.key === 'ArrowLeft' ? -1 : 0
+        if (!step) return
+        e.preventDefault()
+        const all = [...box.current!.querySelectorAll('button')]
+        all[(all.indexOf(document.activeElement as HTMLButtonElement) + step + all.length) % all.length]?.focus()
+      }}>
+      {KINDS.map(([k, label, icon, key]) => <button key={k} role="menuitem" onClick={() => pick(k)}><Icon name={icon} size={18} /><span>{label}</span><kbd>{key}</kbd></button>)}
+    </div>
+  )
+}
+
 export function Home({ items, tools, notify, remove }: { items: Item[] | null; tools: Toolchain[] | null; notify: Notify; remove: (id: string, name: string) => void }) {
   const [q, setQ] = useState('')
   const [tab, setTab] = useState<Tab>('all')
   const [busy, setBusy] = useState(false)
-  const [library, setLibrary] = useState(false)
+  /** open, and whether on the form for adding your folder */
+  const [library, setLibrary] = useState<false | 'browse' | 'folder'>(false)
+  const [palette, setPalette] = useState(false)
+  /** the little menu for New: problem, board or lesson */
+  const [choosing, setChoosing] = useState(false)
   const [over, setOver] = useState(false)
   const [ready, setReady] = useState<Ready[]>([])
   const file = useRef<HTMLInputElement>(null)
@@ -85,6 +118,29 @@ export function Home({ items, tools, notify, remove }: { items: Item[] | null; t
     return () => document.removeEventListener('paste', on)
   }, [])
 
+  // Ctrl+N belongs to the browser in a normal tab (a new window), so Alt+N is the one that always works.
+  useEffect(() => {
+    const on = (e: KeyboardEvent) => {
+      const mod = e.ctrlKey || e.metaKey, k = e.code
+      if (mod && !e.altKey && e.key.toLowerCase() === 'k') { e.preventDefault(); setChoosing(false); return setPalette(true) }
+      if (document.querySelector('dialog[open]')) return
+      if ((e.altKey || mod) && !e.shiftKey && k === 'KeyN') { e.preventDefault(); setChoosing(true) }
+      else if ((e.altKey || mod) && !e.shiftKey && k === 'KeyO') { e.preventDefault(); file.current!.click() }
+      else if (e.altKey && !mod && k === 'KeyL') { e.preventDefault(); setLibrary('folder') }
+    }
+    window.addEventListener('keydown', on)
+    return () => window.removeEventListener('keydown', on)
+  }, [])
+  const actions: Action[] = [
+    { group: 'New', icon: 'code', label: 'New problem', hint: `${ALT} N, P`, run: () => start('problem') },
+    { group: 'New', icon: 'pen', label: 'New board', hint: `${ALT} N, B`, run: () => start('board') },
+    { group: 'New', icon: 'lesson', label: 'New lesson', hint: `${ALT} N, L`, run: () => start('lesson') },
+    { group: 'Import', icon: 'open', label: 'Import a lesson file', hint: `${ALT} O`, run: () => file.current!.click() },
+    { group: 'Import', icon: 'library', label: 'Import your code library', hint: `${ALT} L`, run: () => setLibrary('folder') },
+    { group: 'Import', icon: 'library', label: 'Browse the library', run: () => setLibrary('browse') },
+    ...openActions(items ?? [], '').filter(a => a.icon !== 'home'),
+  ]
+
   const name = q.trim()
   const words = name.toLowerCase().split(/\s+/).filter(Boolean)
   const hit = (...s: string[]) => words.every(w => s.join(' ').toLowerCase().includes(w))
@@ -93,9 +149,9 @@ export function Home({ items, tools, notify, remove }: { items: Item[] | null; t
   const included = ready.filter(r => (tab === 'all' || tab === 'lesson') && hit(r.name, r.about) && !items?.some(p => p.kind === 'lesson' && p.name === r.name))
   const below = included.length > 0
   const nothing = name ? `Nothing here matches “${name}”.`
-    : tab === 'board' ? 'No boards yet. Press New board below to draw something.'
-    : tab === 'lesson' ? `No lessons of your own yet. Press New lesson${below ? ', or open one that comes with Heapstr' : ''}.`
-    : tab === 'problem' ? 'No problems yet. Paste one above, or press New problem below to start with an empty one.'
+    : tab === 'board' ? `No boards yet. Press New below, or ${ALT}+N then B, to draw something.`
+    : tab === 'lesson' ? `No lessons of your own yet. Press New below, or ${ALT}+N then L${below ? ', or open one that comes with Heapstr' : ''}.`
+    : tab === 'problem' ? `No problems yet. Paste one anywhere on this page, or press ${ALT}+N then P to start with an empty one.`
     : 'Paste a problem and you get its statement, its tests, your code and a whiteboard in one window. Boards and lessons start from a blank page.'
   return (
     <main className={`home${over ? ' over' : ''}`}
@@ -103,22 +159,26 @@ export function Home({ items, tools, notify, remove }: { items: Item[] | null; t
       onDragLeave={e => { if (!e.currentTarget.contains(e.relatedTarget as Element | null)) setOver(false) }}
       onDrop={e => { e.preventDefault(); setOver(false); void importFile(e.dataTransfer.files[0]) }}>
       <div className="home-head"><div className="inner">
-      <header className="home-top"><img src="/logo.svg" alt="" width={30} height={30} /><h1>Heapstr</h1><ThemeButton /></header>
-      <form className="home-start" onSubmit={e => { e.preventDefault(); if (name && shown[0]) location.hash = shown[0].id; else if (name) void open({ name }) }}>
+      <header className="home-top"><img src="/logo.svg" alt="" width={30} height={30} /><h1>Heapstr</h1><span className="grow" /><button className="search" onClick={() => setPalette(true)}><Icon name="search" size={15} />Commands<kbd>{MOD} K</kbd></button><ThemeButton /></header>
+      <form className="home-start" role="search" onSubmit={e => { e.preventDefault(); if (name && shown[0]) location.hash = shown[0].id }}>
         <div className="finder">
           <Icon name="search" size={20} />
-          <input autoFocus value={q} onChange={e => setQ(e.target.value)} placeholder="Paste a problem, or search" aria-label="Paste a problem, or search your work" aria-describedby="how" />
-          {!q && <kbd>Ctrl V</kbd>}
+          <input autoFocus type="search" value={q} onChange={e => setQ(e.target.value)} placeholder="Search your problems, boards and lessons" aria-label="Search your problems, boards and lessons" />
+          {name && shown[0] && <kbd>Enter to open</kbd>}
         </div>
-        {name && <button type="button" className="primary create" disabled={busy} title={`Create an empty problem called “${name}”`} onClick={() => void open({ name })}><Icon name="plus" size={17} />Create problem</button>}
       </form>
-      <p id="how" className="how">
-        {busy ? 'Opening…' : name ? shown[0] ? `Press Enter to open “${shown[0].name || 'Untitled'}”, or create a new problem with this name.` : `Press Enter to create an empty problem called “${name}”.`
-          : 'On Codeforces, AtCoder or CSES, copy everything from the title to the last sample, then press Ctrl+V here.'}
+      {/* Not under the search box's wing: pasting works wherever you are on the page. */}
+      <p className="how" role="status">
+        <Icon name="clipboard" size={17} />
+        {busy ? 'Opening the problem…' : <span>To add a problem, copy it on Codeforces, AtCoder or CSES, from its title to the last sample, and press <kbd>{MOD} V</kbd> anywhere on this page. The <a href="https://github.com/jmerle/competitive-companion" target="_blank" rel="noreferrer">Competitive Companion</a> extension can send them too.</span>}
       </p>
       </div></div>
 
       <div className="inner home-body">
+      {/* Which compilers there are lives in Settings; it only needs a word here when there are none. */}
+      {tools && !tools.length && (
+        <p className="no-tools" role="alert"><Icon name="code" size={17} /><span>No compilers found, so code can't run yet. Install GCC, Python, .NET or a JDK, then restart Heapstr.</span><button className="link" onClick={() => openHelp('settings')}>Languages</button></p>
+      )}
       <div className="home-bar">
         <div className="tabs-text" role="group" aria-label="Show">
           {TABS.map(([t, label]) => {
@@ -151,21 +211,17 @@ export function Home({ items, tools, notify, remove }: { items: Item[] | null; t
         </section>
       )}
 
-      <footer>
-        <p>{tools ? tools.length ? `Runs ${tools.map(t => t.label).join(', ')}` : 'No compilers found. Install GCC, Python, .NET or a JDK, then restart Heapstr.' : 'Looking for compilers…'}</p>
-        <p>The <a href="https://github.com/jmerle/competitive-companion" target="_blank" rel="noreferrer">Competitive Companion</a> extension can send problems here too.</p>
-      </footer>
       </div>
       <div className="home-dock">
+        {choosing && <NewMenu pick={k => { setChoosing(false); start(k) }} close={() => setChoosing(false)} />}
         <Dock label="Start something">
-          <Orb icon="code" label="New problem" text tint disabled={busy} onClick={() => start('problem')} />
-          <Orb icon="pen" label="New board" text tint disabled={busy} onClick={() => start('board')} />
-          <Orb icon="lesson" label="New lesson" text tint disabled={busy} onClick={() => start('lesson')} />
-          <Orb icon="open" label="Open file" text tint onClick={() => file.current!.click()} />
-          <Orb icon="library" label="Library" text tint onClick={() => setLibrary(true)} />
+          <Orb icon="plus" label="New" hint={`${ALT} N`} text tint disabled={busy} expanded={choosing} onClick={() => setChoosing(!choosing)} />
+          <Orb icon="open" label="Import lesson" hint={`${ALT} O`} text tint onClick={() => file.current!.click()} />
+          <Orb icon="library" label="Import library" hint={`${ALT} L`} text tint onClick={() => setLibrary('folder')} />
         </Dock>
       </div>
-      {library && <Library lang="cpp" onClose={() => setLibrary(false)} />}
+      {library && <Library lang="cpp" addFolder={library === 'folder'} onClose={() => setLibrary(false)} />}
+      {palette && <Palette actions={actions} onClose={() => setPalette(false)} />}
     </main>
   )
 }
