@@ -32,7 +32,7 @@ export const SHAPE_HELP: [string, string][] = [
   ['perm p[n]', 'permutation of 1..n'],
   ['a[n][m]', 'matrix of numbers'],
   ['grid g[n][m] .#', 'character grid using . and #'],
-  ['str s[n] ab', 'string using a and b'],
+  ['str s[n] ab', 'word of n characters, using only a and b'],
   ['tree n', 'n−1 edges (add w for weights)'],
   ['graph n m', 'm edges; add connected, or w for weights'],
   ['digraph n m', 'm directed edges'],
@@ -80,6 +80,34 @@ export function parseShape(text: string): Shape {
     else throw bad(`can't read "${line}"`)
   })
   return shape
+}
+
+/** The letters a string or grid may use, in words. */
+function charsInWords(chars: string): string {
+  if (chars === LOWER) return 'lowercase letters'
+  if (chars === LOWER.toUpperCase()) return 'uppercase letters'
+  const list = [...chars].map(ch => (ch === ' ' ? 'space' : ch))
+  return list.length === 1 ? `only ${list[0]}` : `${list.slice(0, -1).join(', ')} and ${list.at(-1)}`
+}
+const listed = (names: string[]) => (names.length === 1 ? names[0]! : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`)
+
+/** The format read back in plain words, one entry per line of it, so it can be checked at a glance. */
+export function describeShape(s: Shape): string[] {
+  const out = s.tests ? [`${s.tests}: how many test cases there are. Each one is then:`] : []
+  for (const it of s.items) {
+    switch (it.k) {
+      case 'scalars': out.push(it.names.length === 1 ? `${it.names[0]}: a number on its own line` : `${listed(it.names)}: numbers on one line`); break
+      case 'array': out.push(it.perm ? `${it.name}: an order of the numbers 1 to ${it.len}, on one line` : `${it.name}: ${it.len} numbers on one line`); break
+      case 'matrix': out.push(`${it.name}: ${it.rows} lines of ${it.cols} numbers`); break
+      case 'grid': out.push(`${it.name}: ${it.rows} lines of ${it.cols} characters, using ${charsInWords(it.chars)}`); break
+      case 'str': out.push(`${it.name}: a word${it.len ? ` of ${it.len} characters` : ''}, using ${charsInWords(it.chars)}`); break
+      case 'graph': out.push(it.tree ? `A tree on ${it.n} nodes: ${it.n}−1 lines with two connected nodes${it.weight ? ' and a weight' : ''}`
+        : `${it.m} ${it.directed ? 'one-way ' : ''}edges between ${it.n} nodes, one per line${it.weight ? ' with a weight' : ''}${it.connected ? '; all connected' : ''}`); break
+      case 'parents': out.push(`${it.name}: the parent of each node from 2 to ${it.n}, on one line`); break
+      case 'rows': out.push(`${it.count} lines, each with ${listed(it.fields)}`); break
+    }
+  }
+  return out
 }
 
 const MAX_TOKENS = 5_000_000

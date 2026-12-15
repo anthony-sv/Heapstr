@@ -3,7 +3,7 @@ import { analyze, fits, pretty } from '../shared/analyze.ts'
 import { parseConstraints } from '../shared/constraints.ts'
 import type { Constraints } from '../shared/constraints.ts'
 import { missingRanges } from '../shared/generate.ts'
-import { inferShape, parseShape, readInput, SHAPE_HELP } from '../shared/shape.ts'
+import { describeShape, inferShape, parseShape, readInput, SHAPE_HELP } from '../shared/shape.ts'
 import type { Shape } from '../shared/shape.ts'
 import type { Lang, Meta, Problem } from '../shared/types.ts'
 
@@ -94,6 +94,7 @@ export function Setup({ p, u, patch, setChecker, setInputs, onClose }: { p: Prob
         <div className="panel-col">
           <div className="row"><label htmlFor="shape">Input format</label><button className="link" aria-expanded={help} onClick={() => setHelp(!help)}>{help ? 'Hide syntax' : 'Syntax'}</button></div>
           <textarea id="shape" spellCheck={false} value={p.shape} onChange={e => patch({ shape: e.target.value })} placeholder={'n\na[n]'} />
+          {u.shape && <ol className="reads" aria-label="The input format in words">{describeShape(u.shape).map((l, i) => <li key={i}>{l}</li>)}</ol>}
           {status && <p className={status.ok ? 'good' : 'caution'}>{status.text}</p>}
           {suggestion && suggestion !== p.shape && <button className="link" onClick={() => patch({ shape: suggestion })}>Use the format guessed from the samples</button>}
           {help && <dl className="syntax">{SHAPE_HELP.map(([s, d]) => <div key={s}><dt>{s}</dt><dd>{d}</dd></div>)}</dl>}

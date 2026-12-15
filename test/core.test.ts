@@ -119,3 +119,16 @@ test('calculator', () => {
   assert.deepEqual(factor(1000000007n * 998244353n), [998244353n, 1000000007n])
   assert.equal(calc('run'), null)
 })
+
+test('names like s_x are their own, not elements of s', async () => {
+  const { baseName } = await import('../shared/constraints.ts')
+  const { describeShape } = await import('../shared/shape.ts')
+  assert.equal(baseName('a_i'), 'a')
+  assert.equal(baseName('b_{ij}'), 'b')
+  assert.equal(baseName('x_1'), 'x')
+  assert.equal(baseName('s_x'), 's_x')
+  const c = 'The first line contains five integers t, s_x, s_y, e_x, e_y (1 ≤ t ≤ 10^5,  - 10^9 ≤ s_x, s_y, e_x, e_y ≤ 10^9).'
+  const shape = inferShape(['5 0 0 1 1\nSESNW\n', '10 5 3 3 6\nNENSWESNEE\n'], c)
+  assert.equal(shape, 't s_x s_y e_x e_y\nstr s[t] ENSW')
+  assert.deepEqual(describeShape(parseShape(shape!)), ['t, s_x, s_y, e_x and e_y: numbers on one line', 's: a word of t characters, using E, N, S and W'])
+})

@@ -768,3 +768,7 @@ body:has(.new-menu) .help-button { display: none; }
 .timer.on > button:first-child { border-color: color-mix(in srgb, var(--accent) 60%, transparent); color: var(--accent); }
 .timer-reset { margin-left: 2px; padding: 0 8px; border-color: transparent; background: none; color: var(--muted); font-size: 18px; line-height: 1; }
 .timer-reset:hover { color: var(--text); }
+
+/* The input format, read back in words */
+.reads { margin: 0; padding: 0 0 0 20px; color: var(--muted); line-height: 1.5; }
+.reads li::marker { color: var(--faint); font-size: 12px; }

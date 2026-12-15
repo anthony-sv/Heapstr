@@ -42,7 +42,8 @@ export function normalize(text: string): string {
 /** a_i, ai and a_ij all describe the elements of `a`. */
 export function baseName(name: string): string {
   const u = name.indexOf('_')
-  if (u > 0) return name.slice(0, u)
+  // a_i and b_{ij} are elements of a and b; s_x and e_y are names of their own, such as coordinates.
+  if (u > 0) return /^\{?([ijk]{1,2}|\d+)\}?$/.test(name.slice(u + 1)) ? name.slice(0, u) : name
   return /^[A-Za-z](i|j|ij)$/.test(name) ? name[0]! : name
 }
 export const isSubscripted = (raw: string) => baseName(raw) !== raw
