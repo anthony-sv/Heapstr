@@ -1,0 +1,157 @@
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { Icon } from './icons.tsx'
+import { setTheme, onTheme } from './theme.ts'
+import type { Choice } from './theme.ts'
+
+const OPEN = 'heapstr-help'
+/** Opens the help from anywhere, such as the commands. */
+export const openHelp = (tab: Tab = 'keys') => window.dispatchEvent(new CustomEvent(OPEN, { detail: tab }))
+
+type Tab = 'keys' | 'settings'
+const MOD = /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘' : 'Ctrl'
+
+/** Each line is the keys, then what they do. A + joins keys pressed together; / separates other ways. */
+const KEYS: [string, [string, string][]][] = [
+  ['Everywhere', [
+    ['Mod K', 'Commands, the quick calculator and the theme'],
+    ['?', 'This help'],
+  ]],
+  ['Problem', [
+    ['Mod Enter', 'Run the tests'],
+    ['Mod Shift Enter', 'Stress test'],
+    ['Tab', 'Indent the code'],
+    ['← → / ↑ ↓', 'Resize, on a divider. Double-click it to reset'],
+  ]],
+  ['Board tools', [
+    ['V', 'Select'],
+    ['P', 'Pen. Again for the highlighter'],
+    ['A', 'Arrow'],
+    ['S', 'Figure'],
+    ['T', 'Text'],
+    ['E', 'Eraser. Again to switch between part and whole'],
+    ['H', 'Pan'],
+    ['Esc', 'Back to Select, and close menus'],
+  ]],
+  ['On the board', [
+    ['Mod Z', 'Undo'],
+    ['Mod Shift Z / Mod Y', 'Redo'],
+    ['Mod D', 'Duplicate what is selected'],
+    ['Delete', 'Delete what is selected'],
+    ['Enter', 'Type on the selected figure or arrow'],
+    ['C', 'Add a code block'],
+    ['=', 'Calculator'],
+    ['F', 'Zoom to fit'],
+    ['I', 'Pick a colour from the screen, with the pen (Chrome and Edge)'],
+    ['[ / ]', 'Smaller or bigger eraser'],
+  ]],
+  ['Mouse on the board', [
+    ['Space + drag', 'Pan'],
+    ['Mod + wheel', 'Zoom'],
+    ['Shift + wheel', 'Scroll sideways'],
+    ['Shift + drag', 'True circle or square, while drawing a figure'],
+    ['Shift + drag', 'Add or remove an edge, between two nodes'],
+    ['Double-click', 'Type on a figure or arrow'],
+    ['Right-click', 'Add things, or change what you clicked'],
+  ]],
+  ['Figure, corner by corner', [
+    ['Enter / Double-click', 'Finish'],
+    ['Backspace', 'Remove the last corner'],
+    ['Esc', 'Cancel'],
+  ]],
+  ['Calculator', [
+    ['Enter / =', 'Answer'],
+    ['↑ ↓', 'Earlier sums'],
+    ['Esc', 'Close'],
+  ]],
+  ['Lists: commands and library', [
+    ['↑ ↓', 'Move'],
+    ['Enter', 'Pick'],
+    ['Esc', 'Close'],
+  ]],
+  ['Presenting a lesson', [
+    ['→ / Space / Page\u00a0Down', 'Next'],
+    ['← / Page\u00a0Up', 'Back'],
+    ['D', 'Draw, on a page that runs code'],
+    ['Esc', 'Stop presenting'],
+  ]],
+]
+
+const Keys = ({ k }: { k: string }) => (
+  <span className="help-keys">
+    {k.split(' / ').map((way, i) => (
+      <span key={i}>
+        {i > 0 && <span className="help-or">or</span>}
+        {way.split(/ (?:\+ )?/).map((key, j, all) => <span key={j}><kbd>{key === 'Mod' ? MOD : key}</kbd>{j < all.length - 1 && way.includes('+') && <span className="help-or">+</span>}</span>)}
+      </span>
+    ))}
+  </span>
+)
+
+const savedTheme = (): Choice => { const v = localStorage.getItem('theme'); return v === 'light' || v === 'dark' ? v : 'system' }
+const THEME_NAMES: [Choice, string][] = [['light', 'Light'], ['dark', 'Dark'], ['system', 'Same as the system']]
+
+function Panel({ first, onClose }: { first: Tab; onClose: () => void }) {
+  const dialog = useRef<HTMLDialogElement>(null)
+  const [tab, setTab] = useState(first)
+  const [q, setQ] = useState('')
+  const theme = useSyncExternalStore(onTheme, savedTheme)
+  useEffect(() => { const d = dialog.current!; d.showModal(); d.querySelector<HTMLInputElement>('.help-find')?.focus(); return () => d.close() }, [])
+  const shown = useMemo(() => {
+    const words = q.toLowerCase().split(/\s+/).filter(Boolean)
+    return KEYS.map(([group, rows]) => [group, rows.filter(([k, what]) => words.every(w => `${group} ${k.replace(/Mod/g, MOD)} ${what}`.toLowerCase().includes(w)))] as const).filter(([, rows]) => rows.length)
+  }, [q])
+  return (
+    <dialog ref={dialog} className="help" aria-label="Help and settings" onClose={onClose} onClick={e => e.target === dialog.current && onClose()}>
+      <header className="help-head">
+        <div className="help-tabs" role="tablist">
+          <button role="tab" aria-selected={tab === 'keys'} className={tab === 'keys' ? 'on' : ''} onClick={() => setTab('keys')}><Icon name="keyboard" size={16} />Keyboard shortcuts</button>
+          <button role="tab" aria-selected={tab === 'settings'} className={tab === 'settings' ? 'on' : ''} onClick={() => setTab('settings')}><Icon name="sliders" size={16} />Settings</button>
+        </div>
+        <button className="help-close" aria-label="Close" title="Close (Esc)" onClick={onClose}>×</button>
+      </header>
+      {tab === 'keys' ? (
+        <div className="help-body">
+          <input className="help-find" value={q} onChange={e => setQ(e.target.value)} placeholder="Find a shortcut, such as undo or zoom" aria-label="Find a shortcut" spellCheck={false} />
+          <div className="help-groups">
+            {shown.map(([group, rows]) => (
+              <section key={group}>
+                <h3>{group}</h3>
+                <dl>{rows.map(([k, what]) => <div key={k + what}><dt><Keys k={k} /></dt><dd>{what}</dd></div>)}</dl>
+              </section>
+            ))}
+            {!shown.length && <p className="quiet">No shortcut for that.</p>}
+          </div>
+        </div>
+      ) : (
+        <div className="help-body">
+          <div className="help-setting">
+            <span>Theme</span>
+            <div className="help-choice" role="radiogroup" aria-label="Theme">
+              {THEME_NAMES.map(([c, name]) => <button key={c} role="radio" aria-checked={theme === c} className={theme === c ? 'on' : ''} onClick={() => setTheme(c)}>{name}</button>)}
+            </div>
+          </div>
+        </div>
+      )}
+    </dialog>
+  )
+}
+
+const typing = (t: EventTarget | null) => !!(t as HTMLElement | null)?.closest?.('input, textarea, select, [contenteditable], .cm-editor')
+
+/** A small round button in the corner, and the panel it opens. */
+export function Help() {
+  const [open, setOpen] = useState<Tab | null>(null)
+  useEffect(() => {
+    const show = (e: Event) => setOpen((e as CustomEvent<Tab>).detail ?? 'keys')
+    const key = (e: KeyboardEvent) => { if (e.key === '?' && !e.ctrlKey && !e.metaKey && !e.altKey && !typing(e.target) && !document.querySelector('dialog[open]')) { e.preventDefault(); setOpen('keys') } }
+    window.addEventListener(OPEN, show)
+    window.addEventListener('keydown', key)
+    return () => { window.removeEventListener(OPEN, show); window.removeEventListener('keydown', key) }
+  }, [])
+  return (
+    <>
+      <button type="button" className="help-button" aria-label="Help and settings" title="Help and settings (?)" onClick={() => setOpen('keys')}><Icon name="help" size={19} /></button>
+      {open && <Panel first={open} onClose={() => setOpen(null)} />}
+    </>
+  )
+}

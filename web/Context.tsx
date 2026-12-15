@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { analyze, fits, pretty } from '../shared/analyze.ts'
 import { parseConstraints } from '../shared/constraints.ts'
 import type { Constraints } from '../shared/constraints.ts'
@@ -68,28 +68,43 @@ export function Setup({ p, u, patch, setChecker, setInputs, onClose }: { p: Prob
   const num = (k: 'timeLimit' | 'memoryLimit', label: string) => (
     <label>{label}<input type="number" min={1} max={60000} defaultValue={p[k]} onChange={e => { const v = e.target.valueAsNumber; if (v > 0 && v <= 60000) patch({ [k]: v }) }} /></label>
   )
+  const box = useRef<HTMLElement>(null)
+  useEffect(() => {
+    // A click anywhere else puts it away, like a menu. The button that opened it toggles it itself.
+    const away = (e: PointerEvent) => { const t = e.target as HTMLElement; if (!box.current!.contains(t) && !t.closest('.strip .setup, dialog')) onClose() }
+    document.addEventListener('pointerdown', away)
+    return () => document.removeEventListener('pointerdown', away)
+  }, [onClose])
   return (
-    <section className="panel setup-panel" aria-label="Constraints and input format">
-      <div className="panel-col">
-        <label htmlFor="cons">Constraints</label>
-        <textarea id="cons" autoFocus spellCheck={false} value={p.constraints} onChange={e => setConstraints(e.target.value)} placeholder={'Paste from the statement, for example\n1 ≤ n ≤ 2·10^5\n1 ≤ a_i ≤ 10^9'} />
-        <div className="read">{u.c.ranges.map((r, i) => <code key={i}>{r.lo} {r.loStrict ? '<' : '≤'} {r.raw} {r.hiStrict ? '<' : '≤'} {r.hi}</code>)}{u.c.sums.map(s => <code key={s.name}>Σ{s.name} ≤ {s.hi}</code>)}</div>
-        {u.c.notes.length > 0 && <p className="quiet">{u.c.notes.join('. ')}, because copying often loses the superscript.</p>}
-      </div>
-      <div className="panel-col">
-        <div className="row"><label htmlFor="shape">Input format</label><button className="link" aria-expanded={help} onClick={() => setHelp(!help)}>{help ? 'Hide syntax' : 'Syntax'}</button></div>
-        <textarea id="shape" spellCheck={false} value={p.shape} onChange={e => patch({ shape: e.target.value })} placeholder={'n\na[n]'} />
-        {status && <p className={status.ok ? 'good' : 'caution'}>{status.text}</p>}
-        {suggestion && suggestion !== p.shape && <button className="link" onClick={() => patch({ shape: suggestion })}>Use the format guessed from the samples</button>}
-        {help && <dl className="syntax">{SHAPE_HELP.map(([s, d]) => <div key={s}><dt>{s}</dt><dd>{d}</dd></div>)}</dl>}
-      </div>
-      <div className="panel-col narrow">
-        {num('timeLimit', 'Time limit (ms)')}
-        {num('memoryLimit', 'Memory limit (MB)')}
-        <label>Compare answers<select value={p.checker} onChange={e => setChecker(e.target.value as Meta['checker'])}><option value="tokens">Exactly</option><option value="float">Within 1e-6</option><option value="custom">With my own checker</option></select>
-          <small>{COMPARE[p.checker]}</small></label>
-        <label>Stress test inputs<select value={p.inputs} onChange={e => setInputs(e.target.value as Meta['inputs'])}><option value="format">Input format</option><option value="custom">My generator</option></select></label>
-        <button onClick={onClose}>Done</button>
+    <section ref={box} className="setup-panel" aria-label="Constraints and input format" onKeyDown={e => { if (e.key === 'Escape') { e.preventDefault(); onClose() } }}>
+      <header className="setup-head">
+        <h2>Constraints and limits</h2>
+        <span className="quiet">Saved as you type</span>
+        <span className="grow" />
+        <button className="primary" onClick={onClose}>Done</button>
+        <button className="setup-close" aria-label="Close" title="Close (Esc)" onClick={onClose}>×</button>
+      </header>
+      <div className="panel">
+        <div className="panel-col">
+          <label htmlFor="cons">Constraints</label>
+          <textarea id="cons" autoFocus spellCheck={false} value={p.constraints} onChange={e => setConstraints(e.target.value)} placeholder={'Paste from the statement, for example\n1 ≤ n ≤ 2·10^5\n1 ≤ a_i ≤ 10^9'} />
+          <div className="read">{u.c.ranges.map((r, i) => <code key={i}>{r.lo} {r.loStrict ? '<' : '≤'} {r.raw} {r.hiStrict ? '<' : '≤'} {r.hi}</code>)}{u.c.sums.map(s => <code key={s.name}>Σ{s.name} ≤ {s.hi}</code>)}</div>
+          {u.c.notes.length > 0 && <p className="quiet">{u.c.notes.join('. ')}, because copying often loses the superscript.</p>}
+        </div>
+        <div className="panel-col">
+          <div className="row"><label htmlFor="shape">Input format</label><button className="link" aria-expanded={help} onClick={() => setHelp(!help)}>{help ? 'Hide syntax' : 'Syntax'}</button></div>
+          <textarea id="shape" spellCheck={false} value={p.shape} onChange={e => patch({ shape: e.target.value })} placeholder={'n\na[n]'} />
+          {status && <p className={status.ok ? 'good' : 'caution'}>{status.text}</p>}
+          {suggestion && suggestion !== p.shape && <button className="link" onClick={() => patch({ shape: suggestion })}>Use the format guessed from the samples</button>}
+          {help && <dl className="syntax">{SHAPE_HELP.map(([s, d]) => <div key={s}><dt>{s}</dt><dd>{d}</dd></div>)}</dl>}
+        </div>
+        <div className="panel-col narrow">
+          {num('timeLimit', 'Time limit (ms)')}
+          {num('memoryLimit', 'Memory limit (MB)')}
+          <label>Compare answers<select value={p.checker} onChange={e => setChecker(e.target.value as Meta['checker'])}><option value="tokens">Exactly</option><option value="float">Within 1e-6</option><option value="custom">With my own checker</option></select>
+            <small>{COMPARE[p.checker]}</small></label>
+          <label>Stress test inputs<select value={p.inputs} onChange={e => setInputs(e.target.value as Meta['inputs'])}><option value="format">Input format</option><option value="custom">My generator</option></select></label>
+        </div>
       </div>
     </section>
   )

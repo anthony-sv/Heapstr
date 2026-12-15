@@ -4,6 +4,7 @@ import { quick } from '../shared/calculator.ts'
 import { Icon } from './icons.tsx'
 import type { IconName } from './icons.tsx'
 import { setTheme } from './theme.ts'
+import { openHelp } from './Help.tsx'
 import type { Meta } from '../shared/types.ts'
 
 /** Actions with the same group are listed together under its name, which counts when searching too. */
@@ -13,6 +14,8 @@ const THEMES: Action[] = [
   { group: 'Theme', label: 'Light', icon: 'sun', run: () => setTheme('light') },
   { group: 'Theme', label: 'Dark', icon: 'moon', run: () => setTheme('dark') },
   { group: 'Theme', label: 'Same as the system', icon: 'screen', run: () => setTheme('system') },
+  { group: 'Help', label: 'Keyboard shortcuts', icon: 'keyboard', hint: '?', run: () => openHelp('keys') },
+  { group: 'Help', label: 'Settings', icon: 'sliders', run: () => openHelp('settings') },
 ]
 export const KIND_ICON: Record<Meta['kind'], IconName> = { problem: 'code', board: 'pen', lesson: 'lesson' }
 /** Ways out of what is open now: home, and everything else you have. */
@@ -21,7 +24,7 @@ export const openActions = (all: Meta[], except: string): Action[] => [
   ...all.filter(q => q.id !== except).map((q): Action => ({ group: 'Open', icon: KIND_ICON[q.kind], label: q.name || 'Untitled', run: () => { location.hash = q.id } })),
 ]
 /** Words people search for that aren't in the names. */
-const ALSO: Record<string, string> = { Theme: 'mode colours colors' }
+const ALSO: Record<string, string> = { Theme: 'mode colours colors', Help: 'hotkeys keys keyboard preferences options config' }
 /** Long lists show only a few until you search. */
 const FEW = 5, MANY = 10
 

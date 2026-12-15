@@ -1,8 +1,5 @@
-/* The dock has one button more than it had room for at 740px, so it folds a little earlier. */
-@container board (max-width: 790px) {
-  .board .dock-set.adds, .board .dock-set.recent { display: none; }
-  .board .only-narrow { display: contents; }
-}
+/* Your own colours make the colour dock too wide on a narrow board. */
+@container board (max-width: 790px) { .board .dock-set.recent { display: none; } }
 
 /* Segment tree, union-find and points. Everything here sits inside an .obj on the board. */
 .objtools button[aria-pressed=true] { color: var(--accent); font-weight: 650; }

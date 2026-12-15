@@ -63,8 +63,13 @@ input.mask-name, input.mask-weight { padding: 0; }
 @container board (max-width: 1000px) { .objbar.short .facts { display: none; } }
 .objtools .bar-field { margin: 2px 4px; padding: 1px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--board); font: 13px var(--mono); color: var(--text); width: auto; min-height: 0; height: 25px; }
 
-/* Six names under their icons, on as many rows as the board has room for. */
-.dock.tray .dock-row { flex-wrap: wrap; justify-content: center; gap: 8px 10px; padding: 10px 16px 9px; }
+/* Everything you can add, in two rows: the everyday things, then the bigger structures. Smaller than the dock under it. */
+.dock.tray .dock-row { flex-direction: column; gap: 6px; padding: 9px 12px 8px; }
+.tray-row { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 6px; }
+.tray-row + .tray-row { padding-top: 6px; border-top: 1px solid light-dark(rgb(60 80 150 / 16%), rgb(200 212 255 / 13%)); }
+.dock.tray .orb.named { min-width: 60px; }
+.dock.tray .orb.named .orb-face { width: 36px; height: 36px; }
+.dock.tray .orb.named .orb-face svg { width: 18px; height: 18px; }
+.dock.tray .orb-name { font-size: 11.5px; font-weight: 550; }
 .board .dock.tray { max-width: calc(100% - 20px); }
-/* On a narrow board the usual things move here too, in a row of their own. */
-@container board (max-width: 790px) { .board .dock.tray { max-width: min(540px, calc(100% - 16px)); } .board .tray .only-narrow { display: flex; flex-basis: 100%; flex-wrap: wrap; justify-content: center; gap: 12px; } }
+@container board (max-width: 560px) { .dock.tray .orb.named { min-width: 54px; } .dock.tray .orb-name { font-size: 11px; } }

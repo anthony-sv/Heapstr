@@ -29,7 +29,7 @@ import { markColor as markPaint, penColor, PENS, recentColors, usedColor } from 
 
 export type BoardHandle = { show: (c: Case, shape: Shape) => void; read: () => Case; /** steps through a program, in a code block of its own */ step: (code: string, input: string, tool: Toolchain) => void; openCalculator: () => void }
 
-type Item = { label: string; icon: IconName; run: () => void }
+type Item = { label: string; icon: IconName; run: () => void; /** a line above it */ apart?: boolean }
 const ItemLabel = ({ i }: { i: Item }) => <><Icon name={i.icon} size={17} />{i.label}</>
 
 function ContextMenu({ at, label, items, close }: { at: { x: number; y: number }; label: string; items: Item[]; close: (back?: boolean) => void }) {
@@ -52,7 +52,7 @@ function ContextMenu({ at, label, items, close }: { at: { x: number; y: number }
         const all = [...ref.current!.querySelectorAll('button')]
         all[(all.indexOf(document.activeElement as HTMLButtonElement) + step + all.length) % all.length]?.focus()
       }}>
-      {items.map(i => <button key={i.label} role="menuitem" onClick={() => { close(true); i.run() }}><ItemLabel i={i} /></button>)}
+      {items.map(i => <button key={i.label} role="menuitem" className={i.apart ? 'apart' : undefined} onClick={() => { close(true); i.run() }}><ItemLabel i={i} /></button>)}
     </div>
   )
 }
@@ -168,7 +168,7 @@ const INSERT: [string, IconName, (at: { x: number; y: number }) => Obj][] = [
   ['Flow network', 'flow', newFlow],
   ['Bitmasks', 'bits', newMask],
 ]
-/** One click further away, so the dock stays short. */
+/** The second row of the + tray. */
 const MORE = ['Segment tree', 'Union-find', 'Points', 'Trie', 'Flow network', 'Bitmasks']
 
 /** Things that take typing and clicks for themselves. */
@@ -585,7 +585,7 @@ export const Board = forwardRef<BoardHandle, { tools: Toolchain[] | null; initia
     /** Click to add in a free spot, or drag out of the dock to choose the spot. */
     // Notes are left out: the Text tool beside them does the same.
     const adds = (more: boolean) => items().filter(i => i.label !== 'Note' && MORE.includes(i.label) === more).map(i => (
-      <Orb key={i.label} icon={i.icon} label={i.label} hint={i.label === 'Code' ? 'C' : undefined} text={more} tint onClick={() => { i.run(); setInserting(false) }}
+      <Orb key={i.label} icon={i.icon} label={i.label} hint={i.label === 'Code' ? 'C' : undefined} text tint onClick={() => { i.run(); setInserting(false) }}
         onPointerDown={e => {
           if (e.button !== 0) return
           const r = root.current!.getBoundingClientRect()
@@ -761,12 +761,12 @@ export const Board = forwardRef<BoardHandle, { tools: Toolchain[] | null; initia
         {!objs.length && !live && (
           <div className="board-empty">
             <p>Think here.</p>
-            <span>Draw, or drag an array or a graph up from the dock. Pasting one works too.</span>
+            <span>Draw, or add an array or a graph with + in the dock. Pasting one works too.</span>
           </div>
         )}
 
         {tool === 'rub' && <div ref={ring} className="ring" style={{ width: size, height: size, margin: -size / 2 }} />}
-        {menu && <ContextMenu at={menu} label={menu.on ? 'Object' : 'Insert'} items={menuOn ? actions(menuOn) : items(toWorld(menu.x + root.current!.getBoundingClientRect().left, menu.y + root.current!.getBoundingClientRect().top))} close={back => { setMenu(null); if (back) root.current!.focus({ preventScroll: true }) }} />}
+        {menu && <ContextMenu at={menu} label={menu.on ? 'Object' : 'Insert'} items={menuOn ? actions(menuOn) : [...items(toWorld(menu.x + root.current!.getBoundingClientRect().left, menu.y + root.current!.getBoundingClientRect().top)), { label: 'Calculator', icon: 'calculator', apart: true, run: () => setCalculating(true) }]} close={back => { setMenu(null); if (back) root.current!.focus({ preventScroll: true }) }} />}
 
         <div className="board-dock">
           {(inking || inked) && picking && <ColorPicker key={inked?.id ?? tool} value={custom ? shownColor : getComputedHex(shownColor)} onChange={setColor} />}
@@ -812,12 +812,11 @@ export const Board = forwardRef<BoardHandle, { tools: Toolchain[] | null; initia
               {tool === 'rub' && <input className="eraser-size" type="range" min={6} max={160} value={size} aria-label="Eraser size" title={`Size ${size}. Use [ and ]`} onChange={e => setSize(e.target.valueAsNumber)} />}
             </Dock>
           )}
-          {inserting && <Dock label="Add to the board" className="options tray"><div className="only-narrow">{adds(false)}</div>{adds(true)}</Dock>}
+          {inserting && <Dock label="Add to the board" className="options tray"><div className="tray-row">{adds(false)}</div><div className="tray-row">{adds(true)}</div></Dock>}
           <Dock label="Whiteboard tools">
             {TOOLS.map(([t, label, key]) => <Orb key={t} icon={ICON_OF[t]} label={label} hint={key} on={tool === t || (t === 'rub' && erasing) || (t === 'pen' && tool === 'mark')} onClick={() => setTool(t)} />)}
             <i />
-            <div className="dock-set adds">{adds(false)}</div>
-            <Orb icon="plus" label="More to add" tint expanded={inserting} onClick={() => setInserting(!inserting)} />
+            <Orb icon="plus" label="Add to the board" tint expanded={inserting} onClick={() => setInserting(!inserting)} />
             <i />
             <Orb icon="calculator" label="Calculator" hint="=" on={calculating} onClick={() => setCalculating(!calculating)} />
             <Orb icon="undo" label="Undo" hint="Ctrl Z" disabled={!past.current.length} onClick={() => undo(true)} />

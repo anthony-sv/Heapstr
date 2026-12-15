@@ -83,7 +83,8 @@ So far it has only been tested on Windows 11. It should work on macOS and Linux;
 | Ctrl+Enter | Run |
 | Ctrl+Shift+Enter | Stress test |
 | Ctrl+K | Commands, light and dark mode, and quick answers: `2^31 - 1`, `inv 3 998244353`, `C 50 25`, `factor 360360` |
-| = | Open the calculator on the board |
+| = | Open the calculator on the board. It's also in the right-click menu |
+| ? | All the shortcuts, in the help button at the bottom left |
 | V P A S T E H | Select, pen, arrow, figure, text, eraser, pan |
 | Shift while drawing a figure | Make it a true circle or square |
 | Enter, or double-click, on a figure or arrow | Type on it. `$math$` works; Enter finishes |
@@ -94,7 +95,7 @@ So far it has only been tested on Windows 11. It should work on macOS and Linux;
 | C | Add a code block |
 | Ctrl+D | Duplicate what's selected |
 | Right-click something | Bring to front, send to back, lock, duplicate, delete |
-| Drag from the dock | Place an array, graph, tree, grid, table or code where you drop it |
+| Drag out of the + menu in the dock | Place an array, graph, tree, grid, table, code or a bigger structure where you drop it |
 | F | Zoom to fit |
 | Shift+drag between nodes | Add or remove an edge |
 

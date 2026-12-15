@@ -21,6 +21,7 @@ import { Palette } from './Palette.tsx'
 import { openActions } from './Palette.tsx'
 import type { Action } from './Palette.tsx'
 import { LessonView } from './learn/LessonView.tsx'
+import { Help } from './Help.tsx'
 import { Sketch } from './Sketch.tsx'
 import { isLink, message, readPaste } from './common.ts'
 import type { Notify } from './common.ts'
@@ -101,6 +102,7 @@ export function App() {
   return (
     <>
       {id ? <Opened key={id} id={id} tools={tools} problems={problems ?? []} notify={notify} remove={remove} /> : <Home items={problems} notify={notify} tools={tools} remove={remove} />}
+      <Help />
       {toast && (
         <div className="toast" role="status">
           <span>{toast.text}</span>
@@ -144,6 +146,7 @@ function Workspace({ id, tools, problems, notify, remove, converted }: OpenProps
   const [log, setLog] = useState<{ title: string; text: string; /** nothing is wrong */ fine?: boolean } | null>(null)
   const [stressing, setStressing] = useState<StressState>(null)
   const [setup, setSetup] = useState(false)
+  const closeSetup = useCallback(() => setSetup(false), [])
   const [palette, setPalette] = useState(false)
   const [rev, setRev] = useState(0)
   const [jump, setJump] = useState<{ line: number; slot: Slot } | null>(null)
@@ -522,8 +525,10 @@ function Workspace({ id, tools, problems, notify, remove, converted }: OpenProps
         {busy ? <button onClick={() => abort.current?.abort()}><Icon name="stop" size={15} />Stop</button> : <button onClick={() => void startStress()} title="Ctrl+Shift+Enter"><Icon name="bolt" size={15} />Stress test</button>}
         <button className="primary" disabled={!!busy} onClick={() => void run()} title="Ctrl+Enter"><Icon name="play" size={15} />{busy ?? 'Run'}</button>
       </header>
-      <ContextStrip p={p} u={u} lang={lang} open={setup} setOpen={setSetup} />
-      {setup && <Setup p={p} u={u} patch={patch} setChecker={setChecker} setInputs={setInputs} onClose={() => setSetup(false)} />}
+      <div className="strip-wrap">
+        <ContextStrip p={p} u={u} lang={lang} open={setup} setOpen={setSetup} />
+        {setup && <Setup p={p} u={u} patch={patch} setChecker={setChecker} setInputs={setInputs} onClose={closeSetup} />}
+      </div>
       <div className="split" ref={split} style={{ gridTemplateColumns: `minmax(${LEAST.board}px, ${boardShare}fr) minmax(${LEAST.code}px, ${1 - boardShare}fr)` }}>
         <Board ref={board} tools={tools} fitFirst={converted} initial={p.board as BoardData | null} onSave={saveBoard} onMakeTest={() => void boardToTest()} canMakeTest={!!u.shape} />
         <div className="right" ref={right} style={{ gridTemplateRows: `minmax(0, ${share}fr) minmax(0, ${1 - share}fr)` }}>

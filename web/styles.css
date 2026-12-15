@@ -194,7 +194,15 @@ kbd { font: 11px var(--ui); color: var(--muted); border: 1px solid var(--line); 
 [data-v='tight'] td:last-child { color: var(--amber); }
 [data-v='too slow'] { color: var(--faint); }
 
-.panel { display: flex; gap: 22px; padding: 14px 12px 16px; background: var(--panel); border-bottom: 1px solid var(--line); max-height: 46vh; overflow: auto; }
+/* Floats over the board and code, so opening it doesn't move them. */
+.strip-wrap { position: relative; z-index: 25; }
+.setup-panel { position: absolute; left: 12px; right: 12px; top: calc(100% + 6px); display: flex; flex-direction: column; max-height: min(620px, calc(100vh - 120px)); background: var(--panel); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 18px 50px var(--shadow); }
+.setup-head { display: flex; align-items: center; gap: 12px; padding: 10px 10px 10px 16px; border-bottom: 1px solid var(--line); }
+.setup-head h2 { margin: 0; font-size: 15px; }
+.setup-head .primary { min-width: 84px; justify-content: center; }
+.setup-close { width: 34px; height: 34px; padding: 0; justify-content: center; border-color: transparent; background: none; color: var(--muted); font-size: 22px; line-height: 1; }
+.setup-close:hover { color: var(--text); }
+.panel { display: flex; gap: 22px; padding: 14px 16px 16px; overflow: auto; }
 .panel-col { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 7px; }
 .panel-col.narrow { flex: 0 0 215px; }
 .panel-col.narrow label { display: flex; flex-direction: column; gap: 4px; }
@@ -366,6 +374,8 @@ textarea.note { font-family: var(--ui); background: none; border: 1px dashed var
 .facts { display: flex; flex-wrap: wrap; gap: 2px 14px; padding: 1px 8px; border-radius: 6px; background: var(--board); color: var(--muted); font: 12.5px var(--mono); }
 .menu { position: absolute; z-index: 20; display: flex; flex-direction: column; padding: 4px; background: var(--raised); border: 1px solid var(--line); border-radius: 9px; }
 .menu button, .board-tools .menu button { color: var(--text); padding: 6px 16px 6px 10px; gap: 10px; border: 0; background: none; }
+.menu button.apart { margin-top: 5px; position: relative; }
+.menu button.apart::before { content: ''; position: absolute; left: 6px; right: 6px; top: -3px; border-top: 1px solid var(--line); }
 .menu svg { color: var(--accent); }
 .context { min-width: 130px; box-shadow: 0 12px 36px var(--shadow); }
 .ring { position: absolute; z-index: 9; left: 0; top: 0; translate: -999px 0; border: 1.5px solid var(--accent); border-radius: 50%; background: var(--hover); pointer-events: none; }
@@ -569,11 +579,7 @@ textarea.note { font-family: var(--ui); background: none; border: 1px dashed var
 .board-dock { position: absolute; left: 0; right: 0; bottom: 14px; z-index: 14; display: flex; flex-direction: column; align-items: center; gap: 10px; pointer-events: none; }
 .board-dock > * { pointer-events: auto; }
 .dock.options .dock-row { gap: 12px; padding: 8px 16px; min-height: 50px; }
-.only-narrow { display: none; }
-@container board (max-width: 740px) {
-  .dock-set.adds, .dock-set.recent { display: none; }
-  .only-narrow { display: contents; }
-}
+@container board (max-width: 740px) { .dock-set.recent { display: none; } }
 @container board (max-width: 560px) { .board-dock .orb-face { width: 36px; height: 36px; } .board-dock .dock-row { gap: 3px; padding: 7px; } .board-dock .dock-row > i { margin: 0 2px; } }
 @container board (max-width: 480px) { .board-dock .orb-face { width: 31px; height: 31px; } .board-dock .dock-row { gap: 2px; } }
 .ghost { position: absolute; z-index: 20; left: 0; top: 0; width: 54px; height: 54px; margin: -27px; display: grid; place-items: center; border-radius: 50%; background: var(--accent-deep); color: #fff; box-shadow: 0 10px 26px var(--shadow); pointer-events: none; }
@@ -649,3 +655,38 @@ textarea.note { font-family: var(--ui); background: none; border: 1px dashed var
 .lib-edit { grid-column: 1 / -1; }
 .lib-fields { display: grid; grid-template-columns: 1fr 160px; gap: 12px; }
 @media (max-width: 720px) { .library[open] { grid-template-columns: 1fr; grid-template-rows: 45% 55%; } .lib-side { border-right: 0; border-bottom: 1px solid var(--line); } }
+
+/* Help and settings: a small round button in the corner, and the panel it opens. */
+.help-button { position: fixed; z-index: 30; left: 14px; bottom: 14px; width: 36px; height: 36px; padding: 0; justify-content: center; border-radius: 50%; border-color: var(--line); background: var(--raised); color: var(--muted); box-shadow: 0 6px 18px var(--shadow); }
+.help-button:hover { color: var(--text); border-color: var(--accent); }
+@container board (max-width: 600px) { .board-dock { padding-left: 46px; } }
+.help { width: min(780px, 94vw); max-height: min(720px, 88vh); margin: 7vh auto auto; padding: 0; display: none; flex-direction: column; border: 1px solid var(--line); border-radius: 14px; background: var(--panel); color: var(--text); box-shadow: 0 24px 80px var(--shadow); }
+.help[open] { display: flex; }
+.help::backdrop { background: var(--scrim); }
+.help-head { display: flex; align-items: center; gap: 8px; padding: 10px 10px 0 14px; border-bottom: 1px solid var(--line); }
+.help-tabs { display: flex; gap: 4px; flex: 1; }
+.help-tabs button { display: flex; align-items: center; gap: 7px; margin-bottom: -1px; padding: 9px 12px; border: 0; border-bottom: 2px solid transparent; border-radius: 0; background: none; color: var(--muted); font-weight: 600; }
+.help-tabs button:hover { color: var(--text); }
+.help-tabs button.on { color: var(--text); border-bottom-color: var(--accent); }
+.help-close { width: 34px; height: 34px; margin-bottom: 6px; padding: 0; justify-content: center; border-color: transparent; background: none; color: var(--muted); font-size: 22px; line-height: 1; }
+.help-close:hover { color: var(--text); }
+.help-body { flex: 1; min-height: 0; overflow: auto; padding: 14px 18px 18px; }
+.help-find { width: 100%; margin-bottom: 14px; }
+.help-groups { columns: 2 330px; column-gap: 34px; }
+.help-groups section { break-inside: avoid; margin-bottom: 16px; }
+.help-groups h3 { margin: 0 0 6px; font-size: 12px; font-weight: 650; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
+.help-groups dl { margin: 0; }
+.help-groups dl > div { display: grid; grid-template-columns: 158px 1fr; gap: 12px; align-items: baseline; padding: 4px 0; border-bottom: 1px solid color-mix(in srgb, var(--line) 55%, transparent); }
+.help-groups dd { margin: 0; color: var(--text); line-height: 1.35; }
+.help-keys, .help-keys > span, .help-keys > span > span { display: inline-flex; align-items: center; gap: 3px; flex-wrap: wrap; }
+.help-keys { gap: 5px; }
+.help-keys kbd { min-width: 22px; padding: 2px 6px; text-align: center; font: 600 12px var(--ui); color: var(--text); background: light-dark(#fff, rgb(255 255 255 / 6%)); border-bottom-width: 2px; }
+.help-or { font-size: 11.5px; color: var(--muted); }
+.help-setting { display: flex; align-items: center; gap: 16px; padding: 6px 0; }
+.help-setting > span { width: 110px; font-weight: 600; }
+.help-choice { display: flex; gap: 4px; padding: 3px; border: 1px solid var(--line); border-radius: 10px; }
+.help-choice button { border: 0; background: none; color: var(--muted); padding: 6px 12px; border-radius: 7px; }
+.help-choice button.on { background: var(--accent-deep); color: #fff; }
+@media (max-width: 500px) { .help-button { bottom: 104px; left: 10px; } }
+/* Lessons have their pages down the left, so it moves to the board beside them. */
+body:has(.lesson) .help-button { left: 224px; }
