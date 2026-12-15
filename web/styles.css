@@ -113,7 +113,7 @@ kbd { font: 11px var(--ui); color: var(--muted); border: 1px solid var(--line); 
 .how svg { flex: none; color: var(--accent); }
 .how kbd { font-size: 12px; padding: 1px 6px; }
 .finder input::-webkit-search-cancel-button { display: none; }
-.home-bar { display: flex; align-items: center; gap: 12px; margin: 26px 0 16px; }
+.home-bar { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; min-height: 34px; margin: 26px 0 16px; }
 .tabs-text { display: flex; gap: 2px; margin-left: -12px; }
 .tabs-text button { border: 0; background: none; padding: 6px 12px; font-size: 16px; color: var(--muted); }
 .tabs-text button:hover { color: var(--text); }
@@ -804,7 +804,7 @@ sup { font-size: .68em; line-height: 0; vertical-align: .5em; margin-left: .04em
 .cards a[draggable] { -webkit-user-drag: element; }
 
 /* Where you are: Home › folder. Things can be dragged onto Home to take them out. */
-.crumbs { display: flex; align-items: center; gap: 8px; margin: 26px 0 -6px; font-size: 18px; }
+.crumbs { display: flex; align-items: center; gap: 8px; margin-left: -12px; font-size: 18px; }
 .crumbs > span { color: var(--faint); }
 .crumbs button { display: flex; align-items: center; gap: 7px; padding: 5px 12px; border-color: transparent; background: none; color: var(--muted); font-size: 16px; }
 .crumbs button:hover { color: var(--text); background: var(--hover); }
@@ -823,3 +823,12 @@ sup { font-size: .68em; line-height: 0; vertical-align: .5em; margin-left: .04em
 .folder-body .mini.sub { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; padding: 4px; color: var(--accent);
   background: light-dark(rgb(255 255 255 / 55%), rgb(120 150 255 / 12%)); box-shadow: inset 0 0 0 1px light-dark(rgb(120 142 200 / 34%), rgb(190 206 255 / 20%)); }
 .folder-body .mini.sub span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; font-weight: 600; color: var(--text); }
+
+/* Show only problems, boards or lessons: a small filter, not tabs, since it is all one workspace */
+.kind-filter { display: flex; align-items: center; gap: 4px; font-size: 13.5px; }
+.kind-filter > span { margin-right: 4px; color: var(--faint); }
+.kind-filter button { display: flex; align-items: center; gap: 6px; padding: 4px 10px; border-color: var(--line); border-radius: 16px; background: none; color: var(--muted); font-size: 13.5px; }
+.kind-filter button:hover { color: var(--text); }
+.kind-filter button i { font-style: normal; font-size: 12px; color: var(--faint); }
+.kind-filter button[aria-pressed=true] { color: var(--text); border-color: var(--accent); background: color-mix(in srgb, var(--accent) 16%, transparent); }
+.kind-filter button[aria-pressed=true] i { color: var(--muted); }

@@ -19,7 +19,7 @@ import { Thumb } from './Thumb.tsx'
 
 type Ready = { file: string; name: string; about: string; preview: Preview }
 type Tab = 'all' | Meta['kind']
-const TABS: [Tab, string][] = [['all', 'All'], ['problem', 'Problems'], ['board', 'Boards'], ['lesson', 'Lessons']]
+const KIND_NAMES: [Meta['kind'], string][] = [['problem', 'Problems'], ['board', 'Boards'], ['lesson', 'Lessons']]
 const MAX_FILE = 20 * 2 ** 20
 
 const MAC = /Mac|iPhone|iPad/.test(navigator.platform)
@@ -278,6 +278,9 @@ export function Home({ items, tools, notify, remove, refresh }: { items: Item[] 
   // A search looks everywhere; otherwise you see what is in the folder you are in, or at the top.
   const found = (items ?? []).filter(p => (name ? hit(p.name, p.group, pathName(folderOf(p))) : folderOf(p) === (here?.id ?? null)))
   const shown = found.filter(p => tab === 'all' || p.kind === tab)
+  /** How many of each kind there are here, inside folders too: what the filter offers. */
+  const scope = (items ?? []).filter(p => (name ? found.includes(p) : !here || within(here.id).has(folderOf(p) ?? '')))
+  const kindsHere = KIND_NAMES.map(([k]) => [k, scope.filter(p => p.kind === k).length] as const).filter(([, n]) => n > 0)
   /** What a folder shows: its folders first, then what is directly in it. With a tab picked, only folders that hold that kind, at any depth. */
   const holds = (f: Folder) => tab === 'all' || (items ?? []).some(p => p.kind === tab && within(f.id).has(folderOf(p) ?? ''))
   const ofKind = (f: Folder) => (items ?? []).filter(p => folderOf(p) === f.id && (tab === 'all' || p.kind === tab))
@@ -321,7 +324,8 @@ export function Home({ items, tools, notify, remove, refresh }: { items: Item[] 
       {tools && !tools.length && (
         <p className="no-tools" role="alert"><Icon name="code" size={17} /><span>No compilers found, so code can't run yet. Install GCC, Python, .NET or a JDK, then restart Heapstr.</span><button className="link" onClick={() => openHelp('settings')}>Languages</button></p>
       )}
-      {here && !name && (
+      <div className="home-bar">
+        {here && !name && (
         <nav className="crumbs" aria-label="Where you are">
           {[null, ...pathTo(here.id).slice(0, -1).map(f => f.id)].map(id => (
             <span key={id ?? 'home'} className="crumb">
@@ -337,14 +341,19 @@ export function Home({ items, tools, notify, remove, refresh }: { items: Item[] 
             ? <input className="folder-name" autoFocus defaultValue={here.name} aria-label="Folder name" maxLength={60} onFocus={e => e.target.select()} onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur(); if (e.key === 'Escape') { e.currentTarget.value = ''; e.currentTarget.blur() } }} onBlur={e => void renameFolder(here.id, e.target.value.trim() || null)} />
             : <strong onDoubleClick={() => setEditing(here.id)} title="Double-click to rename"><Icon name="folder" size={17} />{here.name}</strong>}
         </nav>
-      )}
-      <div className="home-bar">
-        <div className="tabs-text" role="group" aria-label="Show">
-          {TABS.map(([t, label]) => {
-            const n = t === 'all' ? found.length : found.filter(p => p.kind === t).length
-            return <button key={t} aria-pressed={tab === t} onClick={() => setTab(t)}>{label}{n > 0 && <span>{n}</span>}</button>
-          })}
-        </div>
+        )}
+        <span className="grow" />
+        {/* One workspace, filtered: not separate places. It only shows when there is a mix to filter. */}
+        {(tab !== 'all' || kindsHere.length > 1) && (
+          <div className="kind-filter" role="group" aria-label="Show only">
+            <span>Show only</span>
+            {KIND_NAMES.filter(([k]) => tab === k || kindsHere.some(([x]) => x === k)).map(([k, label]) => (
+              <button key={k} aria-pressed={tab === k} title={tab === k ? 'Show everything again' : `Hide everything but ${label.toLowerCase()}`} onClick={() => setTab(tab === k ? 'all' : k)}>
+                <Icon name={KIND_ICON[k]} size={15} />{label}<i>{kindsHere.find(([x]) => x === k)?.[1] ?? 0}</i>
+              </button>
+            ))}
+          </div>
+        )}
         <input ref={file} type="file" accept=".json,application/json" hidden onChange={e => { void importFile(e.target.files?.[0]); e.target.value = '' }} />
       </div>
 
