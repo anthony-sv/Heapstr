@@ -5,7 +5,10 @@ import type { RunResult, StressEvent, Test } from '../shared/types.ts'
 
 export type Failure = Extract<StressEvent, { type: 'failure' }>
 export type StressState = { status: string; share?: number; failure?: Failure; clean?: number } | null
-export const VERDICT = { AC: 'Accepted', WA: 'Wrong answer', TLE: 'Too slow', RE: 'Runtime error', RAN: 'Finished', JE: 'The checker failed' }
+export const VERDICT = { AC: 'Accepted', WA: 'Wrong answer', TLE: 'Too slow', MLE: 'Too much memory', RE: 'Runtime error', RAN: 'Finished', JE: 'The checker failed' }
+/** Memory as people read it: 840 KB, 12.4 MB, 256 MB. */
+export const mb = (kb: number) => (kb < 1024 ? `${kb} KB` : kb < 10 * 1024 ? `${(kb / 1024).toFixed(1)} MB` : `${Math.round(kb / 1024)} MB`)
+const cost = (r: RunResult) => `${r.ms} ms${r.kb !== undefined ? ` · ${mb(r.kb)}` : ''}`
 const BIG = 20_000
 
 /** With a custom checker a different answer isn't a mistake, so nothing is marked. */
@@ -53,7 +56,7 @@ export function Tests({ tests, results, selected, select, save, add, remove, sho
         {lead}
         {tests.map(x => {
           const v = results[x.id]
-          return <button key={x.id} className={`tab${!children && x === t ? ' on' : ''}`} aria-pressed={!children && x === t} data-v={v?.verdict} title={[x.note, v && `${VERDICT[v.verdict]}, ${v.ms} ms`].filter(Boolean).join(' · ')} onClick={() => select(x.id)}>{x.id.replace(/^0/, '')}{v && <i>{v.verdict === 'RAN' ? `${v.ms} ms` : v.verdict}</i>}</button>
+          return <button key={x.id} className={`tab${!children && x === t ? ' on' : ''}`} aria-pressed={!children && x === t} data-v={v?.verdict} title={[x.note, v && `${VERDICT[v.verdict]}, ${cost(v)}`].filter(Boolean).join(' · ')} onClick={() => select(x.id)}>{x.id.replace(/^0/, '')}{v && <i>{v.verdict === 'RAN' ? `${v.ms} ms` : v.verdict}</i>}</button>
         })}
         <button className="tab" onClick={add}>+ Test</button>
         <div className="pop-anchor">
@@ -77,7 +80,7 @@ export function Tests({ tests, results, selected, select, save, add, remove, sho
       <div className="pane">{children ?? (t ? (
         <div className="detail" key={t.id}>
           <div className="row">
-            {r ? <strong className={r.verdict === 'AC' ? 'good' : r.verdict === 'RAN' ? '' : 'bad'}>{VERDICT[r.verdict]} <span className="quiet">{r.ms} ms</span></strong> : <span className="quiet">{t.note ?? 'Not run yet'}</span>}
+            {r ? <strong className={r.verdict === 'AC' ? 'good' : r.verdict === 'RAN' ? '' : 'bad'}>{VERDICT[r.verdict]} <span className="quiet">{cost(r)}</span></strong> : <span className="quiet">{t.note ?? 'Not run yet'}</span>}
             {r?.verdict === 'WA' && !custom && <button className="link" onClick={onCustom}>Are several answers right?</button>}
             <span className="grow" />
             {r && r.verdict !== 'AC' && r.verdict !== 'JE' && onDebug && <button disabled={busy} title="Runs again with checks for bad indexes, overflow and memory errors" onClick={() => onDebug(t)}>Debug run</button>}

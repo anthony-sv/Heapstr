@@ -11,6 +11,9 @@ export type Solution = { slot: Slot; name: string }
 /** Time spent on a problem: what is counted so far, and since when it has been running, if it is. */
 export type Timer = { ms: number; since?: number }
 export type Toolchain = { id: string; lang: Lang; label: string }
+/** How C++ is compiled. Extra flags are for GCC only. */
+export type CompileSettings = { std: '17' | '20' | '23'; /** define LOCAL, for debug output that only shows on your own computer */ local: boolean; warnings: boolean; extra: string }
+export const COMPILE_DEFAULTS: CompileSettings = { std: '23', local: true, warnings: true, extra: '' }
 export type Test = { id: string; input: string; output: string; note?: string }
 export type Meta = {
   id: string
@@ -33,17 +36,27 @@ export type Meta = {
   timer?: Timer
   /** the folder it is shown in on the home screen; at the top when absent */
   place?: string
+  /** how it is going: still trying, solved, or to come back to after a contest */
+  status?: Status
+  /** when it was marked solved, for the stats */
+  solvedAt?: string
+  /** topics, such as dp or graphs, in lower case */
+  tags?: string[]
+  /** a Codeforces-style difficulty, such as 1600 */
+  rating?: number
   created: string
   /** false for a lesson from someone else's file, until you allow its code to run */
   trusted?: boolean
 }
+export type Status = 'trying' | 'solved' | 'upsolve'
+export const STATUSES: Status[] = ['trying', 'solved', 'upsolve']
 /** A folder on the home screen. Only a way of showing things: their files stay where they are. */
 export type Folder = { id: string; name: string; /** the folder it is in; at the top when absent */ parent?: string }
 /** An entry on the home screen. */
 export type Item = Meta & { updated: number; preview: Preview }
 export type Problem = Meta & { tests: Test[]; code: Record<Slot, Partial<Record<Lang, string>>>; board: unknown; statement: string; lesson: Lesson | null }
-export type Verdict = 'AC' | 'WA' | 'TLE' | 'RE' | 'RAN' | /** the checker itself failed */ 'JE'
-export type RunResult = { testId: string; verdict: Verdict; ms: number; output: string; stderr: string; exit: number | null; /** what a custom checker had to say */ note?: string }
+export type Verdict = 'AC' | 'WA' | 'TLE' | 'MLE' | 'RE' | 'RAN' | /** the checker itself failed */ 'JE'
+export type RunResult = { testId: string; verdict: Verdict; ms: number; /** the most memory it used, when that could be measured */ kb?: number; output: string; stderr: string; exit: number | null; /** what a custom checker had to say */ note?: string }
 /** One run of a code block on the board. `error` can be a warning when ok is true. */
 export type ScratchResult = { ok: boolean; output: string; error: string; ms: number | null }
 /** What a C++ run with every check switched on had to say. */

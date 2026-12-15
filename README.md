@@ -8,7 +8,9 @@ Competitive programming with the whiteboard, the editor and the judge in one win
 
 Paste a problem from Codeforces, AtCoder or CSES and Heapstr reads the statement, limits, constraints and samples. Any test can be put on the board, where it becomes an array, graph or grid that you can edit and draw over.
 
-A problem can have several solutions, each in its own tab: copy the one you have to clean it up, try another idea, or write it in another language. Run and stress testing use the tab you are on. A timer at the top counts how long you spend, if you want it to.
+A problem can have several solutions, each in its own tab: copy the one you have to clean it up, try another idea, or write it in another language. Run and stress testing use the tab you are on. A timer at the top counts how long you spend, if you want it to. Every test shows its time and the most memory it used, and going over the memory limit counts as **Too much memory**.
+
+The button beside the name says how it is going: trying, solved, or upsolve later, with a difficulty and tags such as `dp` or `graphs`. CP Lab shows them on every problem, can show only one status, and finds tags when you search. **Stats** counts what you solved each week, by topic and by difficulty, the time on the timer, and what is waiting to be upsolved.
 
 ## CP Lab
 
@@ -38,7 +40,9 @@ When a problem accepts several answers, write a small checker in any of the lang
 
 Save your own next to them, or use **Add my folder** to list the code files you already keep somewhere. A snippet of statements, like fast input setup or a loop over test cases, goes where the cursor is instead; a line `// where: cursor` or `// where: top` at the top of a file says which, if the guess is wrong.
 
-New solutions start from your own starting code if you set one in **Settings**, or pick a whole program in the library and press **Use as my starting code**. C++ is compiled with `LOCAL` defined, so `#ifdef LOCAL` debug output works; it goes to the error output and doesn't affect the verdict. They are ordinary files in [`library/`](library) and `workspace/_library/`, so they can be used without Heapstr too.
+**Settings** also has the C++ standard (17, 20 or 23), warnings, whether `LOCAL` is defined, extra GCC flags, and for the editor the font size, the indent width and Vim keys.
+
+New solutions start from your own starting code if you set one in **Settings**, or pick a whole program in the library and press **Use as my starting code**. C++ is compiled with `-O2` and, unless you turn it off, `LOCAL` defined, so `#ifdef LOCAL` debug output works; it goes to the error output and doesn't affect the verdict. They are ordinary files in [`library/`](library) and `workspace/_library/`, so they can be used without Heapstr too.
 
 ## Just a whiteboard
 

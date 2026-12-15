@@ -5,7 +5,7 @@ import { Icon } from './icons.tsx'
 import type { IconName } from './icons.tsx'
 import { setTheme } from './theme.ts'
 import { openHelp } from './Help.tsx'
-import { LAB } from './common.ts'
+import { LAB, STATS } from './common.ts'
 import type { Meta } from '../shared/types.ts'
 
 /** Actions with the same group are listed together under its name, which counts when searching too. */
@@ -22,6 +22,7 @@ export const KIND_ICON: Record<Meta['kind'], IconName> = { problem: 'code', boar
 /** Ways out of what is open now: home, and everything else you have. */
 export const openActions = (all: Meta[], except: string): Action[] => [
   { group: 'Open', icon: 'home', label: 'CP Lab', run: () => { location.hash = LAB } },
+  { group: 'Open', icon: 'chart', label: 'Stats', run: () => { location.hash = STATS } },
   { group: 'Open', icon: 'page', label: 'About Heapstr', run: () => { location.hash = '' } },
   ...all.filter(q => q.id !== except).map((q): Action => ({ group: 'Open', icon: KIND_ICON[q.kind], label: q.name || 'Untitled', run: () => { location.hash = q.id } })),
 ]

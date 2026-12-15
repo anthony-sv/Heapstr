@@ -1,7 +1,8 @@
 import { spawn, spawnSync } from 'node:child_process'
 import type { ChildProcessWithoutNullStreams } from 'node:child_process'
 
-export type ExecResult = { stdout: string; stderr: string; exit: number | null; ms: number; timedOut: boolean; truncated: boolean }
+/** `kb` is the most memory the program used, when it could be measured. */
+export type ExecResult = { stdout: string; stderr: string; exit: number | null; ms: number; timedOut: boolean; truncated: boolean; kb?: number }
 export type ExecOptions = { cwd?: string; input?: string; timeout: number; env?: NodeJS.ProcessEnv }
 
 const MAX_OUT = 16 * 2 ** 20
@@ -83,15 +84,15 @@ export class WslShell {
     const job = this.queue.then(() => new Promise<ExecResult>((resolve, reject) => {
       this.start()
       const child = this.child!
-      let head: { code: number; ms: number; out: number; err: number; at: number } | null = null
+      let head: { code: number; ms: number; out: number; err: number; kb: number; at: number } | null = null
       const ready = () => {
         if (!head) {
           const all = Buffer.concat(this.chunks)
           this.chunks = [all]
           const nl = all.indexOf(10)
           if (nl < 0) return false
-          const [code, secs, out, err] = all.subarray(0, nl).toString().split(' ')
-          head = { code: Number(code), ms: Math.round(Number(secs) * 1000), out: Number(out), err: Number(err), at: nl + 1 }
+          const [code, secs, out, err, kb] = all.subarray(0, nl).toString().split(' ')
+          head = { code: Number(code), ms: Math.round(Number(secs) * 1000), out: Number(out), err: Number(err), kb: Number(kb), at: nl + 1 }
         }
         if (this.size < head.at + head.out + head.err) return false
         const all = Buffer.concat(this.chunks)
@@ -101,6 +102,7 @@ export class WslShell {
         resolve({
           stdout: all.subarray(head.at, mid).toString(), stderr: all.subarray(mid, mid + head.err).toString(),
           exit: head.code, ms: head.ms, timedOut: head.code === 137 && head.ms >= o.timeout * 0.95, truncated: head.out >= MAX_OUT,
+          ...(head.kb >= 0 ? { kb: head.kb } : {}),
         })
         return true
       }
@@ -117,8 +119,9 @@ export class WslShell {
       put('.in', o.input ?? '')
       const mem = o.memoryMb ? `ulimit -v ${(o.memoryMb + 32) * 1024}; ` : ''
       child.stdin.write([
-        `{ time ( ${mem}timeout -s KILL ${(o.timeout / 1000).toFixed(2)} ${command} <.in 2>.err | head -c ${MAX_OUT} >.out; exit \${PIPESTATUS[0]} ) ; } 2>.time; code=$?`,
-        'truncate -s "<65536" .err; secs=$(tail -n 1 .time); echo "$code $secs $(stat -c %s .out) $(stat -c %s .err)"; cat .out .err',
+        // A command that measures its memory writes it to .mem.
+        `rm -f .mem; { time ( ${mem}timeout -s KILL ${(o.timeout / 1000).toFixed(2)} ${command} <.in 2>.err | head -c ${MAX_OUT} >.out; exit \${PIPESTATUS[0]} ) ; } 2>.time; code=$?`,
+        'truncate -s "<65536" .err; secs=$(tail -n 1 .time); echo "$code $secs $(stat -c %s .out) $(stat -c %s .err) $(cat .mem 2>/dev/null || echo -1)"; cat .out .err',
         '',
       ].join('\n'))
     }))

@@ -32,7 +32,7 @@ const FEATURES: Feature[] = [
   {
     id: 'test', kicker: 'Test', title: 'Find the failing test before the judge does.',
     text: <>Stress testing runs your solution against a slow brute force on inputs built from the constraints. When they disagree, Heapstr shrinks the input to the smallest one that still fails, and puts it on the board so you can see why.</>,
-    points: ['One-click tests: the largest case, a long path, a star, all values equal', 'Your own generator or checker, in any of the four languages; testlib.h works too', 'Debug run compiles C++ with sanitizers and takes you to the line'],
+    points: ['Time and memory for every test, and a verdict when it uses too much', 'One-click tests: the largest case, a long path, a star, all values equal', 'Your own generator or checker, in any of the four languages; testlib.h works too', 'Debug run compiles C++ with sanitizers and takes you to the line'],
     shot: 'stress', alt: 'A stress test result: wrong answer on a single node worth 2, with the input, the expected answer and the output side by side',
   },
   {
@@ -61,8 +61,8 @@ const FEATURES: Feature[] = [
   },
   {
     id: 'organize', kicker: 'Organize', title: 'Everything you solve, in one place.',
-    text: <>CP Lab keeps your problems, boards and lessons together. Put a contest in a folder, folders in folders, search everything, or switch to a list and rest the pointer on a row to see what it holds.</>,
-    points: ['Every problem is a folder of ordinary files', 'Save in VS Code or any editor, and the tests run in Heapstr'],
+    text: <>CP Lab keeps your problems, boards and lessons together. Mark each problem trying, solved or upsolve later, give it a difficulty and tags, and <b>Stats</b> shows what you solved each week, by topic and by difficulty. Folders hold a contest, or anything else.</>,
+    points: ['A list view that previews whatever the pointer rests on', 'Every problem is a folder of ordinary files; save in VS Code and the tests run in Heapstr'],
     shot: 'lab', alt: 'CP Lab as a list, with a preview of a board shown beside the row the pointer is on',
   },
 ]
@@ -72,7 +72,7 @@ const SMALL: { icon: IconName; title: string; text: string }[] = [
   { icon: 'timer', title: 'A timer', text: `${ALT}+T starts and pauses it, for virtual contests and upsolving.` },
   { icon: 'check', title: 'Checkers', text: 'For problems that accept many answers, in any language. Floating-point answers compare with a tolerance.' },
   { icon: 'code', title: 'Four languages', text: 'C++ with GCC, inside WSL, or Visual Studio. Python, C# and Java. Heapstr finds the compilers you have.' },
-  { icon: 'keyboard', title: 'Keyboard first', text: `${MOD}+K for every command and quick answers. ? lists every shortcut.` },
+  { icon: 'keyboard', title: 'Your setup', text: `Your own starting code, the C++ standard and flags, font size, indent, and Vim keys. ${MOD}+K for every command.` },
   { icon: 'lock', title: 'Yours', text: 'No account and nothing sent anywhere. Your work is plain files on your own computer.' },
 ]
 

@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, watch, writeFileSync } from 'node:fs'
 import { createHash } from 'node:crypto'
 import { basename, dirname, join, resolve } from 'node:path'
-import { isSlot, isSolution } from '../shared/types.ts'
+import { isSlot, isSolution, STATUSES } from '../shared/types.ts'
 import type { Folder, Item, Lang, Meta, Problem, Slot, Solution, Test } from '../shared/types.ts'
 import { cleanUrl, judgeOf, problemKey } from '../shared/links.ts'
 import { checkLesson } from '../shared/lesson.ts'
@@ -113,6 +113,20 @@ export function patchMeta(id: string, patch: Partial<Omit<Meta, 'toolchain' | 't
     else if (readFolders().some(f => f.id === patch.place)) meta.place = patch.place
     else throw new NotFound('That folder no longer exists')
   }
+  if (patch.status === null) { delete meta.status; delete meta.solvedAt }
+  else if (patch.status !== undefined && STATUSES.includes(patch.status)) {
+    // Solved keeps its first date, so the stats count it in the week it happened.
+    if (patch.status === 'solved') meta.solvedAt = meta.status === 'solved' && meta.solvedAt ? meta.solvedAt : new Date().toISOString()
+    else delete meta.solvedAt
+    meta.status = patch.status
+  }
+  if (Array.isArray(patch.tags)) {
+    const tags = [...new Set(patch.tags.filter((x): x is string => typeof x === 'string').map(x => x.trim().toLowerCase().replace(/\s+/g, ' ').slice(0, 30)).filter(Boolean))].slice(0, 12)
+    if (tags.length) meta.tags = tags
+    else delete meta.tags
+  }
+  if (patch.rating === null) delete meta.rating
+  else if (typeof patch.rating === 'number' && Number.isFinite(patch.rating) && patch.rating > 0 && patch.rating <= 5000) meta.rating = Math.round(patch.rating)
   const t = patch.timer
   if (t === null) delete meta.timer
   else if (t && Number.isFinite(t.ms) && t.ms >= 0 && (t.since === undefined || Number.isFinite(t.since))) meta.timer = { ms: Math.round(t.ms), ...(t.since === undefined ? {} : { since: Math.round(t.since) }) }
@@ -411,8 +425,8 @@ const slugOf = (name: string) => name.toLowerCase().normalize('NFKD').replace(/[
 function freeId(slug: string, self?: string) {
   for (let i = 1; ; i++) {
     const id = i === 1 ? slug : `${slug}-${i}`
-    // `lab` is the address of the lab itself, so nothing may take it.
-    const free = id !== 'lab' && !where.has(id) && !existsSync(join(ROOT, id)) && Object.values(KIND_DIRS).every(k => !existsSync(join(ROOT, k, id)))
+    // `lab` and `stats` are addresses of pages, so nothing may take them.
+    const free = id !== 'lab' && id !== 'stats' && !where.has(id) && !existsSync(join(ROOT, id)) && Object.values(KIND_DIRS).every(k => !existsSync(join(ROOT, k, id)))
     if (id === self || (free && (!moved.has(id) || moved.get(id) === self))) return id
   }
 }

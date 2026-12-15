@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { lessonFromFile } from '../shared/lesson.ts'
 import type { Preview } from '../shared/preview.ts'
-import type { Folder, Item, Meta, Problem, Toolchain } from '../shared/types.ts'
+import { STATUSES } from '../shared/types.ts'
+import type { Folder, Item, Meta, Problem, Status, Toolchain } from '../shared/types.ts'
 import { DRAG, DRAG_FOLDER, dragged, dropped, FolderCard, FolderShape, HomeMenu, Peek } from './Folders.tsx'
 import type { MenuItem, Mini, PeekAt } from './Folders.tsx'
 import { api } from './api.ts'
@@ -16,6 +17,7 @@ import { KIND_ICON, openActions, Palette } from './Palette.tsx'
 import type { Action } from './Palette.tsx'
 import { ThemeButton } from './ThemeButton.tsx'
 import { Thumb } from './Thumb.tsx'
+import { STATUS_NAMES, StatusMark } from './Status.tsx'
 
 type Ready = { file: string; name: string; about: string; preview: Preview }
 type Tab = 'all' | Meta['kind']
@@ -53,6 +55,7 @@ function NewMenu({ pick, folder, close }: { pick: (k: Meta['kind']) => void; fol
 export function Home({ items, tools, notify, remove, refresh }: { items: Item[] | null; tools: Toolchain[] | null; notify: Notify; remove: (id: string, name: string) => void; refresh: () => Promise<void> }) {
   const [q, setQ] = useState('')
   const [tab, setTab] = useState<Tab>('all')
+  const [only, setOnly] = useState<Status | null>(null)
   const [busy, setBusy] = useState(false)
   /** open, and whether on the form for adding your folder */
   const [library, setLibrary] = useState<false | 'browse' | 'folder'>(false)
@@ -303,14 +306,18 @@ export function Home({ items, tools, notify, remove, refresh }: { items: Item[] 
   const words = name.toLowerCase().split(/\s+/).filter(Boolean)
   const hit = (...s: string[]) => words.every(w => s.join(' ').toLowerCase().includes(w))
   // A search looks everywhere; otherwise you see what is in the folder you are in, or at the top.
-  const found = (items ?? []).filter(p => (name ? hit(p.name, p.group, pathName(folderOf(p))) : folderOf(p) === (here?.id ?? null)))
-  const shown = found.filter(p => tab === 'all' || p.kind === tab)
+  // Tags, the status and the difficulty are found by search too: "dp 1600", "upsolve".
+  const found = (items ?? []).filter(p => (name ? hit(p.name, p.group, pathName(folderOf(p)), ...(p.tags ?? []), p.status ? STATUS_NAMES[p.status] : '', p.rating ? String(p.rating) : '') : folderOf(p) === (here?.id ?? null)))
+  /** Fits the filters: the kind, and the status if one is picked. */
+  const fits = (p: Item) => (tab === 'all' || p.kind === tab) && (!only || p.status === only)
+  const shown = found.filter(fits)
   /** How many of each kind there are here, inside folders too: what the filter offers. */
   const scope = (items ?? []).filter(p => (name ? found.includes(p) : !here || within(here.id).has(folderOf(p) ?? '')))
   const kindsHere = KIND_NAMES.map(([k]) => [k, scope.filter(p => p.kind === k).length] as const).filter(([, n]) => n > 0)
   /** What a folder shows: its folders first, then what is directly in it. With a tab picked, only folders that hold that kind, at any depth. */
-  const holds = (f: Folder) => tab === 'all' || (items ?? []).some(p => p.kind === tab && within(f.id).has(folderOf(p) ?? ''))
-  const ofKind = (f: Folder) => (items ?? []).filter(p => folderOf(p) === f.id && (tab === 'all' || p.kind === tab))
+  const holds = (f: Folder) => (tab === 'all' && !only) || (items ?? []).some(p => fits(p) && within(f.id).has(folderOf(p) ?? ''))
+  const ofKind = (f: Folder) => (items ?? []).filter(p => folderOf(p) === f.id && fits(p))
+  const statusesHere = STATUSES.map(st => [st, scope.filter(p => p.status === st).length] as const).filter(([, n]) => n > 0)
   const subsOf = (f: Folder) => folders.filter(x => parentOf(x) === f.id && holds(x))
   const minis = (f: Folder): Mini[] => [...subsOf(f).map(x => ({ key: x.id, folder: x.name })), ...ofKind(f).map(p => ({ key: p.id, preview: p.preview }))]
   const shownFolders = folders.filter(f => (name ? hit(f.name) : parentOf(f) === (here?.id ?? null) && holds(f)))
@@ -331,7 +338,7 @@ export function Home({ items, tools, notify, remove, refresh }: { items: Item[] 
       onDragLeave={e => { if (!e.currentTarget.contains(e.relatedTarget as Element | null)) setOver(false) }}
       onDrop={e => { e.preventDefault(); setOver(false); void importFile(e.dataTransfer.files[0]) }}>
       <div className="home-head"><div className="inner">
-      <header className="home-top"><a href="#" className="lab-mark" aria-label="About Heapstr" title="About Heapstr"><img src="/logo.svg" alt="" width={30} height={30} /></a><h1>CP Lab</h1><span className="grow" /><button className="search" onClick={() => setPalette(true)}><Icon name="search" size={15} />Commands<kbd>{MOD} K</kbd></button><ThemeButton /></header>
+      <header className="home-top"><a href="#" className="lab-mark" aria-label="About Heapstr" title="About Heapstr"><img src="/logo.svg" alt="" width={30} height={30} /></a><h1>CP Lab</h1><span className="grow" /><a className="lab-stats" href="#stats" title="Solved, time and topics"><Icon name="chart" size={16} />Stats</a><button className="search" onClick={() => setPalette(true)}><Icon name="search" size={15} />Commands<kbd>{MOD} K</kbd></button><ThemeButton /></header>
       <form className="home-start" role="search" onSubmit={e => { e.preventDefault(); if (name && shown[0]) location.hash = shown[0].id }}>
         <div className="finder">
           <Icon name="search" size={20} />
@@ -381,6 +388,15 @@ export function Home({ items, tools, notify, remove, refresh }: { items: Item[] 
             ))}
           </div>
         )}
+        {(only || statusesHere.length > 0) && (
+          <div className="kind-filter status-filter" role="group" aria-label="Status">
+            {STATUSES.filter(st => only === st || statusesHere.some(([x]) => x === st)).map(st => (
+              <button key={st} aria-pressed={only === st} data-status={st} title={only === st ? 'Show every status again' : `Show only problems marked ${STATUS_NAMES[st].toLowerCase()}`} onClick={() => setOnly(only === st ? null : st)}>
+                <span className="status-mark" data-status={st}><i aria-hidden="true" /></span>{STATUS_NAMES[st]}<i>{statusesHere.find(([x]) => x === st)?.[1] ?? 0}</i>
+              </button>
+            ))}
+          </div>
+        )}
         <div className="view-switch" role="group" aria-label="View">
           <button aria-pressed={view === 'grid'} title="Cards" aria-label="Show as cards" onClick={() => setView('grid')}><Icon name="tiles" size={16} /></button>
           <button aria-pressed={view === 'list'} title="List, with a preview when you rest on a row" aria-label="Show as a list" onClick={() => setView('list')}><Icon name="rows" size={16} /></button>
@@ -396,7 +412,7 @@ export function Home({ items, tools, notify, remove, refresh }: { items: Item[] 
           <button title={by === 'name' ? 'Sort by name' : 'Sort by when it last changed'} className={sort.by === by ? 'on' : ''}
             onClick={() => setSort(sort.by === by ? { by, up: !sort.up } : { by, up: false })}>{label}{sort.by === by && <Icon name={sort.up ? 'up' : 'down'} size={13} />}</button>
         )
-        const where = (p: Item) => (name && folderOf(p) ? `in ${pathName(folderOf(p))}` : p.kind === 'problem' ? p.group : '')
+        const where = (p: Item) => (name && folderOf(p) ? `in ${pathName(folderOf(p))}` : p.kind === 'problem' ? [p.tags?.join(', '), p.group].filter(Boolean).join(' · ') : '')
         return (
           <div className="rows" role="table" aria-label="Your work">
             <div className="row head" role="row">{head('name', 'Name')}<span>Kind</span><span>{name ? 'Where' : 'Details'}</span>{head('updated', 'Changed')}<span /></div>
@@ -416,8 +432,8 @@ export function Home({ items, tools, notify, remove, refresh }: { items: Item[] 
               <div key={p.id} role="row" className="row" onContextMenu={e => openMenu(e, itemMenu(p))}
                 {...hover(() => ({ title: p.name || 'Untitled', sub: [ago(p.updated), p.kind === 'problem' && p.group, folderOf(p) && `in ${pathName(folderOf(p))}`].filter(Boolean).join(' · '), body: <Thumb p={p.preview} /> }))}>
                 <a className="row-name" href={`#${p.id}`} draggable onDragStart={e => { e.dataTransfer.setData(DRAG, p.id); e.dataTransfer.effectAllowed = 'move' }}>
-                  <Icon name={KIND_ICON[p.kind]} size={17} /><span>{p.name || 'Untitled'}</span></a>
-                <span>{{ problem: 'Problem', board: 'Board', lesson: 'Lesson' }[p.kind]}</span>
+                  <Icon name={KIND_ICON[p.kind]} size={17} /><span>{p.name || 'Untitled'}</span><StatusMark status={p.status} rating={p.rating} bare /></a>
+                <span>{p.status ? STATUS_NAMES[p.status] : { problem: 'Problem', board: 'Board', lesson: 'Lesson' }[p.kind]}</span>
                 <span className="row-where">{where(p)}</span>
                 <span>{ago(p.updated)}</span>
                 <button className="bin" aria-label={`Delete ${p.name || 'Untitled'}`} title="Delete" onClick={() => remove(p.id, p.name || 'Untitled')}><Icon name="trash" size={15} /></button>
@@ -437,7 +453,7 @@ export function Home({ items, tools, notify, remove, refresh }: { items: Item[] 
             <a href={`#${p.id}`} draggable onDragStart={e => { e.dataTransfer.setData(DRAG, p.id); e.dataTransfer.effectAllowed = 'move' }}>
               <Thumb p={p.preview} />
               <strong><Icon name={KIND_ICON[p.kind]} size={15} /><span>{p.name || 'Untitled'}</span></strong>
-              <small>{ago(p.updated)}{p.kind === 'problem' && p.group && ` · ${p.group}`}{name && folderOf(p) && ` · in ${pathName(folderOf(p))}`}</small>
+              <small><StatusMark status={p.status} rating={p.rating} />{ago(p.updated)}{p.kind === 'problem' && p.group && ` · ${p.group}`}{name && folderOf(p) && ` · in ${pathName(folderOf(p))}`}</small>
             </a>
             <button className="bin" aria-label={`Delete ${p.name || 'Untitled'}`} title="Delete" onClick={() => remove(p.id, p.name || 'Untitled')}><Icon name="trash" size={16} /></button>
           </li>

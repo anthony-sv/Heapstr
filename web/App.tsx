@@ -13,6 +13,7 @@ import type { BoardHandle } from './board/Board.tsx'
 import type { BoardData } from './board/model.ts'
 import { ContextStrip, Setup, understand } from './Context.tsx'
 import { Editor } from './Editor.tsx'
+import { indentOf } from './editorSettings.ts'
 import type { Caret } from './Editor.tsx'
 import type { Put } from './Editor.tsx'
 import { atCursor, forCursor, isWhole, placeSnippet } from '../shared/snippet.ts'
@@ -24,14 +25,16 @@ import { Palette } from './Palette.tsx'
 import { openActions } from './Palette.tsx'
 import type { Action } from './Palette.tsx'
 import { LessonView } from './learn/LessonView.tsx'
-import { Help } from './Help.tsx'
+import { Help, TOOLS_CHANGED } from './Help.tsx'
 import { Sketch } from './Sketch.tsx'
-import { isLink, LAB, message, readPaste } from './common.ts'
+import { isLink, LAB, message, readPaste, STATS } from './common.ts'
 import type { Notify } from './common.ts'
 import { Home } from './Home.tsx'
+import { StatusPicker } from './Status.tsx'
+import { Stats } from './Stats.tsx'
 import { Landing } from './Landing.tsx'
 import { StatementView } from './StatementView.tsx'
-import { StressView, Tests } from './Tests.tsx'
+import { mb, StressView, Tests } from './Tests.tsx'
 import type { StressState } from './Tests.tsx'
 
 const idFromUrl = () => decodeURIComponent(location.hash.slice(1)) || null
@@ -47,7 +50,7 @@ function inBody(program: string, lang: Lang): NonNullable<Caret> {
   const main = lang === 'python' ? null : /\bmain\s*\([^)]*\)[^{;]*\{[ \t]*\n?/.exec(program)
   if (!main) return { at: program.length, indent: '', before: program.endsWith('\n') || !program ? '' : 'x' }
   const at = main.index + main[0].length, next = /^[ \t]*/.exec(program.slice(at))![0]
-  return { at: at + next.length, indent: next || '    ', before: next }
+  return { at: at + next.length, indent: next || indentOf(), before: next }
 }
 /** A brute force is a solution too, so it starts with your starting code. */
 const starter = (s: Slot): Record<Lang, string> => (isSolution(s) || s === 'brute' ? templates() : s === 'checker' ? CHECKERS : GENERATORS)
@@ -88,7 +91,7 @@ export function App() {
     try {
       await leaving
       // Folders only get renamed while no problem is open here.
-      setProblems(await (idFromUrl() !== LAB ? api<Item[]>('GET', 'problems') : api<Item[]>('POST', 'problems?tidy')))
+      setProblems(await (idFromUrl() !== LAB && idFromUrl() !== STATS ? api<Item[]>('GET', 'problems') : api<Item[]>('POST', 'problems?tidy')))
     } catch (e) { notify(message(e)) }
   }, [notify])
 
@@ -96,15 +99,18 @@ export function App() {
     // Your starting code comes first, so a new solution never opens with Heapstr's by mistake.
     Promise.all([api<Toolchain[]>('GET', 'toolchains'), loadTemplates()]).then(([t]) => setTools(t), e => notify(message(e)))
     const onHash = () => setId(idFromUrl())
+    // C++ is named with the standard it is compiled with, which can change in Settings.
+    const retool = () => void api<Toolchain[]>('GET', 'toolchains').then(setTools, () => {})
+    window.addEventListener(TOOLS_CHANGED, retool)
     window.addEventListener('hashchange', onHash)
     const stop = listen(d => {
       if (d.type === 'imported') location.hash = d.id
       if (d.type === 'code') window.dispatchEvent(new CustomEvent<CodeSaved>('code-saved', { detail: d }))
     })
-    return () => { window.removeEventListener('hashchange', onHash); stop() }
+    return () => { window.removeEventListener('hashchange', onHash); window.removeEventListener(TOOLS_CHANGED, retool); stop() }
   }, [notify])
   useEffect(() => { if (!toast) return; const t = setTimeout(() => setToast(null), toast.action ? 12000 : 6000); return () => clearTimeout(t) }, [toast])
-  useEffect(() => { if (!id) document.title = 'Heapstr: a lab for competitive programming'; if (id === LAB) document.title = 'CP Lab · Heapstr'; void refresh() }, [id, refresh])
+  useEffect(() => { if (!id) document.title = 'Heapstr: a lab for competitive programming'; if (id === LAB) document.title = 'CP Lab · Heapstr'; if (id === STATS) document.title = 'Stats · Heapstr'; void refresh() }, [id, refresh])
 
   const remove = async (pid: string, name: string) => {
     try {
@@ -116,7 +122,7 @@ export function App() {
 
   return (
     <>
-      {!id ? <Landing items={problems} /> : id === LAB ? <Home items={problems} notify={notify} tools={tools} remove={remove} refresh={refresh} /> : <Opened key={id} id={id} tools={tools} problems={problems ?? []} notify={notify} remove={remove} />}
+      {!id ? <Landing items={problems} /> : id === STATS ? <Stats items={problems} /> : id === LAB ? <Home items={problems} notify={notify} tools={tools} remove={remove} refresh={refresh} /> : <Opened key={id} id={id} tools={tools} problems={problems ?? []} notify={notify} remove={remove} />}
       <Help />
       {toast && (
         <div className="toast" role="status">
@@ -250,6 +256,8 @@ function Workspace({ id, tools, problems, notify, remove, converted }: OpenProps
     const q = latest.current
     if (!q || busy) return
     if (!q.tests.length) return notify('Add a test first.')
+    // Running it at all means you have started; Solved stays your call, since passing here isn't the judge.
+    if (!q.status && isSolution(which)) patch({ status: 'trying' })
     setBusy('Compiling'); setLog(null); setResults({}); setStressing(null); setView('test'); setJump(null)
     setRanWith(which === 'brute' ? 'brute' : isSolution(which) ? which : current)
     const ctl = (abort.current = new AbortController())
@@ -409,7 +417,7 @@ function Workspace({ id, tools, problems, notify, remove, converted }: OpenProps
       // Lines like fast input setup go where you are, lined up with the code around them.
       const guessed = !caret.current, c = caret.current ?? inBody(now, lang)
       const opens = /[{:]\s*$/.test(c.before), fresh = !!c.before.trim()
-      const indent = fresh ? c.indent + (opens ? '    ' : '') : c.indent
+      const indent = fresh ? c.indent + (opens ? indentOf() : '') : c.indent
       // On a blank line, the first line still needs its indentation; a guessed place keeps what follows on its own line.
       const pad = !fresh && c.indent.startsWith(c.before) ? c.indent.slice(c.before.length) : ''
       const text = (fresh ? `\n${indent}` : pad) + forCursor(s.code, indent) + (guessed ? `\n${c.before}` : '')
@@ -584,6 +592,8 @@ function Workspace({ id, tools, problems, notify, remove, converted }: OpenProps
   ]
   const passed = p.tests.filter(t => results[t.id]?.verdict === 'AC').length
   const ran = Object.keys(results).length
+  const finished = Object.values(results), kbs = finished.flatMap(r => (r.kb === undefined ? [] : [r.kb]))
+  const peak = finished.length ? `${Math.max(...finished.map(r => r.ms))} ms${kbs.length ? `, ${mb(Math.max(...kbs))}` : ''}` : ''
   const pane = view === 'result' && !log && !stressing ? 'test' : view
   const resize = (v: number) => { const s = Math.min(0.85, Math.max(0.15, v)); setShare(s); localStorage.setItem('split', s.toFixed(3)) }
   const resizeBoard = (v: number) => {
@@ -604,6 +614,7 @@ function Workspace({ id, tools, problems, notify, remove, converted }: OpenProps
             onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); setLink(e.currentTarget.value) } if (e.key === 'Escape') setLinking(false) }}
             onBlur={e => { if (e.target.value.trim() && e.target.value !== p.url) setLink(e.target.value); else setLinking(false) }} />
         ) : p.url ? <a className="quiet" href={p.url} target="_blank" rel="noreferrer">Original</a> : <button className="link" onClick={() => setLinking(true)}>Add link</button>}
+        <StatusPicker p={p} tags={[...new Set(problems.flatMap(x => x.tags ?? []))].sort()} patch={m => patch(m as Partial<Meta>)} />
         <span className="grow" />
         <Timer value={p.timer ?? undefined} toggle={toggleTimer} reset={() => patch({ timer: null as unknown as undefined })} />
         <button className="search" onClick={() => setPalette(true)}><Icon name="search" size={15} />Commands and calculator<kbd>Ctrl K</kbd></button>
@@ -639,7 +650,7 @@ function Workspace({ id, tools, problems, notify, remove, converted }: OpenProps
                 <button className={`tab${pane === 'statement' ? ' on' : ''}`} aria-pressed={pane === 'statement'} onClick={() => setView('statement')}>Statement</button>
                 {(log || stressing) && <button className={`tab${pane === 'result' ? ' on' : ''}`} aria-pressed={pane === 'result'} onClick={() => setView('result')}>{log ? (log.fine ? 'Debug run' : 'Error') : 'Stress test'}</button>}
               </>}
-              summary={ran > 0 && <span className="quiet" role="status">{solutions(p).length > 1 && `${nameOf(ranWith)}: `}{passed} of {p.tests.filter(t => t.output.trim()).length} passed</span>}>
+              summary={ran > 0 && <span className="quiet" role="status">{solutions(p).length > 1 && `${nameOf(ranWith)}: `}{passed} of {p.tests.filter(t => t.output.trim()).length} passed{peak && <span title="The slowest test, and the most memory any test used"> · {peak}</span>}</span>}>
               {pane === 'statement' ? <StatementView text={p.statement} onPaste={(h, t) => void pasteStatement(h, t)} />
                 : pane === 'result' && log ? <div className="log"><div className="row"><strong className={log.fine ? 'good' : 'bad'}>{log.title}</strong><span className="grow" /><button onClick={() => { setLog(null); setView('test') }}>Close</button></div><pre>{log.text}</pre></div>
                 : pane === 'result' && stressing ? <StressView s={stressing} custom={p.checker === 'custom'} onClose={() => { setStressing(null); setView('test') }} onShow={() => showInput(stressing.failure!.input)}

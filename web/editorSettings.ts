@@ -1,0 +1,26 @@
+import { useSyncExternalStore } from 'react'
+
+/** How code looks and behaves while you type. Kept in this browser, like the theme. */
+export type EditorPrefs = { size: number; tab: 2 | 4 | 8; vim: boolean }
+const KEY = 'editor'
+export const SIZES = [12, 13, 13.5, 14, 15, 16, 18, 20]
+const DEFAULTS: EditorPrefs = { size: 13.5, tab: 4, vim: false }
+const listeners = new Set<() => void>()
+
+const read = (): EditorPrefs => {
+  try {
+    const v = JSON.parse(localStorage.getItem(KEY) ?? '{}')
+    return { size: SIZES.includes(v.size) ? v.size : DEFAULTS.size, tab: [2, 4, 8].includes(v.tab) ? v.tab : DEFAULTS.tab, vim: v.vim === true }
+  } catch { return DEFAULTS }
+}
+let now = read()
+export const editorPrefs = () => now
+export function setEditorPrefs(p: Partial<EditorPrefs>) {
+  now = { ...now, ...p }
+  localStorage.setItem(KEY, JSON.stringify(now))
+  for (const l of listeners) l()
+}
+export const onEditorPrefs = (f: () => void) => { listeners.add(f); return () => { listeners.delete(f) } }
+export const useEditorPrefs = () => useSyncExternalStore(onEditorPrefs, editorPrefs)
+/** One level of indentation, as you set it. */
+export const indentOf = () => ' '.repeat(now.tab)

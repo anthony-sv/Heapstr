@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import type { Trace } from '../shared/lesson.ts'
@@ -7,12 +7,13 @@ import type { DebugResult, Lang, Toolchain } from '../shared/types.ts'
 import { exec, WslShell } from './exec.ts'
 import { explainDebug } from './debug.ts'
 import type { ExecResult } from './exec.ts'
+import { readCompile } from './library.ts'
 
 /** `files` are written next to the program, and their names are passed to it as arguments. `args` are plain numbers passed instead. */
 type RunOptions = { input: string; timeout: number; memoryMb: number; files?: [name: string, text: string][]; args?: number[] }
 export type Program = { run(o: RunOptions): Promise<ExecResult> }
 export type Built = { ok: true; program: Program } | { ok: false; log: string }
-type Impl = Toolchain & { /** the compiler's name inside WSL */ gpp?: string; /** gets ready to record, in the background */ prepare?(header: string): void; /** `header` goes in front of a program that writes down its own steps. It's built for checks instead of speed. */ build(source: string, dir: string, header?: string): Promise<Built> }
+type Impl = Toolchain & { /** the compiler's name inside WSL */ gpp?: string; /** gets ready to record, in the background */ prepare?(header: string): void; /** `header` goes in front of a program that writes down its own steps. It's built for checks instead of speed. `plain` builds a tool of Heapstr's own, without your settings. */ build(source: string, dir: string, header?: string, plain?: boolean): Promise<Built> }
 
 const work = mkdtempSync(join(tmpdir(), 'heapstr-'))
 const wsl = new WslShell()
@@ -26,11 +27,39 @@ export const which = async (cmd: string) => {
   return r.exit === 0 ? r.stdout.trim().split(/\r?\n/).filter(p => !p.includes('WindowsApps'))[0] ?? null : null
 }
 const native = (cmd: string, args: (o: RunOptions) => string[], cwd: string): Program => ({
-  run: o => {
+  run: async o => {
     for (const [name, text] of o.files ?? []) writeFileSync(join(cwd, name), text)
-    return exec(cmd, [...args(o), ...(o.files ?? []).map(f => f[0]), ...(o.args ?? []).map(String)], { cwd, input: o.input, timeout: o.timeout })
+    const all = [...args(o), ...(o.files ?? []).map(f => f[0]), ...(o.args ?? []).map(String)]
+    const meter = await meterHere()
+    if (!meter) return exec(cmd, all, { cwd, input: o.input, timeout: o.timeout })
+    const file = join(cwd, '.mem')
+    rmSync(file, { force: true })
+    const r = await exec(meter, [file, cmd, ...all], { cwd, input: o.input, timeout: o.timeout })
+    // The meter writes the memory, and on Windows also the time from start to end of your program alone.
+    const [kb, ms] = (existsSync(file) ? readFileSync(file, 'utf8') : '').trim().split(' ').map(Number)
+    if (!(kb! > 0)) return r
+    return { ...r, kb: kb!, ...(ms! >= 0 && !r.timedOut ? { ms: ms! } : {}) }
   },
 })
+
+/** C++ flags from the settings. `header` builds are for recording and checks, which bring their own. */
+const gccFlags = () => {
+  const c = readCompile()
+  return [`-std=gnu++${c.std}`, '-O2', ...(c.local ? ['-DLOCAL'] : []), ...(c.warnings ? ['-Wall', '-Wextra'] : []), ...c.extra.split(' ').filter(Boolean)]
+}
+const localFlag = () => (readCompile().local ? ['-DLOCAL'] : [])
+
+// Memory is measured by a small program that starts yours and asks the system how much it used. See memrun.cpp.
+let meter: Promise<string | null> | null = null
+/** The memory meter for programs run directly on this computer, built once with a C++ compiler that is here. */
+const meterHere = () => (meter ??= (async () => {
+  const tc = (await impls()).find(t => t.id === 'gcc') ?? (await impls()).find(t => t.id === 'msvc')
+  if (!tc) return null
+  const dir = join(work, 'memrun')
+  mkdirSync(dir, { recursive: true })
+  const b = await tc.build(readFileSync(join(import.meta.dirname, win ? 'memrun-win.cpp' : 'memrun.cpp'), 'utf8'), dir, undefined, true)
+  return b.ok ? join(dir, win ? 'main.exe' : 'main') : null
+})().catch(() => null))
 const fail = (r: ExecResult): Built => ({ ok: false, log: (r.timedOut ? 'The compiler took too long.\n' : '') + (r.stderr + r.stdout).trim() })
 
 async function nativeGcc(): Promise<Impl | null> {
@@ -38,12 +67,13 @@ async function nativeGcc(): Promise<Impl | null> {
   if (!gpp) return null
   const v = first((await quick(gpp, ['-dumpfullversion'])).stdout)
   return {
-    id: 'gcc', lang: 'cpp', label: `C++23 · GCC ${v}`,
-    async build(source, dir, header) {
+    id: 'gcc', lang: 'cpp', label: `GCC ${v}`,
+    async build(source, dir, header, plain) {
       writeFileSync(join(dir, 'main.cpp'), inFront(header, source))
       const exe = join(dir, win ? 'main.exe' : 'main')
-      const r = await exec(gpp, [...(header ? win ? RECORD.slice(0, -2) : RECORD : ['-std=gnu++23', '-O2', '-DLOCAL', '-Wall', '-Wextra']), ...(win ? ['-Wl,--stack,268435456'] : []), '-o', exe, 'main.cpp'], { cwd: dir, timeout: COMPILE_MS })
-      return r.exit === 0 ? { ok: true, program: native(exe, () => [], dir) } : fail(r)
+      const flags = plain ? ['-O2'] : header ? [...(win ? RECORD.slice(0, -2) : RECORD), ...localFlag()] : gccFlags()
+      const r = await exec(gpp, [...flags, ...(win ? ['-Wl,--stack,268435456'] : []), '-o', exe, 'main.cpp'], { cwd: dir, timeout: COMPILE_MS })
+      return r.exit === 0 ? { ok: true, program: plain ? { run: () => Promise.reject(new Error('A tool, not a program')) } : native(exe, () => [], dir) } : fail(r)
     },
   }
 }
@@ -59,27 +89,31 @@ async function wslGcc(): Promise<Impl | null> {
   const prepare = (header: string) => {
     prepared ??= exec('wsl.exe', ['-e', 'bash', '-c', `mkdir -p ${wsl.home}/recorder && cd ${wsl.home}/recorder && cat > recorder.h && ${gpp} ${RECORD.join(' ')} -x c++-header -o recorder.h.gch recorder.h`], { input: `#include <bits/stdc++.h>\n${header}`, timeout: COMPILE_MS })
   }
+  // The same memory meter, built inside WSL.
+  let meterIn: Promise<boolean> | null = null
+  const meter = () => (meterIn ??= wsl.run('memrun', `${gpp} -O2 -o memrun memrun.cpp`, { timeout: COMPILE_MS, files: [['memrun.cpp', readFileSync(join(import.meta.dirname, 'memrun.cpp'), 'utf8')]] }).then(r => r.exit === 0, () => false))
   return {
-    id: 'wsl-gcc', lang: 'cpp', label: `C++23 · GCC ${v} (WSL)`, gpp, prepare,
+    id: 'wsl-gcc', lang: 'cpp', label: `GCC ${v} (WSL)`, gpp, prepare,
     async build(source, _dir, header) {
-      const id = createHash('sha1').update((header ?? '') + source).digest('hex').slice(0, 16)
+      const flags = header ? `${RECORD.join(' ')} ${localFlag().join(' ')} -include ../recorder/recorder.h` : gccFlags().join(' ')
+      const id = createHash('sha1').update(`${flags}\0${header ?? ''}${source}`).digest('hex').slice(0, 16)
       if (header) {
         // The standard library takes longer to compile than the program, so that part is done once.
         prepare(header)
         if ((await prepared!).exit !== 0) { const r = await prepared!; prepared = null; return fail(r) }
       }
-      const r = await wsl.run(id, `${gpp} ${header ? `${RECORD.join(' ')} -include ../recorder/recorder.h` : '-std=gnu++23 -O2 -DLOCAL -Wall -Wextra'} -fdiagnostics-color=never -o main main.cpp`, { timeout: COMPILE_MS, files: [['main.cpp', source]] })
+      const r = await wsl.run(id, `${gpp} ${flags} -fdiagnostics-color=never -o main main.cpp`, { timeout: COMPILE_MS, files: [['main.cpp', source]] })
       if (r.exit !== 0) return fail(r)
-      return { ok: true, program: { run: o => wsl.run(id, ['./main', ...(o.files ?? []).map(f => f[0]), ...(o.args ?? []).map(Number)].join(' '), o) } }
+      const measured = await meter()
+      return { ok: true, program: { run: o => wsl.run(id, [...(measured ? ['../memrun/memrun', '.mem'] : []), './main', ...(o.files ?? []).map(f => f[0]), ...(o.args ?? []).map(Number)].join(' '), o) } }
     },
   }
 }
 
-/** The last two need libraries that GCC for Windows doesn't have. */
-/** LOCAL is defined everywhere, as most contest templates expect on your own computer: their debug output goes to stderr. */
-const RECORD = ['-std=gnu++23', '-DLOCAL', '-O0', '-w', '-D_GLIBCXX_ASSERTIONS', '-ftrivial-auto-var-init=zero', '-fsanitize=undefined', '-fno-sanitize-recover=all']
+/** The last two need libraries that GCC for Windows doesn't have. LOCAL comes from the settings, after these. */
+const RECORD = ['-std=gnu++23', '-O0', '-w', '-D_GLIBCXX_ASSERTIONS', '-ftrivial-auto-var-init=zero', '-fsanitize=undefined', '-fno-sanitize-recover=all']
 const inFront = (header: string | undefined, source: string) => (header ? `${header}\n#line 1 "main.cpp"\n${source}` : source)
-const CHECKED = ['-std=gnu++23', '-DLOCAL', '-O1', '-g', '-fno-omit-frame-pointer', '-D_GLIBCXX_DEBUG', '-fsanitize=address,undefined', '-fno-sanitize-recover=undefined', '-fdiagnostics-color=never']
+const CHECKED = ['-std=gnu++23', '-O1', '-g', '-fno-omit-frame-pointer', '-D_GLIBCXX_DEBUG', '-fsanitize=address,undefined', '-fno-sanitize-recover=undefined', '-fdiagnostics-color=never']
 const CHECKED_ENV = { ASAN_OPTIONS: 'handle_abort=1:detect_leaks=0:color=never', UBSAN_OPTIONS: 'print_stacktrace=1' }
 const DEBUG_MS = 20_000
 const onWsl = () => impls().then(l => l.find(t => t.id === 'wsl-gcc'))
@@ -92,8 +126,8 @@ export async function debugCpp(source: string, input: string): Promise<DebugResu
   if (win) {
     const gpp = (await onWsl())?.gpp
     if (!gpp) throw new Error('Debug runs need GCC in WSL, and none was found.')
-    const id = 'debug-' + createHash('sha1').update(source).digest('hex').slice(0, 16)
-    const c = await wsl.run(id, `${gpp} ${CHECKED.join(' ')} -o main main.cpp`, { timeout: COMPILE_MS, files: [['main.cpp', source]] })
+    const id = 'debug-' + createHash('sha1').update(localFlag().join('') + source).digest('hex').slice(0, 16)
+    const c = await wsl.run(id, `${gpp} ${[...CHECKED, ...localFlag()].join(' ')} -o main main.cpp`, { timeout: COMPILE_MS, files: [['main.cpp', source]] })
     if (c.exit !== 0) return bad(c)
     // The sanitizer can't start under the unlimited stack the shell has, nor under a memory limit.
     const vars = Object.entries(CHECKED_ENV).map(([k, v]) => `${k}=${v}`).join(' ')
@@ -104,7 +138,7 @@ export async function debugCpp(source: string, input: string): Promise<DebugResu
   const dir = mkdtempSync(join(work, 'debug-'))
   try {
     writeFileSync(join(dir, 'main.cpp'), source)
-    const c = await exec(gpp, [...CHECKED, '-o', 'main', 'main.cpp'], { cwd: dir, timeout: COMPILE_MS })
+    const c = await exec(gpp, [...CHECKED, ...localFlag(), '-o', 'main', 'main.cpp'], { cwd: dir, timeout: COMPILE_MS })
     if (c.exit !== 0) return bad(c)
     return explainDebug(await exec(join(dir, 'main'), [], { cwd: dir, input, timeout: DEBUG_MS, env: { ...process.env, ...CHECKED_ENV } }), DEBUG_MS)
   } finally { rmSync(dir, { recursive: true, force: true }) }
@@ -131,15 +165,17 @@ async function msvc(): Promise<Impl | null> {
     return Object.fromEntries(out.split(/\r?\n/).flatMap(l => { const i = l.indexOf('='); return i > 0 ? [[l.slice(0, i), l.slice(i + 1)]] : [] }))
   }
   return {
-    id: 'msvc', lang: 'cpp', label: 'C++23 · Visual Studio',
-    async build(source, dir, header) {
+    id: 'msvc', lang: 'cpp', label: 'Visual Studio',
+    async build(source, dir, header, plain) {
       const e = await (env ??= load())
       writeFileSync(join(dir, 'main.cpp'), inFront(header, source))
       const path = (e.Path ?? e.PATH ?? '').split(';')
       const cl = path.map(p => join(p, 'cl.exe')).find(p => existsSync(p))
       if (!cl) { env = null; return { ok: false, log: 'cl.exe was not found in the Visual Studio environment.' } }
-      const c = await exec(cl, ['/nologo', '/std:c++latest', '/O2', '/DLOCAL', '/EHsc', '/W3', '/utf-8', '/I', include, '/Fe:main.exe', 'main.cpp', '/link', '/STACK:268435456'], { cwd: dir, env: e, timeout: COMPILE_MS })
-      if (c.exit === 0) return { ok: true, program: native(join(dir, 'main.exe'), () => [], dir) }
+      const s = readCompile()
+      const flags = plain ? ['/O2'] : [`/std:c++${s.std === '23' ? 'latest' : s.std}`, '/O2', ...(s.local ? ['/DLOCAL'] : []), s.warnings ? '/W3' : '/W0']
+      const c = await exec(cl, ['/nologo', ...flags, '/EHsc', '/utf-8', '/I', include, '/Fe:main.exe', 'main.cpp', '/link', '/STACK:268435456'], { cwd: dir, env: e, timeout: COMPILE_MS })
+      if (c.exit === 0) return { ok: true, program: plain ? { run: () => Promise.reject(new Error('A tool, not a program')) } : native(join(dir, 'main.exe'), () => [], dir) }
       return fail(c)
     },
   }
@@ -210,7 +246,7 @@ async function java(): Promise<Impl | null> {
       const name = /public\s+(?:final\s+)?class\s+(\w+)/.exec(source)?.[1] ?? /class\s+(\w+)[^{]*\{(?=[\s\S]*static\s+void\s+main)/.exec(source)?.[1] ?? 'Main'
       writeFileSync(join(dir, `${name}.java`), source)
       const c = await exec(bin('javac'), ['-encoding', 'UTF-8', '-d', '.', `${name}.java`], { cwd: dir, timeout: COMPILE_MS })
-      return c.exit === 0 ? { ok: true, program: native(bin('java'), o => [`-Xmx${o.memoryMb}m`, '-Xss64m', '-XX:+UseSerialGC', '-XX:TieredStopAtLevel=4', '-cp', '.', name], dir) } : fail(c)
+      return c.exit === 0 ? { ok: true, program: native(bin('java'), o => [`-Xmx${o.memoryMb}m`, '-Xms16m', '-Xss64m', '-XX:+UseSerialGC', '-XX:TieredStopAtLevel=4', '-cp', '.', name], dir) } : fail(c)
     },
   }
 }
@@ -218,7 +254,8 @@ async function java(): Promise<Impl | null> {
 let found: Promise<Impl[]> | null = null
 const impls = () => (found ??= Promise.all([nativeGcc(), wslGcc(), msvc(), python(), csharp(), java()].map(p => p.catch(() => null))).then(l => l.filter(x => x !== null)))
 
-export const listToolchains = async (): Promise<Toolchain[]> => (await impls()).map(({ id, lang, label }) => ({ id, lang, label }))
+/** C++ shows the standard it is compiled with, which is a setting. */
+export const listToolchains = async (): Promise<Toolchain[]> => (await impls()).map(({ id, lang, label }) => ({ id, lang, label: lang === 'cpp' ? `C++${readCompile().std} · ${label}` : label }))
 
 export const prepareRecorder = async (header: string) => { for (const t of await impls()) t.prepare?.(header) }
 
@@ -228,7 +265,7 @@ const cache = new Map<string, { built: Built; dir: string }>()
 export async function build(id: string, source: string, header?: string): Promise<Built> {
   const tc = (await impls()).find(t => t.id === id)
   if (!tc) return { ok: false, log: `The "${id}" toolchain isn't installed on this machine.` }
-  const key = createHash('sha1').update(`${id}\0${header ?? ''}\0${source}`).digest('hex')
+  const key = createHash('sha1').update(`${id}\0${JSON.stringify(readCompile())}\0${header ?? ''}\0${source}`).digest('hex')
   const hit = cache.get(key)
   if (hit) return hit.built
   const dir = join(work, key.slice(0, 16))

@@ -6,7 +6,7 @@ import { join } from 'node:path'
 
 const root = mkdtempSync(join(tmpdir(), 'heapstr-templates-'))
 process.env.HEAPSTR_WORKSPACE = root
-const { readTemplates, setTemplate, setFolder } = await import('../server/library.ts')
+const { readCompile, readTemplates, setCompile, setTemplate, setFolder } = await import('../server/library.ts')
 test.after(() => rmSync(root, { recursive: true, force: true }))
 
 test('your own starting code is kept per language, and can go back to Heapstr\'s', () => {
@@ -24,4 +24,15 @@ test('your own starting code is kept per language, and can go back to Heapstr\'s
   setTemplate('cpp', null)
   assert.deepEqual(readTemplates(), {})
   assert.throws(() => setTemplate('cobol' as never, 'x'))
+})
+
+test('compiler settings keep to safe flags', () => {
+  assert.deepEqual(readCompile(), { std: '23', local: true, warnings: true, extra: '' })
+  assert.deepEqual(setCompile({ std: '17', local: false }), { std: '17', local: false, warnings: true, extra: '' })
+  assert.equal(setCompile({ extra: '-fsanitize=undefined  -D_GLIBCXX_DEBUG -O3' }).extra, '-fsanitize=undefined -D_GLIBCXX_DEBUG -O3')
+  for (const bad of ['-o /tmp/x', '; rm -rf ~', '-D$(id)', '--output=x', 'main.cpp', '-fplugin=evil.so', "-D'x'"]) assert.throws(() => setCompile({ extra: bad }), bad)
+  assert.throws(() => setCompile({ std: '98' as never }))
+  // A bad flag changes nothing.
+  assert.equal(readCompile().extra, '-fsanitize=undefined -D_GLIBCXX_DEBUG -O3')
+  assert.equal(readCompile().std, '17')
 })

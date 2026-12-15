@@ -2,7 +2,8 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, statSync,
 import { basename, extname, isAbsolute, join, resolve } from 'node:path'
 import { EXTENSIONS, readSnippet } from '../shared/snippet.ts'
 import type { Library, Snippet, Where } from '../shared/snippet.ts'
-import type { Lang } from '../shared/types.ts'
+import { COMPILE_DEFAULTS } from '../shared/types.ts'
+import type { CompileSettings, Lang } from '../shared/types.ts'
 import { ROOT } from './store.ts'
 
 // Three places: snippets that come with Heapstr, ones written in the app, and a folder you already have.
@@ -39,9 +40,29 @@ function scan(root: string, from: Snippet['from']): Snippet[] {
   return out
 }
 
-type Settings = { library?: string; /** the code a new solution starts with, per language */ templates?: Partial<Record<Lang, string>> }
+type Settings = { library?: string; /** the code a new solution starts with, per language */ templates?: Partial<Record<Lang, string>>; compile?: Partial<CompileSettings> }
 const settings = (): Settings => { try { return JSON.parse(readFileSync(SETTINGS, 'utf8')) ?? {} } catch { return {} } }
 const keep = (s: Settings) => { mkdirSync(ROOT, { recursive: true }); writeFileSync(SETTINGS + '.tmp', JSON.stringify(s, null, 2)); renameSync(SETTINGS + '.tmp', SETTINGS) }
+
+/** GCC flags that can't name a file to write or a program to run, and can't break out of a shell command. */
+export const FLAG = /^-(?!o|-output|wrapper|fplugin|B|specs)[A-Za-z0-9_=+.,:\/-]+$/
+/** How C++ is compiled: what you set, and the usual otherwise. */
+export function readCompile(): CompileSettings {
+  const c = settings().compile ?? {}
+  return {
+    std: c.std === '17' || c.std === '20' || c.std === '23' ? c.std : COMPILE_DEFAULTS.std,
+    local: typeof c.local === 'boolean' ? c.local : COMPILE_DEFAULTS.local,
+    warnings: typeof c.warnings === 'boolean' ? c.warnings : COMPILE_DEFAULTS.warnings,
+    extra: typeof c.extra === 'string' ? c.extra.split(/\s+/).filter(f => FLAG.test(f)).join(' ') : '',
+  }
+}
+export function setCompile(c: Partial<CompileSettings>): CompileSettings {
+  const bad = typeof c.extra === 'string' ? c.extra.split(/\s+/).filter(f => f && !FLAG.test(f)) : []
+  if (bad.length) throw new Error(`Heapstr can't use ${bad.join(' ')}. Flags start with a dash, and can't choose the output file.`)
+  if (c.std !== undefined && !['17', '20', '23'].includes(c.std)) throw new Error('Pick C++17, C++20 or C++23.')
+  keep({ ...settings(), compile: { ...readCompile(), ...c } })
+  return readCompile()
+}
 
 /** Your own starting code, for the languages you set one for. */
 export const readTemplates = (): Partial<Record<Lang, string>> => {

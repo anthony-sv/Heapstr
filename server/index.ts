@@ -6,7 +6,7 @@ import { isSlot, isSolution } from '../shared/types.ts'
 import type { Lang, Slot } from '../shared/types.ts'
 import { generateOne, runScratch, runTests, stress } from './judge.ts'
 import { openInEditor } from './open.ts'
-import { readLibrary, readTemplates, removeSnippet, saveSnippet, setFolder, setTemplate } from './library.ts'
+import { readCompile, readLibrary, readTemplates, removeSnippet, saveSnippet, setCompile, setFolder, setTemplate } from './library.ts'
 import { traceCpp, warmUp } from './record.ts'
 import * as store from './store.ts'
 import { canDebug, cleanup, debugCpp, langOf, listToolchains, tracePython } from './toolchains.ts'
@@ -104,6 +104,16 @@ async function api(req: IncomingMessage, res: ServerResponse, path: string) {
     const b = await body(req)
     if (typeof b.toolchain !== 'string' || typeof b.code !== 'string' || typeof b.input !== 'string') throw new Bad(400, 'Bad code')
     return json(res, await runScratch(b.toolchain, b.code, b.input))
+  }
+  if (a === 'compile') {
+    if (!id && is('GET')) return json(res, readCompile())
+    if (!id && is('PUT')) {
+      const b = await body(req), c: Record<string, unknown> = {}
+      if (b.std !== undefined) c.std = String(b.std)
+      for (const k of ['local', 'warnings'] as const) if (b[k] !== undefined) { if (typeof b[k] !== 'boolean') throw new Bad(400, 'Bad setting'); c[k] = b[k] }
+      if (b.extra !== undefined) { if (typeof b.extra !== 'string' || b.extra.length > 500) throw new Bad(400, 'Bad flags'); c.extra = b.extra.trim() }
+      try { return json(res, setCompile(c)) } catch (e) { throw new Bad(400, (e as Error).message) }
+    }
   }
   if (a === 'templates') {
     if (!id && is('GET')) return json(res, readTemplates())

@@ -48,12 +48,17 @@ async function judgeFor(meta: Meta, emit: (e: RunEvent & StressEvent) => void): 
   if (checker === null) return null
   return async (r, input, expected) => {
     if (r.timedOut || r.ms > meta.timeLimit) return { verdict: 'TLE' }
+    if (overMemory(r, meta.memoryLimit)) return { verdict: 'MLE' }
     if (r.exit !== 0 || r.truncated) return { verdict: 'RE' }
     if (expected === null) return { verdict: 'RAN' }
     if (checker) return custom(checker, input, r.stdout, expected)
     return { verdict: same(r.stdout, expected, meta.checker) ? 'AC' : 'WA' }
   }
 }
+
+/** Used more than the limit, or crashed asking for more than it was allowed. */
+const NO_MEMORY = /std::bad_alloc|MemoryError|OutOfMemoryError|OutOfMemoryException/
+export const overMemory = (r: ExecResult, limitMb: number) => (r.kb !== undefined && r.kb > limitMb * 1024) || (r.exit !== 0 && NO_MEMORY.test(r.stderr))
 
 const explain = (r: ExecResult) => {
   const code = r.exit === null ? 0 : r.exit >>> 0
@@ -96,7 +101,7 @@ export async function runTests(meta: Meta, slot: Slot, tests: Test[], emit: (e: 
     // Run a little past the limit so a near miss shows its real time.
     const r = await program.run({ input: t.input, timeout: meta.timeLimit * 1.5 + 200, memoryMb: meta.memoryLimit })
     const result: RunResult = {
-      testId: t.id, ms: Math.round(r.ms), exit: r.exit, stderr: explain(r).slice(0, 20_000),
+      testId: t.id, ms: Math.round(r.ms), ...(r.kb !== undefined ? { kb: r.kb } : {}), exit: r.exit, stderr: explain(r).slice(0, 20_000),
       ...await judge(r, t.input, t.output.trim() ? t.output : null),
       output: r.stdout.length > PREVIEW ? r.stdout.slice(0, PREVIEW) + '\n… (cut)' : r.stdout,
     }

@@ -3,6 +3,8 @@ import type { Statement } from './statement.ts'
 
 /** The address of the lab: where your problems, boards and lessons are listed. The landing page is the empty address. */
 export const LAB = 'lab'
+/** The address of the stats page. */
+export const STATS = 'stats'
 
 export type Notify = (text: string, action?: { label: string; run: () => void }) => void
 export const message = (e: unknown) => (e as Error).message

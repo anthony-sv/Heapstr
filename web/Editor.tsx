@@ -9,13 +9,15 @@ import { csharp } from '@codemirror/legacy-modes/mode/clike'
 import { Compartment, EditorState, Prec } from '@codemirror/state'
 import { EditorView, keymap } from '@codemirror/view'
 import { tags as t } from '@lezer/highlight'
+import { vim } from '@replit/codemirror-vim'
+import { editorPrefs, onEditorPrefs } from './editorSettings.ts'
 import type { Lang } from '../shared/types.ts'
 import { isDark, onTheme } from './theme.ts'
 
 const LANG = { cpp, java, python, csharp: () => StreamLanguage.define(csharp) }
 
 const theme = (dark: boolean) => EditorView.theme({
-  '&': { height: '100%', color: 'var(--text)', backgroundColor: 'transparent', fontSize: '13.5px' },
+  '&': { height: '100%', color: 'var(--text)', backgroundColor: 'transparent' },
   '.cm-scroller': { fontFamily: 'var(--mono)', lineHeight: '1.6' },
   '.cm-content': { caretColor: 'var(--accent)', padding: '10px 0' },
   '.cm-cursor': { borderLeftColor: 'var(--accent)', borderLeftWidth: '2px' },
@@ -30,6 +32,9 @@ const theme = (dark: boolean) => EditorView.theme({
   '.cm-tooltip-autocomplete ul li[aria-selected]': { backgroundColor: 'var(--accent-deep)', color: '#fff' },
   '.cm-foldPlaceholder': { backgroundColor: 'var(--raised)', border: 'none', color: 'var(--muted)' },
 }, { dark })
+/** Font size, tab width and Vim keys, from the settings. Vim goes first, so its keys win. */
+const feel = () => { const p = editorPrefs(); return [EditorView.theme({ '&': { fontSize: `${p.size}px` } }), indentUnit.of(' '.repeat(p.tab)), EditorState.tabSize.of(p.tab)] }
+const keys = () => (editorPrefs().vim ? [vim()] : [])
 const colors = syntaxHighlighting(HighlightStyle.define([
   { tag: [t.keyword, t.modifier, t.controlKeyword], color: 'var(--code-keyword)' },
   { tag: [t.typeName, t.className, t.standard(t.name)], color: 'var(--code-type)' },
@@ -52,14 +57,15 @@ export function Editor({ lang, initial, onChange, onRun, jump, put, picked, care
   cb.current = { onChange, onRun }
   // The parent remounts this (via key) when the file changes, so the document is only read once.
   useEffect(() => {
-    const look = new Compartment()
+    const look = new Compartment(), prefs = new Compartment(), modal = new Compartment()
     const view = new EditorView({
       parent: host.current!,
       state: EditorState.create({
         doc: initial,
         extensions: [
+          modal.of(keys()),
           Prec.highest(keymap.of([{ key: 'Mod-Enter', run: () => { cb.current.onRun(); return true } }])),
-          basicSetup, keymap.of([indentWithTab]), indentUnit.of('    '), EditorState.tabSize.of(4), LANG[lang](), look.of(theme(isDark())), colors,
+          basicSetup, keymap.of([indentWithTab]), prefs.of(feel()), LANG[lang](), look.of(theme(isDark())), colors,
           ...(readOnly ? [EditorState.readOnly.of(true)] : []),
           EditorView.contentAttributes.of({ 'aria-label': 'Code' }),
           EditorView.updateListener.of(u => {
@@ -77,7 +83,8 @@ export function Editor({ lang, initial, onChange, onRun, jump, put, picked, care
     shown.current = view
     if (focus) view.focus()
     const stop = onTheme(() => view.dispatch({ effects: look.reconfigure(theme(isDark())) }))
-    return () => { stop(); view.destroy() }
+    const stopPrefs = onEditorPrefs(() => view.dispatch({ effects: [prefs.reconfigure(feel()), modal.reconfigure(keys())] }))
+    return () => { stop(); stopPrefs(); view.destroy() }
   }, [])
   useEffect(() => {
     const view = shown.current

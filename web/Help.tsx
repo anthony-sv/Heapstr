@@ -3,7 +3,8 @@ import { api } from './api.ts'
 import { Editor } from './Editor.tsx'
 import { Icon } from './icons.tsx'
 import { ownTemplate, saveTemplate, useTemplates } from './templates.ts'
-import type { Lang, Toolchain } from '../shared/types.ts'
+import type { CompileSettings, Lang, Toolchain } from '../shared/types.ts'
+import { setEditorPrefs, SIZES, useEditorPrefs } from './editorSettings.ts'
 import { setTheme, onTheme } from './theme.ts'
 import type { Choice } from './theme.ts'
 
@@ -112,6 +113,51 @@ const Keys = ({ k }: { k: string }) => (
 )
 
 const LANGS: [Lang, string][] = [['cpp', 'C++'], ['python', 'Python'], ['csharp', 'C#'], ['java', 'Java']]
+/** Tells the app the compilers' names changed: C++ shows the standard it is compiled with. */
+export const TOOLS_CHANGED = 'heapstr-tools'
+
+/** How C++ is compiled. */
+function Compiler() {
+  const [c, setC] = useState<CompileSettings | null>(null)
+  const [extra, setExtra] = useState('')
+  const [said, setSaid] = useState('')
+  useEffect(() => { api<CompileSettings>('GET', 'compile').then(x => { setC(x); setExtra(x.extra) }, () => setSaid("Couldn't read the compiler settings.")) }, [])
+  const change = async (p: Partial<CompileSettings>) => {
+    try { const x = await api<CompileSettings>('PUT', 'compile', p); setC(x); setExtra(x.extra); setSaid(''); window.dispatchEvent(new Event(TOOLS_CHANGED)) } catch (e) { setSaid((e as Error).message) }
+  }
+  if (!c) return <p className="quiet">{said || 'Loading…'}</p>
+  return (
+    <div className="help-compile">
+      <div className="help-row"><span>Standard</span>
+        <div className="help-choice" role="radiogroup" aria-label="C++ standard">{(['17', '20', '23'] as const).map(v => <button key={v} role="radio" aria-checked={c.std === v} className={c.std === v ? 'on' : ''} onClick={() => void change({ std: v })}>C++{v}</button>)}</div>
+      </div>
+      <label className="help-check"><input type="checkbox" checked={c.local} onChange={e => void change({ local: e.target.checked })} /><span><b>Define <code>LOCAL</code></b><small>For <code>#ifdef LOCAL</code> debug output. Turn it off if your template opens files under LOCAL.</small></span></label>
+      <label className="help-check"><input type="checkbox" checked={c.warnings} onChange={e => void change({ warnings: e.target.checked })} /><span><b>Warnings</b><small><code>-Wall -Wextra</code>, shown when the code compiles with them.</small></span></label>
+      <form className="help-row" onSubmit={e => { e.preventDefault(); void change({ extra }) }}>
+        <span>More flags</span>
+        <input value={extra} spellCheck={false} placeholder="-fsanitize=undefined -D_GLIBCXX_DEBUG" aria-label="More flags for GCC" onChange={e => setExtra(e.target.value)} onBlur={() => { if (extra !== c.extra) void change({ extra }) }} />
+      </form>
+      <p className="quiet">{said || 'Always -O2, as on Codeforces. More flags go to GCC only, after the others.'}</p>
+    </div>
+  )
+}
+
+/** Font size, tab width and Vim keys. */
+function EditorSettings() {
+  const p = useEditorPrefs()
+  return (
+    <div className="help-compile">
+      <div className="help-row"><span>Font size</span>
+        <select value={p.size} aria-label="Font size" onChange={e => setEditorPrefs({ size: Number(e.target.value) })}>{SIZES.map(s => <option key={s} value={s}>{s} px</option>)}</select>
+      </div>
+      <div className="help-row"><span>Indent</span>
+        <div className="help-choice" role="radiogroup" aria-label="Indent width">{([2, 4, 8] as const).map(t => <button key={t} role="radio" aria-checked={p.tab === t} className={p.tab === t ? 'on' : ''} onClick={() => setEditorPrefs({ tab: t })}>{t} spaces</button>)}</div>
+      </div>
+      <label className="help-check"><input type="checkbox" checked={p.vim} onChange={e => setEditorPrefs({ vim: e.target.checked })} /><span><b>Vim keys</b><small>Normal, insert and visual modes, and <code>:w</code>-style commands. Esc stays in the editor while you type.</small></span></label>
+    </div>
+  )
+}
+
 /** The code new solutions start with, one language at a time. */
 function StartingCode() {
   const all = useTemplates()
@@ -199,6 +245,14 @@ function Panel({ first, onClose }: { first: Tab; onClose: () => void }) {
                   <p className="quiet">Heapstr looks for these when it starts. After installing one, restart Heapstr.</p>
                 </>}
             </div>
+          </div>
+          <div className="help-setting top">
+            <span>C++ compiler</span>
+            <Compiler />
+          </div>
+          <div className="help-setting top">
+            <span>Editor</span>
+            <EditorSettings />
           </div>
           <div className="help-setting top">
             <span>Starting code</span>
