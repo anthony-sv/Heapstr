@@ -779,3 +779,47 @@ sup { font-size: .68em; line-height: 0; vertical-align: .5em; margin-left: .04em
 .row-gap { width: 1px; height: 20px; margin: 0 2px; background: var(--line); }
 .danger-icon { padding: 5px 8px; color: var(--muted); }
 .danger-icon:hover:not(:disabled) { color: var(--bad); border-color: color-mix(in srgb, var(--bad) 55%, transparent); }
+
+/* Folders on the home screen: a pane of glass with a tab, like the dock, holding the first four things as small previews */
+.cards li.folder .card { cursor: pointer; }
+.folder-shape { position: relative; display: block; aspect-ratio: 16 / 10; padding-top: 7%; transition: transform .15s ease-out; }
+.folder-tab, .folder-body {
+  background: light-dark(rgb(226 234 255 / 75%), rgb(78 100 190 / 30%));
+  -webkit-backdrop-filter: blur(12px) saturate(160%); backdrop-filter: blur(12px) saturate(160%);
+  box-shadow: inset 0 1px 1px light-dark(#fff, rgb(255 255 255 / 28%)), inset 0 0 0 1px light-dark(rgb(120 142 200 / 34%), rgb(190 206 255 / 18%));
+}
+.folder-tab { position: absolute; left: 0; top: 0; width: 38%; height: 14%; border-radius: 10px 10px 0 0; }
+.folder-body { position: relative; display: grid; grid-template: 1fr 1fr / 1fr 1fr; gap: 7px; height: 100%; padding: 9px; border-radius: 0 10px 10px 10px; box-shadow: inset 0 1px 1px light-dark(#fff, rgb(255 255 255 / 28%)), inset 0 0 0 1px light-dark(rgb(120 142 200 / 34%), rgb(190 206 255 / 18%)), 0 10px 26px var(--shadow); }
+.folder-body .mini { position: relative; min-width: 0; min-height: 0; overflow: hidden; border-radius: 6px; background: var(--thumb); box-shadow: 0 0 0 1px var(--thumb-line); }
+.folder-body .mini .thumb { width: 100%; height: 100%; aspect-ratio: auto; border-radius: 0; outline: none; }
+.folder-body .mini .thumb.code, .folder-body .mini .thumb.words { padding: 5px 6px 0; font-size: 6px; line-height: 1.5; }
+.folder-body .mini.empty { background: none; box-shadow: none; border: 1px dashed light-dark(rgb(110 132 195 / 30%), rgb(190 206 255 / 14%)); }
+.cards li.folder .card:hover .folder-body, .cards li.folder .card:focus-visible .folder-body { box-shadow: inset 0 0 0 2px var(--accent), 0 12px 30px var(--shadow); }
+.cards li.folder .card:hover .folder-tab, .cards li.folder .card:focus-visible .folder-tab { box-shadow: inset 2px 2px 0 0 var(--accent), inset -2px 0 0 0 var(--accent); }
+.cards li.folder .card:focus-visible { outline: none; }
+/* Something being dragged over it */
+.cards li.folder.drop .folder-shape { transform: scale(1.04); }
+.cards li.folder.drop .folder-body { box-shadow: inset 0 0 0 2px var(--accent), 0 0 0 6px color-mix(in srgb, var(--accent) 22%, transparent), 0 14px 34px var(--shadow); }
+.folder-name { width: 100%; margin-top: 8px; font: 600 15px var(--ui); }
+.cards a[draggable] { -webkit-user-drag: element; }
+
+/* Where you are: Home › folder. Things can be dragged onto Home to take them out. */
+.crumbs { display: flex; align-items: center; gap: 8px; margin: 26px 0 -6px; font-size: 18px; }
+.crumbs > span { color: var(--faint); }
+.crumbs button { display: flex; align-items: center; gap: 7px; padding: 5px 12px; border-color: transparent; background: none; color: var(--muted); font-size: 16px; }
+.crumbs button:hover { color: var(--text); background: var(--hover); }
+.crumbs button.drop { color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, transparent); border-color: var(--accent); }
+.crumbs strong { display: flex; align-items: center; gap: 8px; }
+.crumbs strong svg { color: var(--accent); }
+.crumbs .folder-name { width: 260px; margin: 0; }
+
+/* The right-click menu on the home screen */
+.home-menu { position: fixed; z-index: 60; min-width: 220px; box-shadow: 0 14px 40px var(--shadow); }
+.menu button.danger:hover, .menu button.danger:focus-visible { color: var(--bad); }
+.new-menu button.apart { margin-top: 4px; border-top: 1px solid var(--line); border-radius: 0 0 8px 8px; }
+.crumbs .crumb { display: flex; align-items: center; gap: 8px; }
+.crumbs .crumb > span { color: var(--faint); }
+/* A folder inside a folder, among its previews */
+.folder-body .mini.sub { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; padding: 4px; color: var(--accent);
+  background: light-dark(rgb(255 255 255 / 55%), rgb(120 150 255 / 12%)); box-shadow: inset 0 0 0 1px light-dark(rgb(120 142 200 / 34%), rgb(190 206 255 / 20%)); }
+.folder-body .mini.sub span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; font-weight: 600; color: var(--text); }

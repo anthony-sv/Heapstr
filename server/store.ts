@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, s
 import { createHash } from 'node:crypto'
 import { basename, dirname, join, resolve } from 'node:path'
 import { isSlot, isSolution } from '../shared/types.ts'
-import type { Item, Lang, Meta, Problem, Slot, Solution, Test } from '../shared/types.ts'
+import type { Folder, Item, Lang, Meta, Problem, Slot, Solution, Test } from '../shared/types.ts'
 import { cleanUrl, judgeOf, problemKey } from '../shared/links.ts'
 import { checkLesson } from '../shared/lesson.ts'
 import type { Lesson } from '../shared/lesson.ts'
@@ -108,6 +108,11 @@ export function patchMeta(id: string, patch: Partial<Omit<Meta, 'toolchain' | 't
     const ok = patch.solutions.filter((s): s is Solution => isSlot(s?.slot) && isSolution(s.slot) && typeof s.name === 'string').map(s => ({ slot: s.slot, name: s.name.trim().slice(0, 40) || 'Solution' }))
     if (ok.length && ok.length <= 20 && new Set(ok.map(s => s.slot)).size === ok.length) meta.solutions = ok
   }
+  if (typeof patch.place === 'string') {
+    if (!patch.place) delete meta.place
+    else if (readFolders().some(f => f.id === patch.place)) meta.place = patch.place
+    else throw new NotFound('That folder no longer exists')
+  }
   const t = patch.timer
   if (t === null) delete meta.timer
   else if (t && Number.isFinite(t.ms) && t.ms >= 0 && (t.since === undefined || Number.isFinite(t.since))) meta.timer = { ms: Math.round(t.ms), ...(t.since === undefined ? {} : { since: Math.round(t.since) }) }
@@ -204,6 +209,74 @@ export function watchCode(on: (e: { id: string; slot: Slot; lang: Lang }) => voi
   w.on('error', () => w.close())
   return w
 }
+// ---- folders on the home screen ----
+const FOLDERS = join(ROOT, '_folders.json')
+export function readFolders(): Folder[] {
+  const x = readJson(FOLDERS) as { folders?: unknown } | null
+  return Array.isArray(x?.folders) ? x.folders.filter((f): f is Folder => typeof f?.id === 'string' && /^[a-z0-9]{6,16}$/.test(f.id) && typeof f.name === 'string') : []
+}
+const writeFolders = (all: Folder[]) => { mkdirSync(ROOT, { recursive: true }); write(FOLDERS, JSON.stringify({ folders: all }, null, 2)) }
+const folderName = (name: unknown) => (typeof name === 'string' ? name.trim().replace(/\s+/g, ' ').slice(0, 60) : '') || 'New folder'
+/** The folder, and the ones it is in, up to the top. */
+const chain = (all: Folder[], id: string | undefined): string[] => {
+  const out: string[] = []
+  for (let f = all.find(x => x.id === id); f && !out.includes(f.id); f = all.find(x => x.id === f!.parent)) out.push(f.id)
+  return out
+}
+const parentOk = (all: Folder[], parent: unknown) => {
+  if (parent === undefined || parent === '' || parent === null) return undefined
+  if (typeof parent !== 'string' || !all.some(f => f.id === parent)) throw new NotFound('That folder no longer exists')
+  return parent
+}
+export function makeFolder(name: unknown, parent?: unknown): Folder {
+  const all = readFolders(), p = parentOk(all, parent)
+  const f: Folder = { id: Math.random().toString(36).slice(2, 10).padEnd(8, '0'), name: folderName(name), ...(p ? { parent: p } : {}) }
+  writeFolders([...all, f])
+  return f
+}
+/** Renames a folder, or moves it into another one (or to the top), but never into itself. */
+export function changeFolder(id: string, patch: { name?: unknown; parent?: unknown }): Folder {
+  const all = readFolders(), f = all.find(x => x.id === id)
+  if (!f) throw new NotFound('No such folder')
+  if (patch.name !== undefined) f.name = folderName(patch.name)
+  if (patch.parent !== undefined) {
+    const p = parentOk(all, patch.parent)
+    if (p && chain(all, p).includes(id)) throw new NotFound("A folder can't go inside itself")
+    if (p) f.parent = p
+    else delete f.parent
+  }
+  writeFolders(all)
+  return f
+}
+/**
+ * Deletes a folder. Unless `everything`, what was in it, folders too, moves up to where it was.
+ * With `everything`, its folders go and what was in them goes to the trash; the result is what
+ * Undo needs to bring it all back.
+ */
+export function deleteFolder(id: string, everything = false): { keys: string[]; folders: Folder[] } {
+  const all = readFolders(), gone = all.find(f => f.id === id)
+  if (!gone) return { keys: [], folders: [] }
+  if (everything) {
+    const inside = new Set([id])
+    for (let grew = true; grew;) { grew = false; for (const f of all) if (!inside.has(f.id) && f.parent && inside.has(f.parent)) { inside.add(f.id); grew = true } }
+    const keys = list().filter(m => m.place && inside.has(m.place)).map(m => trash(m.id))
+    writeFolders(all.filter(f => !inside.has(f.id)))
+    return { keys, folders: all.filter(f => inside.has(f.id)) }
+  }
+  const up = gone.parent
+  writeFolders(all.filter(f => f.id !== id).map(f => (f.parent === id ? (up ? { ...f, parent: up } : (({ parent: _, ...rest }) => rest)(f)) : f)))
+  for (const m of list()) if (m.place === id) patchMeta(m.id, { place: up ?? '' })
+  return { keys: [], folders: [gone] }
+}
+/** Undo for deleting a folder with everything in it: the folders come back as they were. */
+export function restoreFolders(back: unknown): Folder[] {
+  const all = readFolders()
+  const ok = (Array.isArray(back) ? back : []).filter((f): f is Folder => typeof f?.id === 'string' && /^[a-z0-9]{6,16}$/.test(f.id) && typeof f.name === 'string' && !all.some(x => x.id === f.id))
+  const ids = new Set([...all, ...ok].map(f => f.id))
+  writeFolders([...all, ...ok.map(f => ({ id: f.id, name: folderName(f.name), ...(typeof f.parent === 'string' && ids.has(f.parent) ? { parent: f.parent } : {}) }))])
+  return ok
+}
+
 // ---- pictures ----
 // One folder for all of them, named by what is in them, so the same picture is only kept once.
 const IMAGES = join(ROOT, '_images')
@@ -402,7 +475,7 @@ export function restore(key: string): Meta {
   return readMeta(id)
 }
 
-export type NewProblem = Partial<Pick<Meta, 'kind' | 'trusted' | 'name' | 'group' | 'url' | 'timeLimit' | 'memoryLimit' | 'constraints'>> & { statement?: string; lesson?: Lesson; tests?: { input: string; output: string }[] }
+export type NewProblem = Partial<Pick<Meta, 'kind' | 'trusted' | 'name' | 'group' | 'url' | 'timeLimit' | 'memoryLimit' | 'constraints' | 'place'>> & { statement?: string; lesson?: Lesson; tests?: { input: string; output: string }[] }
 
 export function create(p: NewProblem): Meta {
   // Importing the same problem twice reopens it instead of making a copy.
@@ -427,5 +500,7 @@ export function create(p: NewProblem): Meta {
   if (p.lesson) writeLesson(id, p.lesson)
   if (typeof p.statement === 'string' && p.statement) writeStatement(id, p.statement)
   const constraints = typeof p.constraints === 'string' ? p.constraints : ''
-  return patchMeta(id, { ...p, name, shape: inferShape(tests.map(t => t.input), constraints) ?? '' })
+  // Made while looking inside a folder, it goes in that folder, if it is still there.
+  const place = p.place && readFolders().some(f => f.id === p.place) ? p.place : undefined
+  return patchMeta(id, { ...p, place, name, shape: inferShape(tests.map(t => t.input), constraints) ?? '' })
 }

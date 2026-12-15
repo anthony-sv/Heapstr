@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
 import { lessonFromFile } from '../shared/lesson.ts'
 import type { Preview } from '../shared/preview.ts'
-import type { Item, Meta, Problem, Toolchain } from '../shared/types.ts'
+import type { Folder, Item, Meta, Problem, Toolchain } from '../shared/types.ts'
+import { DRAG, dragged, dropped, FolderCard, HomeMenu } from './Folders.tsx'
+import type { MenuItem, Mini } from './Folders.tsx'
 import { api } from './api.ts'
 import { ago, isLink, message, readPaste } from './common.ts'
 import type { Notify } from './common.ts'
@@ -25,7 +27,7 @@ const MOD = MAC ? '⌘' : 'Ctrl', ALT = MAC ? '⌥' : 'Alt'
 const KINDS: [Meta['kind'], string, IconName, string][] = [['problem', 'Problem', 'code', 'P'], ['board', 'Board', 'pen', 'B'], ['lesson', 'Lesson', 'lesson', 'L']]
 
 /** What New makes: a letter picks one, or the arrows and Enter. */
-function NewMenu({ pick, close }: { pick: (k: Meta['kind']) => void; close: () => void }) {
+function NewMenu({ pick, folder, close }: { pick: (k: Meta['kind']) => void; folder: () => void; close: () => void }) {
   const box = useRef<HTMLDivElement>(null)
   useEffect(() => { box.current!.querySelector('button')!.focus() }, [])
   return (
@@ -34,6 +36,7 @@ function NewMenu({ pick, close }: { pick: (k: Meta['kind']) => void; close: () =
       onKeyDown={e => {
         const hit = KINDS.find(k => k[3] === e.key.toUpperCase())
         if (hit && !e.ctrlKey && !e.metaKey && !e.altKey) { e.preventDefault(); return pick(hit[0]) }
+        if (e.key.toUpperCase() === 'F' && !e.ctrlKey && !e.metaKey && !e.altKey) { e.preventDefault(); return folder() }
         if (e.key === 'Escape') { e.preventDefault(); return close() }
         const step = e.key === 'ArrowDown' || e.key === 'ArrowRight' ? 1 : e.key === 'ArrowUp' || e.key === 'ArrowLeft' ? -1 : 0
         if (!step) return
@@ -42,11 +45,12 @@ function NewMenu({ pick, close }: { pick: (k: Meta['kind']) => void; close: () =
         all[(all.indexOf(document.activeElement as HTMLButtonElement) + step + all.length) % all.length]?.focus()
       }}>
       {KINDS.map(([k, label, icon, key]) => <button key={k} role="menuitem" onClick={() => pick(k)}><Icon name={icon} size={18} /><span>{label}</span><kbd>{key}</kbd></button>)}
+      <button role="menuitem" className="apart" onClick={folder}><Icon name="folder" size={18} /><span>Folder</span><kbd>F</kbd></button>
     </div>
   )
 }
 
-export function Home({ items, tools, notify, remove }: { items: Item[] | null; tools: Toolchain[] | null; notify: Notify; remove: (id: string, name: string) => void }) {
+export function Home({ items, tools, notify, remove, refresh }: { items: Item[] | null; tools: Toolchain[] | null; notify: Notify; remove: (id: string, name: string) => void; refresh: () => Promise<void> }) {
   const [q, setQ] = useState('')
   const [tab, setTab] = useState<Tab>('all')
   const [busy, setBusy] = useState(false)
@@ -60,9 +64,130 @@ export function Home({ items, tools, notify, remove }: { items: Item[] | null; t
   const file = useRef<HTMLInputElement>(null)
   useEffect(() => { api<Ready[]>('GET', 'lessons').then(setReady, () => {}) }, [])
 
+  // ---- folders ----
+  const [folders, setFolders] = useState<Folder[]>([])
+  const loadFolders = () => api<Folder[]>('GET', 'folders').then(setFolders, () => { /* shown as having none */ })
+  useEffect(() => { void loadFolders() }, [])
+  /** the folder being looked at; kept for the session, so coming back from a problem lands there again */
+  const [inside, setInsideRaw] = useState<string | null>(() => sessionStorage.getItem('home-folder'))
+  const setInside = (f: string | null) => { setInsideRaw(f); if (f) sessionStorage.setItem('home-folder', f); else sessionStorage.removeItem('home-folder') }
+  const here = folders.find(f => f.id === inside) ?? null
+  /** Esc: up one folder. Read through a ref, since the key handler is set up once. */
+  const upRef = useRef(() => {})
+  const setInsideUp = () => upRef.current()
+  const [editing, setEditing] = useState<string | null>(null)
+  const [dropOn, setDropOn] = useState<string | null>(null)
+  const [menu, setMenu] = useState<{ x: number; y: number; items: MenuItem[] } | null>(null)
+  const folderOf = (p: Item) => (p.place && folders.some(f => f.id === p.place) ? p.place : null)
+  /** The folder a folder is in, or null at the top (also when that one has gone). */
+  const parentOf = (f: Folder) => (f.parent && folders.some(x => x.id === f.parent) ? f.parent : null)
+  /** From the top down to this folder. */
+  const pathTo = (id: string | null): Folder[] => {
+    const out: Folder[] = []
+    for (let f = folders.find(x => x.id === id); f && !out.includes(f); f = folders.find(x => x.id === parentOf(f!))) out.unshift(f)
+    return out
+  }
+  const pathName = (id: string | null) => (id ? pathTo(id).map(f => f.name).join(' › ') : 'Home')
+  const nameOfFolder = (id: string | null) => folders.find(f => f.id === id)?.name ?? 'Home'
+  /** This folder and every folder inside it, however deep. */
+  const within = (id: string): Set<string> => {
+    const all = new Set([id])
+    for (let grew = true; grew;) { grew = false; for (const f of folders) if (!all.has(f.id) && f.parent && all.has(f.parent)) { all.add(f.id); grew = true } }
+    return all
+  }
+  /** Saves where something is shown. Used straight by Undo, whose idea of the list is from before the move. */
+  const place = async (id: string, where: string | null) => {
+    try { await api('PATCH', `problems/${id}`, { place: where ?? '' }); await refresh(); return true } catch (e) { notify(message(e)); return false }
+  }
+  const moveTo = async (id: string, to: string | null, undo = true) => {
+    const p = items?.find(x => x.id === id)
+    if (!p || folderOf(p) === to) return
+    const was = folderOf(p)
+    if (await place(id, to) && undo) notify(`Moved ${p.name || 'Untitled'} to ${nameOfFolder(to)}.`, { label: 'Undo', run: () => void place(id, was) })
+  }
+  const setParent = async (id: string, parent: string | null) => {
+    try { await api('PATCH', `folders/${id}`, { parent: parent ?? '' }); await loadFolders(); return true } catch (e) { notify(message(e)); return false }
+  }
+  const moveFolder = async (id: string, to: string | null) => {
+    const f = folders.find(x => x.id === id)
+    if (!f || parentOf(f) === to || id === to) return
+    if (to && within(id).has(to)) return notify("A folder can't go inside itself.")
+    const was = parentOf(f)
+    if (await setParent(id, to)) notify(`Moved ${f.name} to ${nameOfFolder(to)}.`, { label: 'Undo', run: () => void setParent(id, was) })
+  }
+  /** Whatever was dropped onto a folder, or onto a step of the path. */
+  const drop = (what: { folder: boolean; id: string }, to: string | null) => void (what.folder ? moveFolder(what.id, to) : moveTo(what.id, to))
+  const newFolder = async (withItem?: string, parent = here?.id ?? null) => {
+    try {
+      // Names that differ, so two new folders are never mistaken for each other.
+      const taken = new Set(folders.map(x => x.name))
+      let fresh = 'New folder'
+      for (let i = 2; taken.has(fresh); i++) fresh = `New folder ${i}`
+      const f = await api<Folder>('POST', 'folders', { name: fresh, parent: parent ?? '' })
+      setFolders(all => [...all, f])
+      if (withItem) await moveTo(withItem, f.id, false)
+      setEditing(f.id)
+    } catch (e) { notify(message(e)) }
+  }
+  const renameFolder = async (id: string, name: string | null) => {
+    setEditing(null)
+    if (!name || name === folders.find(f => f.id === id)?.name) return
+    setFolders(all => all.map(f => (f.id === id ? { ...f, name } : f)))
+    try { await api('PATCH', `folders/${id}`, { name }) } catch (e) { notify(message(e)); void loadFolders() }
+  }
+  /** A few names, then how many more: "Div 2, Pairs and 3 more". */
+  const some = (names: string[]) => (names.length <= 3 ? names.join(names.length === 2 ? ' and ' : ', ').replace(/, ([^,]*)$/, ' and $1') : `${names.slice(0, 2).join(', ')} and ${names.length - 2} more`)
+  /** Deletes a folder. What was in it moves up a level, or with `everything`, goes to the trash. Both can be undone. */
+  const deleteFolder = async (f: Folder, everything = false) => {
+    const members = (items ?? []).filter(p => p.place === f.id), subs = folders.filter(x => x.parent === f.id)
+    const up = parentOf(f)
+    try {
+      const gone = await api<{ keys: string[]; folders: Folder[] }>('DELETE', `folders/${f.id}${everything ? '?everything' : ''}`)
+      if (inside && within(f.id).has(inside)) setInside(up)
+      await loadFolders(); await refresh()
+      const moved = [...subs.map(x => x.name), ...members.map(p => p.name || 'Untitled')]
+      const said = everything ? `Deleted ${f.name} and the ${gone.keys.length + gone.folders.length - 1} things in it.`
+        : moved.length ? `Deleted the folder ${f.name}. ${some(moved)} ${moved.length === 1 ? 'is' : 'are'} now in ${nameOfFolder(up)}.` : `Deleted the folder ${f.name}.`
+      notify(everything && gone.keys.length + gone.folders.length === 1 ? `Deleted the folder ${f.name}.` : said, { label: 'Undo', run: () => void (async () => {
+        if (everything) {
+          await api('POST', 'folders/restore', { folders: gone.folders })
+          for (const k of gone.keys) await api('POST', `trash/${k}`)
+        } else {
+          await api('POST', 'folders/restore', { folders: [f] })
+          for (const p of members) await api('PATCH', `problems/${p.id}`, { place: f.id })
+          for (const x of subs) await api('PATCH', `folders/${x.id}`, { parent: f.id })
+        }
+        await loadFolders(); await refresh()
+      })().catch(e => notify(message(e))) })
+    } catch (e) { notify(message(e)) }
+  }
+  /** Folders to move something to, each named by its whole path. */
+  const targets = (except: Set<string>) => folders.filter(f => !except.has(f.id)).map(f => ({ id: f.id, label: pathName(f.id) })).sort((a, b) => a.label.localeCompare(b.label))
+  const itemMenu = (p: Item): MenuItem[] => [
+    { label: 'Open', icon: KIND_ICON[p.kind], run: () => { location.hash = p.id } },
+    ...targets(new Set(folderOf(p) ? [folderOf(p)!] : [])).map((t, i): MenuItem => ({ label: `Move to ${t.label}`, icon: 'folder', apart: i === 0, run: () => void moveTo(p.id, t.id) })),
+    { label: 'New folder with this', icon: 'plus', apart: !folders.length, run: () => void newFolder(p.id, folderOf(p)) },
+    ...(folderOf(p) ? [{ label: `Take out of ${nameOfFolder(folderOf(p))}`, icon: 'back', run: () => void moveTo(p.id, parentOf(folders.find(f => f.id === folderOf(p))!)) }] satisfies MenuItem[] : []),
+    { label: 'Delete', icon: 'trash', apart: true, danger: true, run: () => remove(p.id, p.name || 'Untitled') },
+  ]
+  const folderMenu = (f: Folder): MenuItem[] => [
+    { label: 'Open', icon: 'folder', run: () => setInside(f.id) },
+    { label: 'Rename', icon: 'text', run: () => setEditing(f.id) },
+    { label: 'New folder inside', icon: 'plus', run: () => void newFolder(undefined, f.id) },
+    ...targets(new Set([...within(f.id), ...(parentOf(f) ? [parentOf(f)!] : [])])).map((t, i): MenuItem => ({ label: `Move to ${t.label}`, icon: 'folder', apart: i === 0, run: () => void moveFolder(f.id, t.id) })),
+    ...(parentOf(f) ? [{ label: `Take out of ${nameOfFolder(parentOf(f))}`, icon: 'back', run: () => void moveFolder(f.id, parentOf(folders.find(x => x.id === parentOf(f))!)) }] satisfies MenuItem[] : []),
+    ...((items ?? []).some(p => p.place === f.id) || folders.some(x => x.parent === f.id)
+      ? [{ label: `Delete the folder, keep what is in it`, icon: 'trash', apart: true, run: () => void deleteFolder(f) },
+        { label: 'Delete the folder and everything in it', icon: 'trash', danger: true, run: () => void deleteFolder(f, true) }] satisfies MenuItem[]
+      : [{ label: 'Delete the folder', icon: 'trash', apart: true, danger: true, run: () => void deleteFolder(f) }] satisfies MenuItem[]),
+  ]
+  upRef.current = () => setInside(here ? parentOf(here) : null)
+  const openMenu = (e: React.MouseEvent, list: MenuItem[]) => { e.preventDefault(); e.stopPropagation(); setMenu({ x: e.clientX, y: e.clientY, items: list }) }
+
   const open = async (body: object) => {
     setBusy(true)
-    try { location.hash = (await api<Meta>('POST', 'problems', body)).id } catch (e) { notify(message(e)); setBusy(false) }
+    // Made while looking inside a folder, it goes in that folder.
+    try { location.hash = (await api<Meta>('POST', 'problems', { ...body, ...(here ? { place: here.id } : {}) })).id } catch (e) { notify(message(e)); setBusy(false) }
   }
   const openReady = async (f: string) => { try { location.hash = (await api<Meta>('POST', `lessons/${f}`)).id } catch (e) { notify(message(e)) } }
   const start = (kind: Meta['kind']) => {
@@ -124,6 +249,9 @@ export function Home({ items, tools, notify, remove }: { items: Item[] | null; t
       const mod = e.ctrlKey || e.metaKey, k = e.code
       if (mod && !e.altKey && e.key.toLowerCase() === 'k') { e.preventDefault(); setChoosing(false); return setPalette(true) }
       if (document.querySelector('dialog[open]')) return
+      // Esc leaves the folder, unless it is clearing the search or closing a menu first.
+      const t = e.target as HTMLElement
+      if (e.key === 'Escape' && !t.closest?.('.menu, .folder-name') && !(t instanceof HTMLInputElement && t.value)) { setInsideUp(); return }
       if ((e.altKey || mod) && !e.shiftKey && k === 'KeyN') { e.preventDefault(); setChoosing(true) }
       else if ((e.altKey || mod) && !e.shiftKey && k === 'KeyO') { e.preventDefault(); file.current!.click() }
       else if (e.altKey && !mod && k === 'KeyL') { e.preventDefault(); setLibrary('folder') }
@@ -138,23 +266,37 @@ export function Home({ items, tools, notify, remove }: { items: Item[] | null; t
     { group: 'Import', icon: 'open', label: 'Import a lesson file', hint: `${ALT} O`, run: () => file.current!.click() },
     { group: 'Import', icon: 'library', label: 'Import your code library', hint: `${ALT} L`, run: () => setLibrary('folder') },
     { group: 'Import', icon: 'library', label: 'Browse the library', run: () => setLibrary('browse') },
+    { group: 'Folders', icon: 'folder', label: 'New folder', hint: `${ALT} N, F`, run: () => void newFolder() },
+    ...(here ? [{ group: 'Folders', icon: 'back', label: `Up to ${nameOfFolder(parentOf(here))}`, hint: 'Esc', run: () => setInside(parentOf(here)) }, { group: 'Folders', icon: 'home', label: 'Back to Home', run: () => setInside(null) }] satisfies Action[] : []),
+    ...targets(new Set(inside ? [inside] : [])).map((t): Action => ({ group: 'Folders', icon: 'folder', label: `Open ${t.label}`, run: () => setInside(t.id) })),
     ...openActions(items ?? [], '').filter(a => a.icon !== 'home'),
   ]
 
   const name = q.trim()
   const words = name.toLowerCase().split(/\s+/).filter(Boolean)
   const hit = (...s: string[]) => words.every(w => s.join(' ').toLowerCase().includes(w))
-  const found = (items ?? []).filter(p => hit(p.name, p.group))
+  // A search looks everywhere; otherwise you see what is in the folder you are in, or at the top.
+  const found = (items ?? []).filter(p => (name ? hit(p.name, p.group, pathName(folderOf(p))) : folderOf(p) === (here?.id ?? null)))
   const shown = found.filter(p => tab === 'all' || p.kind === tab)
-  const included = ready.filter(r => (tab === 'all' || tab === 'lesson') && hit(r.name, r.about) && !items?.some(p => p.kind === 'lesson' && p.name === r.name))
+  /** What a folder shows: its folders first, then what is directly in it. With a tab picked, only folders that hold that kind, at any depth. */
+  const holds = (f: Folder) => tab === 'all' || (items ?? []).some(p => p.kind === tab && within(f.id).has(folderOf(p) ?? ''))
+  const ofKind = (f: Folder) => (items ?? []).filter(p => folderOf(p) === f.id && (tab === 'all' || p.kind === tab))
+  const subsOf = (f: Folder) => folders.filter(x => parentOf(x) === f.id && holds(x))
+  const minis = (f: Folder): Mini[] => [...subsOf(f).map(x => ({ key: x.id, folder: x.name })), ...ofKind(f).map(p => ({ key: p.id, preview: p.preview }))]
+  const shownFolders = folders.filter(f => (name ? hit(f.name) : parentOf(f) === (here?.id ?? null) && holds(f)))
+  const included = here ? [] : ready.filter(r => (tab === 'all' || tab === 'lesson') && hit(r.name, r.about) && !items?.some(p => p.kind === 'lesson' && p.name === r.name))
   const below = included.length > 0
   const nothing = name ? `Nothing here matches “${name}”.`
+    : here ? 'This folder is empty. Drag things onto it, or right-click one and pick Move to. Folders can go in folders too.'
     : tab === 'board' ? `No boards yet. Press New below, or ${ALT}+N then B, to draw something.`
     : tab === 'lesson' ? `No lessons of your own yet. Press New below, or ${ALT}+N then L${below ? ', or open one that comes with Heapstr' : ''}.`
     : tab === 'problem' ? `No problems yet. Paste one anywhere on this page, or press ${ALT}+N then P to start with an empty one.`
     : 'Paste a problem and you get its statement, its tests, your code and a whiteboard in one window. Boards and lessons start from a blank page.'
   return (
-    <main className={`home${over ? ' over' : ''}`}
+    <main className={`home${over ? ' over' : ''}`} onContextMenu={e => {
+      if ((e.target as HTMLElement).closest('input, textarea, a, .card, .menu, .home-dock, .home-head')) return
+      openMenu(e, [{ label: 'New folder', icon: 'folder', run: () => void newFolder() }, ...(here ? [{ label: `Up to ${nameOfFolder(parentOf(here))}`, icon: 'back', run: () => setInside(parentOf(here)) }] satisfies MenuItem[] : [])])
+    }}
       onDragOver={e => { if (e.dataTransfer.types.includes('Files')) { e.preventDefault(); setOver(true) } }}
       onDragLeave={e => { if (!e.currentTarget.contains(e.relatedTarget as Element | null)) setOver(false) }}
       onDrop={e => { e.preventDefault(); setOver(false); void importFile(e.dataTransfer.files[0]) }}>
@@ -179,6 +321,23 @@ export function Home({ items, tools, notify, remove }: { items: Item[] | null; t
       {tools && !tools.length && (
         <p className="no-tools" role="alert"><Icon name="code" size={17} /><span>No compilers found, so code can't run yet. Install GCC, Python, .NET or a JDK, then restart Heapstr.</span><button className="link" onClick={() => openHelp('settings')}>Languages</button></p>
       )}
+      {here && !name && (
+        <nav className="crumbs" aria-label="Where you are">
+          {[null, ...pathTo(here.id).slice(0, -1).map(f => f.id)].map(id => (
+            <span key={id ?? 'home'} className="crumb">
+              <button className={dropOn === `path:${id}` ? 'drop' : ''} onClick={() => setInside(id)}
+                onDragOver={e => { if (dragged(e.dataTransfer)) { e.preventDefault(); setDropOn(`path:${id}`) } }} onDragLeave={() => setDropOn(null)}
+                onDrop={e => { const what = dropped(e.dataTransfer); setDropOn(null); if (what) { e.preventDefault(); drop(what, id) } }}>
+                {id ? <><Icon name="folder" size={15} />{nameOfFolder(id)}</> : <><Icon name="home" size={16} />Home</>}
+              </button>
+              <span aria-hidden="true">›</span>
+            </span>
+          ))}
+          {editing === here.id
+            ? <input className="folder-name" autoFocus defaultValue={here.name} aria-label="Folder name" maxLength={60} onFocus={e => e.target.select()} onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur(); if (e.key === 'Escape') { e.currentTarget.value = ''; e.currentTarget.blur() } }} onBlur={e => void renameFolder(here.id, e.target.value.trim() || null)} />
+            : <strong onDoubleClick={() => setEditing(here.id)} title="Double-click to rename"><Icon name="folder" size={17} />{here.name}</strong>}
+        </nav>
+      )}
       <div className="home-bar">
         <div className="tabs-text" role="group" aria-label="Show">
           {TABS.map(([t, label]) => {
@@ -189,14 +348,19 @@ export function Home({ items, tools, notify, remove }: { items: Item[] | null; t
         <input ref={file} type="file" accept=".json,application/json" hidden onChange={e => { void importFile(e.target.files?.[0]); e.target.value = '' }} />
       </div>
 
-      {items && !shown.length && <p className="nothing">{nothing}</p>}
-      {shown.length > 0 && (
-        <ul className="cards">{shown.map(p => (
-          <li key={p.id}>
-            <a href={`#${p.id}`}>
+      {items && !shown.length && !shownFolders.length && <p className="nothing">{nothing}</p>}
+      {(shown.length > 0 || shownFolders.length > 0) && (
+        <ul className="cards">{shownFolders.map(f => (
+          <FolderCard key={f.id} f={f} inside={minis(f)} count={minis(f).length} editing={editing === f.id} dropping={dropOn === f.id}
+            open={() => { setQ(''); setInside(f.id) }} startRename={() => setEditing(f.id)} rename={n => void renameFolder(f.id, n)}
+            onDrop={what => { setDropOn(null); drop(what, f.id) }} onDragOver={() => setDropOn(f.id)} onDragLeave={() => setDropOn(d => (d === f.id ? null : d))}
+            onMenu={e => openMenu(e, folderMenu(f))} />
+        ))}{shown.map(p => (
+          <li key={p.id} onContextMenu={e => openMenu(e, itemMenu(p))}>
+            <a href={`#${p.id}`} draggable onDragStart={e => { e.dataTransfer.setData(DRAG, p.id); e.dataTransfer.effectAllowed = 'move' }}>
               <Thumb p={p.preview} />
               <strong><Icon name={KIND_ICON[p.kind]} size={15} /><span>{p.name || 'Untitled'}</span></strong>
-              <small>{ago(p.updated)}{p.kind === 'problem' && p.group && ` · ${p.group}`}</small>
+              <small>{ago(p.updated)}{p.kind === 'problem' && p.group && ` · ${p.group}`}{name && folderOf(p) && ` · in ${pathName(folderOf(p))}`}</small>
             </a>
             <button className="bin" aria-label={`Delete ${p.name || 'Untitled'}`} title="Delete" onClick={() => remove(p.id, p.name || 'Untitled')}><Icon name="trash" size={16} /></button>
           </li>
@@ -213,7 +377,7 @@ export function Home({ items, tools, notify, remove }: { items: Item[] | null; t
 
       </div>
       <div className="home-dock">
-        {choosing && <NewMenu pick={k => { setChoosing(false); start(k) }} close={() => setChoosing(false)} />}
+        {choosing && <NewMenu pick={k => { setChoosing(false); start(k) }} folder={() => { setChoosing(false); void newFolder() }} close={() => setChoosing(false)} />}
         <Dock label="Start something">
           <Orb icon="plus" label="New" hint={`${ALT} N`} text tint disabled={busy} expanded={choosing} onClick={() => setChoosing(!choosing)} />
           <Orb icon="open" label="Import lesson" hint={`${ALT} O`} text tint onClick={() => file.current!.click()} />
@@ -222,6 +386,7 @@ export function Home({ items, tools, notify, remove }: { items: Item[] | null; t
       </div>
       {library && <Library lang="cpp" addFolder={library === 'folder'} onClose={() => setLibrary(false)} />}
       {palette && <Palette actions={actions} onClose={() => setPalette(false)} />}
+      {menu && <HomeMenu at={menu} items={menu.items} close={() => setMenu(null)} />}
     </main>
   )
 }

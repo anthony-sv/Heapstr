@@ -31,10 +31,14 @@ export type Meta = {
   /** the solutions in the order shown; just the first one when absent */
   solutions?: Solution[]
   timer?: Timer
+  /** the folder it is shown in on the home screen; at the top when absent */
+  place?: string
   created: string
   /** false for a lesson from someone else's file, until you allow its code to run */
   trusted?: boolean
 }
+/** A folder on the home screen. Only a way of showing things: their files stay where they are. */
+export type Folder = { id: string; name: string; /** the folder it is in; at the top when absent */ parent?: string }
 /** An entry on the home screen. */
 export type Item = Meta & { updated: number; preview: Preview }
 export type Problem = Meta & { tests: Test[]; code: Record<Slot, Partial<Record<Lang, string>>>; board: unknown; statement: string; lesson: Lesson | null }

@@ -134,6 +134,13 @@ async function api(req: IncomingMessage, res: ServerResponse, path: string) {
       try { return json(res, { src: store.saveImage(bytes) }, 201) } catch (e) { throw new Bad(400, (e as Error).message) }
     }
   }
+  if (a === 'folders') {
+    if (!id && is('GET')) return json(res, store.readFolders())
+    if (!id && is('POST')) { const b = await body(req); return json(res, store.makeFolder(b.name, b.parent), 201) }
+    if (id && is('PATCH')) return json(res, store.changeFolder(id, await body(req)))
+    if (id === 'restore' && is('POST')) return json(res, store.restoreFolders((await body(req)).folders))
+    if (id && is('DELETE')) return json(res, store.deleteFolder(id, new URL(req.url!, 'http://x').searchParams.has('everything')))
+  }
   if (a === 'trash' && id && is('POST')) return json(res, store.restore(id))
   if (a === 'problems') {
     if (!id) {

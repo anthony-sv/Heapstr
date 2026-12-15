@@ -83,6 +83,7 @@ So far it has only been tested on Windows 11. It should work on macOS and Linux;
 | | |
 | --- | --- |
 | Alt+N | On the home screen: new problem, board or lesson (then P, B or L). Ctrl+N belongs to the browser |
+| Right-click, or drag | On the home screen: make folders, folders inside folders, and drag problems, boards and lessons into them (or onto a step of the path at the top to move them back out). Folders only group things; the files stay put |
 | Alt+O, Alt+L | On the home screen: import a lesson file, or your own code library |
 | Ctrl+Enter | Run |
 | Ctrl+Shift+Enter | Stress test |

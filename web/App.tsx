@@ -106,7 +106,7 @@ export function App() {
 
   return (
     <>
-      {id ? <Opened key={id} id={id} tools={tools} problems={problems ?? []} notify={notify} remove={remove} /> : <Home items={problems} notify={notify} tools={tools} remove={remove} />}
+      {id ? <Opened key={id} id={id} tools={tools} problems={problems ?? []} notify={notify} remove={remove} /> : <Home items={problems} notify={notify} tools={tools} remove={remove} refresh={refresh} />}
       <Help />
       {toast && (
         <div className="toast" role="status">

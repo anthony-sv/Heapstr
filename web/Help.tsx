@@ -20,7 +20,10 @@ const KEYS: [string, [string, string][]][] = [
     ['?', 'This help'],
   ]],
   ['Home', [
-    ['Alt N', 'New: then P for a problem, B for a board, L for a lesson'],
+    ['Alt N', 'New: then P for a problem, B for a board, L for a lesson, F for a folder'],
+    ['Right-click', 'New folder, or move something into one'],
+    ['Drag a card or folder', 'Onto a folder to put it in, or onto a step of the path at the top to move it there'],
+    ['Esc', 'Up one folder'],
     ['Alt O', 'Import a lesson file'],
     ['Alt L', 'Import your own code library'],
     ['Mod V', 'Paste a problem from anywhere on the page'],
