@@ -31,7 +31,7 @@ test('a problem keeps several solutions, each in its own files and language', ()
   assert.equal(s.readMeta(m.id).solutions?.length, 2)
   assert.equal((s.readMeta(m.id).toolchain as Record<string, string>)['../evil'], undefined)
   s.deleteCode(m.id, 'solution-2')
-  assert.ok(!existsSync(join(root, m.id, 'solution-2.py')))
+  assert.ok(!existsSync(join(root, 'problems', m.id, 'solution-2.py')))
   assert.throws(() => s.deleteCode(m.id, 'solution'))
 })
 

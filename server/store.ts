@@ -1,6 +1,6 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, watch, writeFileSync } from 'node:fs'
 import { createHash } from 'node:crypto'
-import { join, resolve } from 'node:path'
+import { basename, dirname, join, resolve } from 'node:path'
 import { isSlot, isSolution } from '../shared/types.ts'
 import type { Item, Lang, Meta, Problem, Slot, Solution, Test } from '../shared/types.ts'
 import { cleanUrl, judgeOf, problemKey } from '../shared/links.ts'
@@ -12,6 +12,7 @@ import { inferShape } from '../shared/shape.ts'
 
 // Each problem is a plain folder, so it works with any editor and with git:
 //   problem.json, statement.md, board.json, solution.cpp, brute.py, tests/01.in, tests/01.out
+// Problems, boards and lessons each have a folder of their own: workspace/problems/<id> and so on.
 
 export const ROOT = resolve(process.env.HEAPSTR_WORKSPACE ?? 'workspace')
 export const LANGS: Lang[] = ['cpp', 'python', 'csharp', 'java']
@@ -24,9 +25,46 @@ export class NotFound extends Error {}
 const moved = new Map<string, string>()
 const TRASH = join(ROOT, '.trash')
 
+export const KIND_DIRS: Record<Meta['kind'], string> = { problem: 'problems', board: 'boards', lesson: 'lessons' }
+const ID = /^[a-z0-9][a-z0-9-]{0,80}$/
+/** Where each one's folder is, by id. */
+const where = new Map<string, string>()
+const isItem = (dir: string) => existsSync(join(dir, 'problem.json'))
+const kindIn = (dir: string): Meta['kind'] => {
+  try { const k = JSON.parse(readFileSync(join(dir, 'problem.json'), 'utf8')).kind; return k === 'board' || k === 'lesson' ? k : 'problem' } catch { return 'problem' }
+}
+/** Into the folder for its kind, unless another program has it open; then it stays, and is found where it is. */
+function settle(id: string, from: string): string {
+  const to = join(ROOT, KIND_DIRS[kindIn(from)], id)
+  if (to === from || existsSync(to) || elsewhere.has(id)) return from
+  try { mkdirSync(dirname(to), { recursive: true }); renameSync(from, to); return to } catch { return from }
+}
+/**
+ * Finds every folder. Older workspaces kept them all at the top, and a board that became a
+ * problem may still be among the boards: those move to where they belong.
+ */
+export function scan() {
+  where.clear()
+  if (!existsSync(ROOT)) return
+  const kinds = new Set(Object.values(KIND_DIRS))
+  for (const d of readdirSync(ROOT, { withFileTypes: true })) {
+    const dir = join(ROOT, d.name)
+    if (d.isDirectory() && ID.test(d.name) && isItem(dir) && !kinds.has(d.name)) where.set(d.name, settle(d.name, dir))
+  }
+  for (const k of kinds) {
+    const base = join(ROOT, k)
+    if (!existsSync(base)) continue
+    for (const d of readdirSync(base, { withFileTypes: true })) {
+      const dir = join(base, d.name)
+      if (d.isDirectory() && ID.test(d.name) && isItem(dir) && !where.has(d.name)) where.set(d.name, settle(d.name, dir))
+    }
+  }
+}
 const dirOf = (id: string) => {
-  if (!/^[a-z0-9][a-z0-9-]{0,80}$/.test(id)) throw new NotFound('No such problem')
-  return join(ROOT, moved.get(id) ?? id)
+  if (!ID.test(id)) throw new NotFound('No such problem')
+  const real = moved.get(id) ?? id
+  if (!where.has(real)) scan()
+  return where.get(real) ?? join(ROOT, KIND_DIRS.problem, real)
 }
 const write = (path: string, data: string) => {
   writeFileSync(path + '.tmp', data)
@@ -46,9 +84,9 @@ export function readMeta(id: string): Meta {
 }
 
 export function list(): Meta[] {
-  if (!existsSync(ROOT)) return []
-  return readdirSync(ROOT, { withFileTypes: true }).filter(d => d.isDirectory()).flatMap(d => {
-    try { return [readMeta(d.name)] } catch { return [] }
+  scan()
+  return [...where.keys()].flatMap(id => {
+    try { return [readMeta(id)] } catch { return [] }
   }).sort((a, b) => b.created.localeCompare(a.created))
 }
 
@@ -60,6 +98,7 @@ export function patchMeta(id: string, patch: Partial<Omit<Meta, 'toolchain' | 't
     const v = patch[k]
     if (typeof v === 'number' && v > 0 && v <= 60_000) meta[k] = v
   }
+  const was = meta.kind
   if (patch.kind === 'problem' || patch.kind === 'board' || patch.kind === 'lesson') meta.kind = patch.kind
   if (typeof patch.trusted === 'boolean') meta.trusted = patch.trusted
   if (patch.checker === 'tokens' || patch.checker === 'float' || patch.checker === 'custom') meta.checker = patch.checker
@@ -74,6 +113,8 @@ export function patchMeta(id: string, patch: Partial<Omit<Meta, 'toolchain' | 't
   else if (t && Number.isFinite(t.ms) && t.ms >= 0 && (t.since === undefined || Number.isFinite(t.since))) meta.timer = { ms: Math.round(t.ms), ...(t.since === undefined ? {} : { since: Math.round(t.since) }) }
   const { id: _, ...rest } = meta // keeps `folder` too
   write(join(dirOf(id), 'problem.json'), JSON.stringify(rest, null, 2))
+  // A board turned into a problem moves to the problems.
+  if (meta.kind !== was) where.set(meta.id, settle(meta.id, dirOf(meta.id)))
   return meta
 }
 
@@ -140,7 +181,7 @@ export function openElsewhere(id: string, slot: Slot, lang: Lang, starter: strin
   return { dir: dirOf(real), file: join(dirOf(real), `${slot}.${EXT[lang]}`) }
 }
 
-const CODE_FILE = new RegExp(`^([a-z0-9][a-z0-9-]*)[\\\\/](solution-\\d+|${SLOTS.join('|')})\\.(${Object.values(EXT).join('|')})$`)
+const CODE_FILE = new RegExp(`^(?:(?:${Object.values(KIND_DIRS).join('|')})[\\\\/])?([a-z0-9][a-z0-9-]*)[\\\\/](solution-\\d+|${SLOTS.join('|')})\\.(${Object.values(EXT).join('|')})$`)
 /** Reports code saved by anything other than Heapstr. */
 export function watchCode(on: (e: { id: string; slot: Slot; lang: Lang }) => void) {
   mkdirSync(ROOT, { recursive: true })
@@ -183,6 +224,33 @@ export function imageFile(name: string): { file: string; type: string } | null {
   const file = m && join(IMAGES, name)
   return file && existsSync(file) ? { file, type: IMAGE_TYPES[m[1] as keyof typeof IMAGE_TYPES] } : null
 }
+/**
+ * Removes pictures that no board or lesson uses any more, the trash included, so undoing a delete
+ * still has them. One has to stay unused for `grace` first: a board's own undo can still bring it back.
+ */
+const unusedSince = new Map<string, number>()
+export function sweepImages(grace = 30 * 60_000, now = Date.now()): string[] {
+  if (!existsSync(IMAGES)) return []
+  const used = new Set<string>()
+  const look = (dir: string) => {
+    for (const f of ['board.json', 'lesson.json']) {
+      try { for (const m of readFileSync(join(dir, f), 'utf8').matchAll(/\/api\/images\/([a-f0-9]{24}\.(?:png|jpg|gif|webp))/g)) used.add(m[1]!) } catch { /* not there */ }
+    }
+  }
+  scan()
+  for (const dir of where.values()) look(dir)
+  if (existsSync(TRASH)) for (const d of readdirSync(TRASH)) look(join(TRASH, d))
+  const gone: string[] = []
+  for (const name of readdirSync(IMAGES)) {
+    if (used.has(name)) { unusedSince.delete(name); continue }
+    const since = unusedSince.get(name) ?? now
+    unusedSince.set(name, since)
+    if (now - since < grace) continue
+    try { rmSync(join(IMAGES, name), { force: true }); unusedSince.delete(name); gone.push(name) } catch { /* in use: next time */ }
+  }
+  return gone
+}
+
 /** Pictures carried inside a file (a lesson someone sent) are kept like the rest, so the board stays small. */
 function keepImages<T>(board: T): T {
   const objs = (board as { objs?: unknown } | null)?.objs
@@ -270,7 +338,8 @@ const slugOf = (name: string) => name.toLowerCase().normalize('NFKD').replace(/[
 function freeId(slug: string, self?: string) {
   for (let i = 1; ; i++) {
     const id = i === 1 ? slug : `${slug}-${i}`
-    if (id === self || (!existsSync(join(ROOT, id)) && (!moved.has(id) || moved.get(id) === self))) return id
+    const free = !where.has(id) && !existsSync(join(ROOT, id)) && Object.values(KIND_DIRS).every(k => !existsSync(join(ROOT, k, id)))
+    if (id === self || (free && (!moved.has(id) || moved.get(id) === self))) return id
   }
 }
 const move = (from: string, to: string) => {
@@ -287,12 +356,14 @@ export function tidyFolders() {
     if (!auto || !m.name.trim() || elsewhere.has(m.id)) continue
     const slug = slugOf(m.name)
     if (m.id === slug || (m.id.startsWith(`${slug}-`) && /^\d+$/.test(m.id.slice(slug.length + 1)))) continue
-    const id = freeId(slug, m.id)
-    try { move(join(ROOT, m.id), join(ROOT, id)) } catch { continue /* open elsewhere: try again next time */ }
+    const id = freeId(slug, m.id), from = dirOf(m.id), to = join(dirname(from), id)
+    try { move(from, to) } catch { continue /* open elsewhere: try again next time */ }
+    where.delete(m.id)
+    where.set(id, to)
     moved.delete(id)
     for (const [k, v] of moved) if (v === m.id) moved.set(k, id)
     moved.set(m.id, id)
-    const p = join(ROOT, id, 'problem.json')
+    const p = join(to, 'problem.json')
     write(p, JSON.stringify({ ...JSON.parse(readFileSync(p, 'utf8')), folder: id }, null, 2))
   }
 }
@@ -309,6 +380,7 @@ export function discardIfEmpty(id: string): boolean {
     return false
   }
   rmSync(dir, { recursive: true })
+  where.delete(meta.id)
   return true
 }
 
@@ -317,13 +389,16 @@ export function trash(id: string): string {
   const real = readMeta(id).id
   const key = `${real}~${Date.now()}`
   mkdirSync(TRASH, { recursive: true })
-  move(join(ROOT, real), join(TRASH, key))
+  move(dirOf(real), join(TRASH, key))
+  where.delete(real)
   return key
 }
 export function restore(key: string): Meta {
   if (!/^[a-z0-9-]+~\d+$/.test(key) || !existsSync(join(TRASH, key))) throw new NotFound('That problem is no longer in the trash')
-  const id = freeId(key.split('~')[0]!)
-  move(join(TRASH, key), join(ROOT, id))
+  const id = freeId(key.split('~')[0]!), from = join(TRASH, key), to = join(ROOT, KIND_DIRS[kindIn(from)], id)
+  mkdirSync(dirname(to), { recursive: true })
+  move(from, to)
+  where.set(id, to)
   return readMeta(id)
 }
 
@@ -343,8 +418,10 @@ export function create(p: NewProblem): Meta {
   }
   const name = (p.name ?? '').trim() || 'Untitled'
   const id = freeId(slugOf(name))
-  mkdirSync(join(ROOT, id, 'tests'), { recursive: true })
-  write(join(ROOT, id, 'problem.json'), JSON.stringify({ ...DEFAULTS, created: new Date().toISOString(), folder: id }, null, 2))
+  const kind = p.kind === 'board' || p.kind === 'lesson' ? p.kind : 'problem', dir = join(ROOT, KIND_DIRS[kind], id)
+  mkdirSync(join(dir, 'tests'), { recursive: true })
+  where.set(id, dir)
+  write(join(dir, 'problem.json'), JSON.stringify({ ...DEFAULTS, created: new Date().toISOString(), folder: id }, null, 2))
   const tests = (p.tests ?? []).filter(t => typeof t?.input === 'string' && typeof t?.output === 'string')
   for (const t of tests) writeTest(id, { input: t.input, output: t.output })
   if (p.lesson) writeLesson(id, p.lesson)

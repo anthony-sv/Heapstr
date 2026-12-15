@@ -257,6 +257,11 @@ server.listen(PORT, '127.0.0.1', () => {
 })
 importer.listen(IMPORT_PORT, '127.0.0.1')
 // Code saved in another editor shows up here at once.
+// Older workspaces kept everything at the top; this sorts them into problems, boards and lessons.
+store.scan()
+// Unused pictures: at once on start, when no page can still undo, then after a while.
+try { store.sweepImages(0) } catch (e) { console.warn(`Couldn't tidy pictures: ${(e as Error).message}`) }
+setInterval(() => { try { store.sweepImages() } catch { /* next time */ } }, 10 * 60_000).unref()
 try { store.watchCode(e => broadcast({ type: 'code', ...e })) } catch (e) { console.warn(`Changes from other editors show up only when you come back to the window: ${(e as Error).message}`) }
 
 let closing = false

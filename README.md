@@ -124,7 +124,7 @@ graph n m w
 
 ## Your files
 
-Each problem is a folder in `workspace/` containing ordinary files such as `solution.cpp`, `statement.md` and `tests/01.in`, so you can keep using your own editor. The **VS Code** button opens the folder there. Whenever you save a solution in another editor, the tests run in Heapstr. Git ignores that folder. Deleted problems move to `workspace/.trash`.
+Each problem is a folder in `workspace/problems/` containing ordinary files such as `solution.cpp`, `statement.md` and `tests/01.in`, so you can keep using your own editor. Boards and lessons are in `workspace/boards/` and `workspace/lessons/`, and pictures in `workspace/_images/`, where those no board or lesson uses any more are removed after half an hour. The **VS Code** button opens the folder there. Whenever you save a solution in another editor, the tests run in Heapstr. Git ignores that folder. Deleted problems move to `workspace/.trash`.
 
 | Variable | Default | |
 | --- | --- | --- |

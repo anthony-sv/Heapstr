@@ -426,9 +426,12 @@ function Workspace({ id, tools, problems, notify, remove, converted }: OpenProps
   const removeTest = async (tid: string) => {
     try {
       await saver.flush()
+      const gone = latest.current?.tests.find(x => x.id === tid), n = (latest.current?.tests.findIndex(x => x.id === tid) ?? 0) + 1
       await api('DELETE', `${path}/tests/${tid}`)
       setP(q => q && { ...q, tests: q.tests.filter(x => x.id !== tid) })
       setResults(({ [tid]: _, ...rest }) => rest)
+      // It comes back as the last test, with what it had.
+      if (gone) notify(`Deleted test ${n}.`, { label: 'Undo', run: () => void addTest({ input: gone.input, output: gone.output, ...(gone.note ? { note: gone.note } : {}) }) })
     } catch (e) { notify(message(e)) }
   }
   const setLink = (raw: string) => {

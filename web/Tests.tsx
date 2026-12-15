@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { Icon } from './icons.tsx'
 import type { Preset } from '../shared/generate.ts'
 import type { RunResult, StressEvent, Test } from '../shared/types.ts'
 
@@ -83,7 +84,8 @@ export function Tests({ tests, results, selected, select, save, add, remove, sho
             {onStep && t.input.length <= 2000 && <button title="Watch your code run on this test, line by line, on the board" onClick={() => onStep(t)}>Step through</button>}
             <button onClick={() => show(t)}>Show on board</button>
             {!t.output.trim() && canFill && <button disabled={busy} onClick={() => fill(t)}>Answer from brute force</button>}
-            <button onClick={() => remove(t.id)}>Delete</button>
+            <i className="row-gap" />
+            <button className="danger-icon" aria-label={`Delete test ${tests.indexOf(t) + 1}`} title="Delete this test" onClick={() => remove(t.id)}><Icon name="trash" size={16} /></button>
           </div>
           <div className="io">
             <Field label="Input">{t.input.length > BIG ? <Big text={t.input} /> : <textarea spellCheck={false} aria-label="Input" value={t.input} onChange={e => save({ ...t, input: e.target.value })} />}</Field>

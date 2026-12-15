@@ -772,3 +772,10 @@ body:has(.new-menu) .help-button { display: none; }
 /* The input format, read back in words */
 .reads { margin: 0; padding: 0 0 0 20px; color: var(--muted); line-height: 1.5; }
 .reads li::marker { color: var(--faint); font-size: 12px; }
+
+/* Powers of ten, such as 10¹⁸ */
+sup { font-size: .68em; line-height: 0; vertical-align: .5em; margin-left: .04em; font-variant-numeric: lining-nums; }
+/* Deleting a test: away from the other buttons, and red only when pointed at */
+.row-gap { width: 1px; height: 20px; margin: 0 2px; background: var(--line); }
+.danger-icon { padding: 5px 8px; color: var(--muted); }
+.danger-icon:hover:not(:disabled) { color: var(--bad); border-color: color-mix(in srgb, var(--bad) 55%, transparent); }

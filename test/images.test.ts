@@ -52,6 +52,6 @@ test('a picture is kept once, under a name from what is in it', () => {
 test('pictures inside a lesson file are kept like the rest', () => {
   const data = `data:image/png;base64,${Buffer.from(PNG).toString('base64')}`
   const m = s.create({ kind: 'lesson', name: 'Memes', lesson: { pages: [{ id: 'a', type: 'board', title: 'One', board: { objs: [{ id: 'p', type: 'image', x: 0, y: 0, w: 10, h: 10, src: data }], view: { x: 0, y: 0, z: 1 } } }] } })
-  const saved = JSON.parse(readFileSync(join(root, m.id, 'lesson.json'), 'utf8'))
+  const saved = JSON.parse(readFileSync(join(root, 'lessons', m.id, 'lesson.json'), 'utf8'))
   assert.match(saved.pages[0].board.objs[0].src, /^\/api\/images\/[a-f0-9]{24}\.png$/)
 })

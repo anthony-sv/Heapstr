@@ -19,6 +19,10 @@ const COMPARE: Record<Meta['checker'], string> = {
   custom: 'For problems that accept several answers. You write a small program, in the Checker tab, that decides whether an answer is right.',
 }
 
+/** Big numbers come as 10¹⁸; drawn as real superscripts, since the interface font has no superscript digits. */
+const SUPS = '⁰¹²³⁴⁵⁶⁷⁸⁹'
+export const Powers = ({ text }: { text: string }) => <>{text.split(/([⁰¹²³⁴⁵⁶⁷⁸⁹]+)/).map((part, i) => (i % 2 ? <sup key={i}>{[...part].map(c => SUPS.indexOf(c)).join('')}</sup> : part))}</>
+
 const time = (s: number) => (s < 0.001 ? '<1 ms' : s < 1 ? `${Math.round(s * 1000)} ms` : s < 100 ? `${s.toFixed(1)} s` : s < 86400 ? `${Math.round(s / 60)} min` : s < 3e9 ? `${Math.round(s / 86400)} days` : 'forever')
 
 /** What the constraints imply, shown where you are already looking. */
@@ -29,19 +33,19 @@ export function ContextStrip({ p, u, lang, open, setOpen }: { p: Problem; u: Und
     <div className="strip">
       <button className={`setup${open ? ' on' : ''}`} aria-expanded={open} onClick={() => setOpen(!open)}>{p.constraints.trim() ? 'Constraints' : 'Add constraints'}</button>
       {!p.constraints.trim() && <span className="quiet">Paste them to get complexity hints and test generators.</span>}
-      {a.sizes.map(s => <span key={s.name} className="size">{s.summed && 'Σ'}{s.name} ≤ {pretty(s.max)}</span>)}
+      {a.sizes.map(s => <span key={s.name} className="size">{s.summed && 'Σ'}{s.name} ≤ <Powers text={pretty(s.max)} /></span>)}
       {a.main && a.target && (
         <div className="pop-anchor">
           <button className="target" aria-expanded={table} onClick={() => setTable(!table)}>{a.target} or faster</button>
           {table && (
             <div className="pop complexity">
-              <p>Estimated time at {a.main.name} = {pretty(a.main.max)}, against a {p.timeLimit / 1000} s limit</p>
+              <p>Estimated time at {a.main.name} = <Powers text={pretty(a.main.max)} />, against a {p.timeLimit / 1000} s limit</p>
               <table><tbody>{fits(a.main.max, p.timeLimit, lang).map(f => <tr key={f.label} data-v={f.verdict}><td>{f.label}</td><td>{time(f.seconds)}</td><td>{f.verdict}</td></tr>)}</tbody></table>
             </div>
           )}
         </div>
       )}
-      {a.warnings.map(w => <span key={w.title} className="warn" tabIndex={0}>{w.title}<span className="tip" role="tooltip">{w.detail}</span></span>)}
+      {a.warnings.map(w => <span key={w.title} className="warn" tabIndex={0}><Powers text={w.title} /><span className="tip" role="tooltip"><Powers text={w.detail} /></span></span>)}
     </div>
   )
 }

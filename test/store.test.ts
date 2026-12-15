@@ -1,6 +1,6 @@
 import test, { after } from 'node:test'
 import assert from 'node:assert/strict'
-import { existsSync, mkdtempSync, readdirSync, renameSync, rmSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { cleanUrl, judgeOf, problemKey } from '../shared/links.ts'
@@ -9,7 +9,8 @@ const root = mkdtempSync(join(tmpdir(), 'heapstr-store-'))
 process.env.HEAPSTR_WORKSPACE = root
 const s = await import('../server/store.ts')
 after(() => rmSync(root, { recursive: true, force: true }))
-const folders = () => readdirSync(root).filter(f => f !== '.trash').sort()
+const P = join(root, 'problems')
+const folders = () => (existsSync(P) ? readdirSync(P).sort() : [])
 
 test('folders follow the name, and old addresses keep working', () => {
   const a = s.create({ name: 'Untitled' })
@@ -31,7 +32,7 @@ test('folders follow the name, and old addresses keep working', () => {
 
 test('a folder you renamed yourself stays put', () => {
   const a = s.create({ name: 'Two Sum' })
-  renameSync(join(root, a.id), join(root, 'my-folder'))
+  renameSync(join(P, a.id), join(P, 'my-folder'))
   s.tidyFolders()
   assert.deepEqual(folders(), ['my-folder'])
   s.trash('my-folder')
@@ -41,7 +42,7 @@ test('only truly empty problems are discarded', () => {
   const a = s.create({ name: 'Nothing' })
   s.writeBoard(a.id, { objs: [], view: {} })
   assert.equal(s.discardIfEmpty(a.id), true)
-  assert.equal(existsSync(join(root, a.id)), false)
+  assert.equal(existsSync(join(P, a.id)), false)
   const touch: ((id: string) => void)[] = [
     id => s.writeCode(id, 'brute', 'python', 'x'), id => s.writeStatement(id, 'x'), id => s.writeBoard(id, { objs: [{}] }),
     id => void s.writeTest(id, { input: '', output: '' }), id => void s.patchMeta(id, { constraints: '1≤n≤5' }),
@@ -101,4 +102,43 @@ test('the home screen gets a preview and the newest first', () => {
   assert.deepEqual(by.Code!.preview, { kind: 'code', lines: ['print(1)', ''] })
   assert.equal(by.Drawn!.preview?.kind === 'board' && by.Drawn!.preview.objs.length, 1)
   assert.ok(by.Drawn!.updated >= by.Words!.updated && a.id)
+})
+
+test('older workspaces are sorted into problems, boards and lessons', () => {
+  for (const [id, kind] of [['old-problem', 'problem'], ['old-board', 'board'], ['old-lesson', 'lesson']]) {
+    mkdirSync(join(root, id, 'tests'), { recursive: true })
+    writeFileSync(join(root, id, 'problem.json'), JSON.stringify({ name: id, kind, created: '2026-01-01' }))
+  }
+  writeFileSync(join(root, 'old-problem', 'solution.cpp'), 'int main(){}')
+  s.scan()
+  assert.ok(existsSync(join(root, 'problems', 'old-problem', 'solution.cpp')))
+  assert.ok(existsSync(join(root, 'boards', 'old-board', 'problem.json')))
+  assert.ok(existsSync(join(root, 'lessons', 'old-lesson', 'problem.json')))
+  assert.ok(!existsSync(join(root, 'old-board')))
+  assert.equal(s.readCode('old-problem', 'solution', 'cpp'), 'int main(){}')
+  // A board that becomes a problem moves to the problems.
+  s.patchMeta('old-board', { kind: 'problem' })
+  assert.ok(existsSync(join(root, 'problems', 'old-board', 'problem.json')))
+  // Deleted and brought back, it lands with its kind again.
+  const key = s.trash('old-lesson')
+  assert.equal(s.restore(key).kind, 'lesson')
+  assert.ok(existsSync(join(root, 'lessons', 'old-lesson')))
+  for (const id of ['old-problem', 'old-board', 'old-lesson']) s.trash(id)
+})
+
+test('pictures nothing uses are removed, after a while', () => {
+  const pic = (b: number) => s.saveImage(Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, b]))
+  const kept = pic(1), dropped = pic(2), trashed = pic(3)
+  const name = (src: string) => src.split('/').pop()!
+  const a = s.create({ kind: 'board', name: 'With a picture' })
+  s.writeBoard(a.id, { objs: [{ id: 'p', type: 'image', x: 0, y: 0, w: 9, h: 9, src: kept }] })
+  const b = s.create({ kind: 'board', name: 'Deleted board' })
+  s.writeBoard(b.id, { objs: [{ id: 'p', type: 'image', x: 0, y: 0, w: 9, h: 9, src: trashed }] })
+  s.trash(b.id)
+  // Not yet: it might come back with an undo.
+  assert.deepEqual(s.sweepImages(30 * 60_000, 1_000), [])
+  assert.deepEqual(s.sweepImages(30 * 60_000, 1_000 + 31 * 60_000), [name(dropped)])
+  assert.ok(existsSync(join(root, '_images', name(kept))))
+  assert.ok(existsSync(join(root, '_images', name(trashed))))
+  s.trash(a.id)
 })

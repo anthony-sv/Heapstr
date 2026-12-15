@@ -55,7 +55,7 @@ test('stress testing uses your generator and needs no input format', { skip: !py
 
 test('problems made before generators existed still open', () => {
   const meta = store.create({ name: 'old one' })
-  writeFileSync(join(root, meta.id, 'problem.json'), JSON.stringify({ name: 'old one', toolchain: { solution: 'python', brute: 'python' } }))
+  writeFileSync(join(root, 'problems', meta.id, 'problem.json'), JSON.stringify({ name: 'old one', toolchain: { solution: 'python', brute: 'python' } }))
   const m = store.readMeta(meta.id)
   assert.deepEqual([m.inputs, m.toolchain.generator, m.toolchain.solution], ['format', '', 'python'])
 })
@@ -69,12 +69,12 @@ test('only code saved by other programs is reported', async () => {
     store.writeCode(meta.id, 'solution', 'cpp', 'int main(){}')
     await wait()
     assert.deepEqual(seen, [])
-    writeFileSync(join(root, meta.id, 'solution.cpp'), 'int main(){ return 0; }')
-    writeFileSync(join(root, meta.id, 'notes.txt'), 'x')
+    writeFileSync(join(root, 'problems', meta.id, 'solution.cpp'), 'int main(){ return 0; }')
+    writeFileSync(join(root, 'problems', meta.id, 'notes.txt'), 'x')
     await wait()
     assert.deepEqual(seen, ['solution.cpp'])
     // Saved again without a change, as editors do.
-    writeFileSync(join(root, meta.id, 'solution.cpp'), 'int main(){ return 0; }')
+    writeFileSync(join(root, 'problems', meta.id, 'solution.cpp'), 'int main(){ return 0; }')
     await wait()
     assert.deepEqual(seen, ['solution.cpp'])
   } finally { w.close() }
