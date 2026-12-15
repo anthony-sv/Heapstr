@@ -50,18 +50,21 @@ export function Glass({ className = '', children, ...rest }: { className?: strin
 }
 
 /** Glass with round buttons that swell as the pointer passes, like the Mac dock. */
-export function Dock({ label, className = '', children }: { label: string; className?: string; children: ReactNode }) {
+export function Dock({ label, className = '', grow = GROW, children }: { label: string; className?: string; /** how much the buttons swell */ grow?: number; children: ReactNode }) {
   const row = useRef<HTMLDivElement>(null)
-  const swell = (x: number | null) => {
-    for (const b of row.current!.querySelectorAll<HTMLElement>('.orb')) {
-      const c = b.offsetLeft + b.offsetWidth / 2
-      const near = x === null ? 0 : Math.max(0, 1 - Math.abs(x - c) / REACH)
-      b.style.setProperty('--grow', String(1 + GROW * near * near * (3 - 2 * near)))
+  const swell = (at: { x: number; y: number } | null) => {
+    const orbs = [...row.current!.querySelectorAll<HTMLElement>('.orb')].map(b => ({ b, r: b.getBoundingClientRect() }))
+    // Only the row under the pointer swells, in a dock with more than one.
+    const away = ({ r }: { r: DOMRect }) => (at ? Math.max(0, r.top - at.y, at.y - r.bottom) : 0)
+    const nearest = Math.min(...orbs.map(away))
+    for (const o of orbs) {
+      const near = at === null || away(o) > nearest + 2 ? 0 : Math.max(0, 1 - Math.abs(at.x - (o.r.left + o.r.width / 2)) / REACH)
+      o.b.style.setProperty('--grow', String(1 + grow * near * near * (3 - 2 * near)))
     }
   }
   return (
     <Glass className={`dock ${className}`} role="toolbar" aria-label={label} onPointerDown={e => e.stopPropagation()}
-      onPointerMove={e => { if (e.pointerType === 'mouse') swell(e.clientX - row.current!.getBoundingClientRect().left) }} onPointerLeave={() => swell(null)}>
+      onPointerMove={e => { if (e.pointerType === 'mouse') swell({ x: e.clientX, y: e.clientY }) }} onPointerLeave={() => swell(null)}>
       <div ref={row} className="dock-row">{children}</div>
     </Glass>
   )

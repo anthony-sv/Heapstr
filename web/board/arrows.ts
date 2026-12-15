@@ -1,4 +1,4 @@
-import { box, CELL, R } from './model.ts'
+import { box, CELL, fromLocal, R, toLocal, turnOf } from './model.ts'
 import type { ArrowObj, Hold, Obj, ShapeObj } from './model.ts'
 import { contains, edgeNear } from './shapes.ts'
 import { isStructure, partsOf } from './structures.ts'
@@ -14,6 +14,18 @@ const dist = (a: P, b: P) => Math.hypot(a[0] - b[0], a[1] - b[1])
  * takes hold, and follows from then on. `gap` keeps the tip from covering what it points at.
  */
 export function snap(p: P, objs: Obj[], size: Size = box): { at: P; hold?: Hold } {
+  // Each thing is asked in its own coordinates, as if it weren't turned or grown; the place found is turned back.
+  const turned = (o: Obj, found: { at: P; hold?: Hold }) => { const t = turnOf(o, size); return t ? { ...found, at: round(fromLocal(t, found.at)) } : found }
+  for (const o of [...objs].reverse()) {
+    if (o.type === 'arrow' || o.type === 'code') continue
+    const t = turnOf(o, size)
+    if (!t) continue
+    const one = snapPlain(toLocal(t, p), [o], size)
+    if (one.hold) return turned(o, one)
+  }
+  return snapPlain(p, objs.filter(o => !turnOf(o, size)), size)
+}
+function snapPlain(p: P, objs: Obj[], size: Size): { at: P; hold?: Hold } {
   const edge = (o: ShapeObj) => {
     const { at } = edgeNear(o, p[0], p[1])
     return { at: round(at), hold: { id: o.id, dx: at[0] - o.x, dy: at[1] - o.y, gap: 4, share: [(at[0] - o.x) / (o.w || 1), (at[1] - o.y) / (o.h || 1)] as P } }
@@ -71,6 +83,15 @@ export function follow(objs: Obj[]): Obj[] {
   const end = (o: ArrowObj, p: P, h: Hold | undefined): [P, Hold | undefined] => {
     const t = h && by.get(h.id)
     if (!h || !t) return [p, undefined]
+    const turn = turnOf(t)
+    if (!turn) return plainEnd(o, p, h, t)
+    // Worked out as if it weren't turned, then turned with it.
+    const local = toLocal(turn, [p[0] + o.x, p[1] + o.y])
+    const [q, kept] = plainEnd(o, [local[0] - o.x, local[1] - o.y], h, t)
+    const w = fromLocal(turn, [q[0] + o.x, q[1] + o.y])
+    return [round([w[0] - o.x, w[1] - o.y]), kept]
+  }
+  const plainEnd = (o: ArrowObj, p: P, h: Hold, t: Obj): [P, Hold | undefined] => {
     if (h.share && t.type === 'shape') return [round([t.x + h.share[0] * t.w - o.x, t.y + h.share[1] * t.h - o.y]), h]
     if (h.node === undefined) return [round([t.x + h.dx - o.x, t.y + h.dy - o.y]), h]
     if (isStructure(t)) {

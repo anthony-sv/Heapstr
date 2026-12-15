@@ -1,7 +1,7 @@
 import { memo } from 'react'
 import type { Preview } from '../shared/preview.ts'
 import { curveOf } from './board/arrows.ts'
-import { bounds, box, CELL, drawOrder, isErased, R } from './board/model.ts'
+import { bounds, box, CELL, drawOrder, isErased, outer, R, turnOf, turnSvg } from './board/model.ts'
 import type { Obj, StrokeObj } from './board/model.ts'
 import { outline, strokeOf, textArea } from './board/shapes.ts'
 import { arcsOf } from './board/flow.ts'
@@ -117,6 +117,7 @@ function Mini({ o }: { o: Obj }) {
         </g>
       )
     }
+    case 'image': return o.src ? <image href={o.src} x={o.x} y={o.y} width={o.w} height={o.h} preserveAspectRatio="none" /> : <rect x={o.x} y={o.y} width={o.w} height={o.h} rx={8} className="t-frame" />
     case 'vars': return <text x={o.x} y={o.y + 22} className="t-mono">{o.vars.map(([k, v]) => `${k} = ${v}`).join('   ')}</text>
     case 'text': return <text className="t-note">{noteLines(o.text).map((l, i) => <tspan key={i} x={o.x} y={o.y + 20 + i * 27} className={l.bold ? 'b' : ''}>{l.text}</tspan>)}</text>
     case 'stroke': return <>{pieces(o).map((d, i) => <path key={i} d={d} className={`t-ink${o.hl ? ' hl' : ''}`} style={{ stroke: o.hl ? markColor(o.color) : penColor(o.color) }} />)}</>
@@ -142,11 +143,11 @@ const size = (o: Obj) => {
 /** A small picture of what's inside, drawn from the real thing. */
 export const Thumb = memo(function Thumb({ p }: { p: Preview }) {
   if (p?.kind === 'board') {
-    const objs = p.objs as Obj[], b = bounds(objs, size)
+    const objs = p.objs as Obj[], b = bounds(objs, o => outer(o, size))
     if (b) {
       // Never magnify a nearly empty board, and keep the picture's 16:10 shape.
       const w = Math.max(b.w + 80, (b.h + 60) * 1.6, 420), h = w / 1.6
-      return <svg className="thumb" viewBox={`${b.x + b.w / 2 - w / 2} ${b.y + b.h / 2 - h / 2} ${w} ${h}`} aria-hidden="true">{drawOrder(objs).map(o => <Mini key={o.id} o={o} />)}</svg>
+      return <svg className="thumb" viewBox={`${b.x + b.w / 2 - w / 2} ${b.y + b.h / 2 - h / 2} ${w} ${h}`} aria-hidden="true">{drawOrder(objs).map(o => { const t = turnOf(o, size); return t ? <g key={o.id} transform={turnSvg(t)}><Mini o={o} /></g> : <Mini key={o.id} o={o} /> })}</svg>
     }
   }
   if (p?.kind === 'code') return <pre className="thumb code" aria-hidden="true">{p.lines.join('\n')}</pre>

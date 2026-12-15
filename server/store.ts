@@ -1,10 +1,11 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, watch, writeFileSync } from 'node:fs'
+import { createHash } from 'node:crypto'
 import { join, resolve } from 'node:path'
 import type { Item, Lang, Meta, Problem, Slot, Test } from '../shared/types.ts'
 import { cleanUrl, judgeOf, problemKey } from '../shared/links.ts'
 import { checkLesson } from '../shared/lesson.ts'
 import type { Lesson } from '../shared/lesson.ts'
-import { cleanObjs, glimpse, sketch } from '../shared/preview.ts'
+import { cleanObjs, DATA_IMAGE, glimpse, imageKind, IMAGE_TYPES, sketch } from '../shared/preview.ts'
 import type { Preview } from '../shared/preview.ts'
 import { inferShape } from '../shared/shape.ts'
 
@@ -145,9 +146,40 @@ export function watchCode(on: (e: { id: string; slot: Slot; lang: Lang }) => voi
   w.on('error', () => w.close())
   return w
 }
+// ---- pictures ----
+// One folder for all of them, named by what is in them, so the same picture is only kept once.
+const IMAGES = join(ROOT, '_images')
+export const MAX_IMAGE = 25 * 2 ** 20
+/** Keeps a picture and gives the address to show it from. Anything that isn't really a picture is refused. */
+export function saveImage(bytes: Uint8Array): string {
+  if (bytes.length > MAX_IMAGE) throw new NotFound('That picture is bigger than 25 MB')
+  const kind = imageKind(bytes)
+  if (!kind) throw new NotFound('Only PNG, JPEG, GIF and WebP pictures work')
+  const name = `${createHash('sha256').update(bytes).digest('hex').slice(0, 24)}.${kind}`
+  mkdirSync(IMAGES, { recursive: true })
+  const file = join(IMAGES, name)
+  if (!existsSync(file)) writeFileSync(file, bytes)
+  return `/api/images/${name}`
+}
+export function imageFile(name: string): { file: string; type: string } | null {
+  const m = /^[a-f0-9]{24}\.(png|jpg|gif|webp)$/.exec(name)
+  const file = m && join(IMAGES, name)
+  return file && existsSync(file) ? { file, type: IMAGE_TYPES[m[1] as keyof typeof IMAGE_TYPES] } : null
+}
+/** Pictures carried inside a file (a lesson someone sent) are kept like the rest, so the board stays small. */
+function keepImages<T>(board: T): T {
+  const objs = (board as { objs?: unknown } | null)?.objs
+  if (!Array.isArray(objs)) return board
+  return { ...board, objs: objs.map(o => {
+    const src = (o as { type?: string; src?: unknown })?.type === 'image' ? (o as { src: unknown }).src : null
+    if (typeof src !== 'string' || !DATA_IMAGE.test(src)) return o
+    try { return { ...o, src: saveImage(Buffer.from(src.slice(src.indexOf(',') + 1), 'base64')) } } catch { return o }
+  }) }
+}
+
 export function writeBoard(id: string, board: unknown) {
   readMeta(id)
-  write(join(dirOf(id), 'board.json'), JSON.stringify(board))
+  write(join(dirOf(id), 'board.json'), JSON.stringify(keepImages(board)))
 }
 
 export function writeStatement(id: string, text: string) {
@@ -159,7 +191,8 @@ export function writeLesson(id: string, lesson: unknown) {
   readMeta(id)
   const ok = checkLesson(lesson)
   if (!ok) throw new NotFound('That is not a lesson')
-  write(join(dirOf(id), 'lesson.json'), JSON.stringify(ok, null, 1))
+  const pages = ok.pages.map(p => (p.type === 'board' ? { ...p, board: keepImages(p.board) } : p))
+  write(join(dirOf(id), 'lesson.json'), JSON.stringify({ ...ok, pages }, null, 1))
 }
 const readJson = (p: string): unknown => { try { return JSON.parse(readFileSync(p, 'utf8')) } catch { return null } }
 

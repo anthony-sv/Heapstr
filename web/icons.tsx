@@ -61,6 +61,8 @@ const PATHS = {
   backspace: 'M9 5h12v14H9l-6-7zM12.500 9.500l5 5M17.500 9.500l-5 5',
   help: 'M12 3.500a8.500 8.500 0 100 17 8.500 8.500 0 000-17zM9.600 9.400a2.500 2.500 0 014.800.900c0 1.700-2.400 2.200-2.400 3.700M12 17h.010',
   keyboard: 'M3 6h18v12H3zM7 10h.010M11 10h.010M15 10h.010M7 14h10',
+  rotate: 'M19.500 12.500A7.500 7.500 0 1 1 17 6.500M19.500 3.500v4h-4',
+  image: 'M4 5h16v14H4zM4 16l5-5 4 4 3-3 4 4M15.500 9.500h.010',
 }
 export type IconName = keyof typeof PATHS
 export const Icon = ({ name, size = 18 }: { name: IconName; size?: number }) => (

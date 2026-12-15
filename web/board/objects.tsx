@@ -21,13 +21,19 @@ type Props<T> = {
 }
 
 /** Tracks a drag in board units. A pointer that barely moves counts as a click. */
+/** How far the object being pressed is turned, so moving a part of it follows its own directions. Used once. */
+let turnedBy = 0
+export const pressing = (deg: number) => { turnedBy = deg }
 export function drag(e: RPointer, zoom: number, move: (dx: number, dy: number, ev: PointerEvent) => void, end: (moved: boolean, ev: PointerEvent) => void) {
   const { clientX: x0, clientY: y0 } = e
+  const a = (-turnedBy * Math.PI) / 180, cos = Math.cos(a), sin = Math.sin(a)
+  turnedBy = 0
   let moved = false
   const onMove = (ev: PointerEvent) => {
     if (!moved && Math.hypot(ev.clientX - x0, ev.clientY - y0) < 4) return
     moved = true
-    move((ev.clientX - x0) / zoom, (ev.clientY - y0) / zoom, ev)
+    const dx = (ev.clientX - x0) / zoom, dy = (ev.clientY - y0) / zoom
+    move(dx * cos - dy * sin, dx * sin + dy * cos, ev)
   }
   const onUp = (ev: PointerEvent) => {
     window.removeEventListener('pointermove', onMove)

@@ -530,7 +530,7 @@ function Workspace({ id, tools, problems, notify, remove, converted }: OpenProps
         {setup && <Setup p={p} u={u} patch={patch} setChecker={setChecker} setInputs={setInputs} onClose={closeSetup} />}
       </div>
       <div className="split" ref={split} style={{ gridTemplateColumns: `minmax(${LEAST.board}px, ${boardShare}fr) minmax(${LEAST.code}px, ${1 - boardShare}fr)` }}>
-        <Board ref={board} tools={tools} fitFirst={converted} initial={p.board as BoardData | null} onSave={saveBoard} onMakeTest={() => void boardToTest()} canMakeTest={!!u.shape} />
+        <Board ref={board} tools={tools} fitFirst={converted} initial={p.board as BoardData | null} onSave={saveBoard} onMakeTest={() => void boardToTest()} canMakeTest={!!u.shape} onError={notify} />
         <div className="right" ref={right} style={{ gridTemplateRows: `minmax(0, ${share}fr) minmax(0, ${1 - share}fr)` }}>
           <Divider upright label="Resize the board" share={boardShare} normal={BOARD_SHARE} box={split} resize={resizeBoard} />
           <section className="code" aria-label="Code">

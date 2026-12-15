@@ -11,9 +11,10 @@ import { contains, cornersOf, fromCorners, KINDS, outline, SIDES, spanning, stro
 import type { Kind, Look } from './shapes.ts'
 import { Calculator } from './Calculator.tsx'
 import { CodeBlock, pickTool } from './CodeBlock.tsx'
-import { bounds, box, caseToObjs, drawOrder, dropErased, emptyBoard, isErased, isInk, MARK, objsToCase, place, rub, syncSizes, textToObjs, uid } from './model.ts'
-import type { ArrowObj, BoardData, InkObj, Obj, ShapeObj, StrokeObj, View, CodeObj } from './model.ts'
-import { ArrayView, drag, GraphView, GridView, ObjectBar, TextView, VarsView } from './objects.tsx'
+import { bounds, box, caseToObjs, drawOrder, dropErased, emptyBoard, fromLocal, isErased, isInk, MARK, objsToCase, outer, place, rub, syncSizes, textToObjs, toLocal, turnOf, turnSvg, uid } from './model.ts'
+import type { ArrowObj, BoardData, InkObj, Obj, ShapeObj, StrokeObj, View, CodeObj, ImageObj } from './model.ts'
+import { ArrayView, drag, GraphView, GridView, ObjectBar, pressing, TextView, VarsView } from './objects.tsx'
+import { rotateAbout, scaleAbout, stretchShape, tidyAngle } from './transform.ts'
 import type { Tool } from './objects.tsx'
 import { newFlow } from './flow.ts'
 import { newMask } from './masks.ts'
@@ -22,6 +23,7 @@ import { isStructure, newDsu, newPoints, newTree, replace, syncTrees } from './s
 import { StructureBar, StructureView } from './Structures.tsx'
 import { Dock, Glass, Orb } from '../Dock.tsx'
 import { Icon } from '../icons.tsx'
+import { droppedAddress, fetchPicture, isPicture, pictureAddress, startSize, upload } from './images.ts'
 import type { IconName } from '../icons.tsx'
 import { canPickPixel, ColorPicker, pickPixel } from '../ColorPicker.tsx'
 import { renderLabel } from '../markdown.ts'
@@ -174,8 +176,8 @@ const MORE = ['Segment tree', 'Union-find', 'Points', 'Trie', 'Flow network', 'B
 /** Things that take typing and clicks for themselves. */
 const WIDGET = 'input, textarea, select, .cm-editor'
 
-export const Board = forwardRef<BoardHandle, { tools: Toolchain[] | null; initial: BoardData | null; onSave: (b: BoardData) => void; onMakeTest: () => void; canMakeTest: boolean; /** start zoomed to fit, when the board's size has changed */ fitFirst?: boolean; /** how far Fit may zoom in */ fitMax?: number }>(
-  function Board({ tools, initial, onSave, onMakeTest, canMakeTest, fitFirst, fitMax = 1.1 }, handle) {
+export const Board = forwardRef<BoardHandle, { tools: Toolchain[] | null; initial: BoardData | null; onSave: (b: BoardData) => void; onMakeTest: () => void; canMakeTest: boolean; /** start zoomed to fit, when the board's size has changed */ fitFirst?: boolean; /** how far Fit may zoom in */ fitMax?: number; /** tells the person what went wrong, such as a picture that couldn't be added */ onError?: (text: string) => void }>(
+  function Board({ tools, initial, onSave, onMakeTest, canMakeTest, fitFirst, fitMax = 1.1, onError = console.warn }, handle) {
     const [data, setData] = useState<BoardData>(() => (initial && Array.isArray(initial.objs) ? initial : emptyBoard()))
     const [tool, setTool] = useState<Tool>('select')
     const [color, setColorRaw] = useState(() => parseHex(localStorage.getItem('pen') ?? '') ?? PENS[0]!)
@@ -184,6 +186,14 @@ export const Board = forwardRef<BoardHandle, { tools: Toolchain[] | null; initia
     const [recent, setRecent] = useState(recentColors)
     const [picking, setPicking] = useState(false)
     const [sel, setSel] = useState<string | null>(null)
+    /** several things picked at once, by drawing a box around them or with Shift+click */
+    const [group, setGroup] = useState<string[]>([])
+    /** the box being drawn, in screen coordinates within the board */
+    /** the angle shown while turning something */
+    const [angle, setAngle] = useState<number | null>(null)
+    const [band, setBand] = useState<{ x: number; y: number; w: number; h: number } | null>(null)
+    // Picking one thing on its own ends a group.
+    useEffect(() => { if (sel) setGroup([]) }, [sel])
     const [live, setLive] = useState<InkObj | null>(null)
     const [inserting, setInserting] = useState(false)
     const [calculating, setCalculating] = useState(false)
@@ -197,6 +207,11 @@ export const Board = forwardRef<BoardHandle, { tools: Toolchain[] | null; initia
     const inking = tool === 'pen' || tool === 'mark' || tool === 'arrow' || tool === 'shape'
     const { view, objs } = data
     const selected = objs.find(o => o.id === sel && !o.locked)
+    const grouped = objs.filter(o => group.includes(o.id) && !o.locked)
+    const many = grouped.length > 1
+    const picked = (id: string) => sel === id || (many && group.includes(id))
+    /** One thing becomes the usual selection, with its own tools; more become a group. */
+    const choose = (ids: string[]) => { if (ids.length === 1) setSel(ids[0]!); else { setSel(null); setGroup(ids) } }
     /** a drawing or arrow picked with the select tool, which the palette then recolours */
     const inked = tool === 'select' && isInk(selected) ? selected : null
     const inkColor = tool === 'mark' ? markColor : color
@@ -269,12 +284,27 @@ export const Board = forwardRef<BoardHandle, { tools: Toolchain[] | null; initia
       setObjs(cur.current.objs.filter(q => q.id !== id))
       setSel(s => (s === id ? null : s))
     }
+    const removeAll = (ids: string[]) => {
+      if (gesture.current) commit()
+      setObjs(cur.current.objs.filter(q => !ids.includes(q.id)))
+      setSel(null)
+      setGroup([])
+    }
     const add = (...o: Obj[]) => { setObjs([...cur.current.objs, ...o]); setSel(o.length === 1 ? o[0]!.id : null) }
     const measured = (o: Obj) => {
-      const el = o.type === 'text' ? root.current!.querySelector<HTMLElement>(`[data-id="${o.id}"]`) : null
+      const el = o.type === 'text' ? root.current?.querySelector<HTMLElement>(`[data-id="${o.id}"]`) : null
       return el ? { x: o.x, y: o.y, w: el.offsetWidth, h: el.offsetHeight } : box(o)
     }
+    /** The space it takes on the board, turned and grown. */
+    const shown = (o: Obj) => outer(o, measured)
+    /** A point on the board in the object's own coordinates, as if it weren't turned or grown. */
+    const local = (o: Obj, p: { x: number; y: number }) => { const l = toLocal(turnOf(o, measured), [p.x, p.y]); return { x: l[0], y: l[1] } }
     const lifts = () => cur.current.objs.map(o => o.lift ?? 0)
+    const copyAll = (list: Obj[]) => {
+      const made = list.map(o => ({ ...structuredClone(o), id: uid(), x: o.x + 26, y: o.y + 26, live: undefined, ...(o.type === 'arrow' ? { from: undefined, to: undefined } : {}) }) as Obj)
+      add(...made)
+      choose(made.map(o => o.id))
+    }
     const copy = (o: Obj) => add({ ...structuredClone(o), id: uid(), x: o.x + 26, y: o.y + 26, live: undefined, ...(o.type === 'arrow' ? { from: undefined, to: undefined } : {}) } as Obj)
     const undo = useCallback((back: boolean) => {
       const from = back ? past : future, to = back ? future : past
@@ -282,6 +312,7 @@ export const Board = forwardRef<BoardHandle, { tools: Toolchain[] | null; initia
       if (!prev) return
       to.current.push(cur.current.objs)
       setSel(null)
+      setGroup([])
       put({ ...cur.current, objs: prev })
     }, [put])
     const setView = useCallback((v: View) => put({ ...cur.current, view: v }), [put])
@@ -301,7 +332,7 @@ export const Board = forwardRef<BoardHandle, { tools: Toolchain[] | null; initia
         const el = o.type === 'text' ? root.current!.querySelector<HTMLElement>(`[data-id="${o.id}"]`) : null
         return el ? { x: o.x, y: o.y, w: el.offsetWidth, h: el.offsetHeight } : box(o)
       }
-      const b = bounds(objs, size), r = root.current!.getBoundingClientRect()
+      const b = bounds(objs, o => outer(o, size)), r = root.current!.getBoundingClientRect()
       if (!b) return setView(emptyBoard().view)
       // Leave room for the toolbars, except on a phone, where there is none to spare.
       const small = r.width < 600, side = small ? 34 : 80, top = small ? 24 : 62
@@ -370,14 +401,17 @@ export const Board = forwardRef<BoardHandle, { tools: Toolchain[] | null; initia
       if (t.closest(`${WIDGET}, .calculator`)) return
       const k = e.key.toLowerCase()
       if ((e.ctrlKey || e.metaKey) && (k === 'z' || k === 'y')) { e.preventDefault(); undo(k === 'z' && !e.shiftKey); return }
+      if ((e.ctrlKey || e.metaKey) && k === 'd' && many) { e.preventDefault(); return copyAll(grouped) }
       if ((e.ctrlKey || e.metaKey) && k === 'd' && selected) { e.preventDefault(); return copy(selected) }
+      if ((e.ctrlKey || e.metaKey) && k === 'a') { e.preventDefault(); setTool('select'); return choose(cur.current.objs.filter(o => !o.locked).map(o => o.id)) }
       if (e.ctrlKey || e.metaKey || e.altKey) return
       if (e.code === 'Space' && t.tagName !== 'BUTTON') { e.preventDefault(); space.current = true }
+      if ((k === 'delete' || k === 'backspace') && many) { e.preventDefault(); return removeAll(grouped.map(o => o.id)) }
       if ((k === 'delete' || k === 'backspace') && sel) { e.preventDefault(); remove(sel) }
       if (k === 'enter' && lined && t.tagName !== 'BUTTON') { e.preventDefault(); return write(lined.id) }
       if (k === 'i' && inking && canPickPixel) return void pickPixel().then(h => h && setColor(h))
       if (k === 'escape' && corners.length) { setCorners([]); setLive(null); return }
-      if (k === 'escape') { setMenu(null); setPicking(false); setSel(null); setTool('select'); setInserting(false) }
+      if (k === 'escape') { setMenu(null); setPicking(false); setSel(null); setGroup([]); setTool('select'); setInserting(false) }
       if (k === 'f') fit(cur.current.objs)
       if (k === '=') { e.preventDefault(); return setCalculating(!calculating) }
       if (k === 'c') { e.preventDefault(); addCode() }
@@ -403,7 +437,7 @@ export const Board = forwardRef<BoardHandle, { tools: Toolchain[] | null; initia
     }
     /** Zooms out when something new is partly out of view. */
     const reveal = (o: Obj) => {
-      const b = box(o), v = cur.current.view, r = root.current!
+      const b = outer(o), v = cur.current.view, r = root.current!
       if ((b.x + b.w) * v.z + v.x > r.clientWidth || b.x * v.z + v.x < 0 || (isStructure(o) && (b.y + b.h) * v.z + v.y > r.clientHeight - 110)) fit(cur.current.objs)
     }
     /** Adds things that already have their place, zooming out if some of them are out of view. */
@@ -423,8 +457,33 @@ export const Board = forwardRef<BoardHandle, { tools: Toolchain[] | null; initia
       setTimeout(() => root.current?.querySelector<HTMLElement>(`[data-id="${o.id}"] .cm-content`)?.focus({ preventScroll: true }))
     }
 
+    /** A picture arrives after it has been kept, which takes a moment; `at` is its middle, if it has a place. */
+    const addPicture = async (keep: Promise<string>, at?: { x: number; y: number }) => {
+      try {
+        const src = await keep, size = await startSize(src)
+        const o: ImageObj = { id: uid(), type: 'image', src, ...size, x: 0, y: 0 }
+        if (at) add({ ...o, x: Math.round(at.x - size.w / 2), y: Math.round(at.y - size.h / 2) })
+        else { const c = center(); insert({ ...o, x: c.x, y: c.y }) }
+        setTool('select')
+      } catch (err) { onError((err as Error).message) }
+    }
+    const filePicker = useRef<HTMLInputElement>(null), pickAt = useRef<{ x: number; y: number } | undefined>(undefined)
+    const choosePicture = (at?: { x: number; y: number }) => { pickAt.current = at; filePicker.current!.click() }
+    const onDrop = (e: React.DragEvent) => {
+      const files = [...e.dataTransfer.files].filter(isPicture), address = files.length ? null : droppedAddress(e.dataTransfer)
+      if (!files.length && !address) return
+      e.preventDefault()
+      const p = toWorld(e.clientX, e.clientY)
+      if (address) return void addPicture(fetchPicture(address), p)
+      // Several at once go side by side.
+      files.forEach((f, i) => void addPicture(upload(f), { x: p.x + i * 40, y: p.y + i * 40 }))
+    }
     const onPaste = (e: React.ClipboardEvent) => {
       if ((e.target as HTMLElement).closest(`${WIDGET}, .calculator`)) return
+      const file = [...e.clipboardData.files].find(isPicture)
+      if (file) { e.preventDefault(); return void addPicture(upload(file)) }
+      const address = pictureAddress(e.clipboardData.getData('text/plain'))
+      if (address) { e.preventDefault(); return void addPicture(fetchPicture(address)) }
       const text = e.clipboardData.getData('text/plain')
       if (!text.trim()) return
       e.preventDefault()
@@ -434,15 +493,57 @@ export const Board = forwardRef<BoardHandle, { tools: Toolchain[] | null; initia
 
     const pan = (e: RPointer) => {
       const v = cur.current.view
-      drag(e, 1, (dx, dy) => setView({ ...cur.current.view, x: v.x + dx, y: v.y + dy }), moved => { if (!moved) setSel(null) })
+      drag(e, 1, (dx, dy) => setView({ ...cur.current.view, x: v.x + dx, y: v.y + dy }), moved => { if (!moved) { setSel(null); setGroup([]) } })
+    }
+    /** Drawing a box on an empty part of the board picks everything it touches. Shift adds to what was picked. */
+    const lasso = (e: RPointer) => {
+      const r = root.current!.getBoundingClientRect(), x0 = e.clientX - r.left, y0 = e.clientY - r.top
+      const before = e.shiftKey ? (many ? group : sel ? [sel] : []) : []
+      let last: string[] = before
+      drag(e, 1, (_dx, _dy, ev) => {
+        const x1 = ev.clientX - r.left, y1 = ev.clientY - r.top, b = { x: Math.min(x0, x1), y: Math.min(y0, y1), w: Math.abs(x1 - x0), h: Math.abs(y1 - y0) }
+        setBand(b)
+        const v = cur.current.view, l = (b.x - v.x) / v.z, t = (b.y - v.y) / v.z, rr = l + b.w / v.z, bb = t + b.h / v.z
+        const hit = cur.current.objs.filter(o => {
+          if (o.locked) return false
+          const q = shown(o)
+          return q.x <= rr && q.x + q.w >= l && q.y <= bb && q.y + q.h >= t
+        }).map(o => o.id)
+        last = [...before, ...hit.filter(id => !before.includes(id))]
+        setSel(null)
+        setGroup(last)
+      }, moved => {
+        setBand(null)
+        if (!moved) { if (!e.shiftKey) { setSel(null); setGroup([]) } return }
+        if (last.length === 1) setSel(last[0]!)
+      })
+    }
+    /** Moves everything in the group together, as one undo step. */
+    const moveGroup = (e: RPointer, from?: Obj) => {
+      const ids = new Set(grouped.map(o => o.id)), base = new Map(grouped.map(o => [o.id, o]))
+      drag(e, cur.current.view.z, (dx, dy) => setObjs(cur.current.objs.map(q => {
+        const b = base.get(q.id)
+        if (!b) return q
+        // An arrow keeps its ends on things that move with it, and lets go of the rest.
+        const keep = b.type === 'arrow' ? { from: b.from && ids.has(b.from.id) ? b.from : undefined, to: b.to && ids.has(b.to.id) ? b.to : undefined } : {}
+        return { ...b, x: b.x + dx, y: b.y + dy, ...keep } as Obj
+      }), true), moved => {
+        // A click without moving picks just that one.
+        if (!moved) return from && setSel(from.id)
+        commit()
+        const eat = (ev: MouseEvent) => ev.stopPropagation()
+        window.addEventListener('click', eat, { capture: true, once: true })
+        setTimeout(() => window.removeEventListener('click', eat, { capture: true }))
+      })
     }
     const eraseAt = (cx: number, cy: number) => {
-      const p = toWorld(cx, cy), words = document.elementFromPoint(cx, cy)?.closest('.ink-label')?.closest<SVGElement>('[data-id]')?.dataset.id
-      const left = cur.current.objs.filter(o => o.locked || (o.id === words ? false : o.type === 'arrow' ? !nearArrow(o, p.x, p.y, 8) : o.type === 'shape' ? !touches(o, p.x, p.y, 8) : o.type !== 'stroke' || !o.points.some(q => Math.hypot(q[0]! + o.x - p.x, q[1]! + o.y - p.y) < 10 / cur.current.view.z + 4 && !isErased(o, q[0]! + o.x, q[1]! + o.y))))
+      const w = toWorld(cx, cy), words = document.elementFromPoint(cx, cy)?.closest('.ink-label')?.closest<SVGElement>('[data-id]')?.dataset.id
+      const left = cur.current.objs.filter(o => { const p = local(o, w); return o.locked || (o.id === words ? false : o.type === 'arrow' ? !nearArrow(o, p.x, p.y, 8) : o.type === 'shape' ? !touches(o, p.x, p.y, 8) : o.type !== 'stroke' || !o.points.some(q => Math.hypot(q[0]! + o.x - p.x, q[1]! + o.y - p.y) < 10 / cur.current.view.z + 4 && !isErased(o, q[0]! + o.x, q[1]! + o.y))) })
       if (left.length !== cur.current.objs.length) setObjs(left, true)
     }
 
     const onDown = (e: RPointer<HTMLDivElement>) => {
+      pressing(0)
       const onWidget = (e.target as HTMLElement).closest(WIDGET)
       if (!onWidget) root.current!.focus({ preventScroll: true })
       setInserting(false)
@@ -538,7 +639,9 @@ export const Board = forwardRef<BoardHandle, { tools: Toolchain[] | null; initia
         eraseAt(e.clientX, e.clientY)
         return drag(e, 1, (_x, _y, ev) => eraseAt(ev.clientX, ev.clientY), () => { if (gesture.current) commit() })
       }
-      pan(e)
+      // Fingers move the board; a mouse or a pen draws a box to pick things.
+      if (e.pointerType === 'touch') return pan(e)
+      lasso(e)
     }
 
     const onObject = (e: RPointer, o: Obj) => {
@@ -547,8 +650,14 @@ export const Board = forwardRef<BoardHandle, { tools: Toolchain[] | null; initia
       if (tool !== 'select') return
       e.stopPropagation()
       if (!(e.target as HTMLElement).closest(WIDGET)) root.current!.focus({ preventScroll: true })
-      setSel(o.id)
       setInserting(false)
+      if (e.shiftKey && !(e.target as HTMLElement).closest(WIDGET)) {
+        const now = many ? group : sel ? [sel] : []
+        return choose(now.includes(o.id) ? now.filter(id => id !== o.id) : [...now, o.id])
+      }
+      pressing(0)
+      if (many && group.includes(o.id)) return moveGroup(e, o)
+      setSel(o.id)
       drag(e, cur.current.view.z, (dx, dy) => { const now = cur.current.objs.find(q => q.id === o.id); if (now) change({ ...now, x: o.x + dx, y: o.y + dy, ...(now.type === 'arrow' ? { from: undefined, to: undefined } : {}) } as Obj, true) }, moved => {
         if (!moved) return
         commit()
@@ -563,7 +672,7 @@ export const Board = forwardRef<BoardHandle, { tools: Toolchain[] | null; initia
     const onInk = useRef<(e: RPointer, s: InkObj) => void>(() => {})
     onInk.current = (e, s) => {
       if (tool !== 'select') return
-      const p = toWorld(e.clientX, e.clientY)
+      const p = local(s, toWorld(e.clientX, e.clientY))
       if (s.type !== 'stroke' || !isErased(s, p.x, p.y)) onObject(e, s)
     }
     const inkDown = useCallback((e: RPointer, s: InkObj) => onInk.current(e, s), [])
@@ -580,6 +689,7 @@ export const Board = forwardRef<BoardHandle, { tools: Toolchain[] | null; initia
         ...INSERT.map(([label, icon, make]): Item => ({ label, icon, run: () => put(make(at ?? center())) })),
         { label: 'Note', icon: 'text', run: () => put({ id: uid(), ...(at ?? center()), type: 'text', text: '' }) },
         { label: 'Code', icon: 'code', run: () => addCode(at && middle ? { x: Math.round(at.x - 280), y: Math.round(at.y - 220) } : at) },
+        { label: 'Picture', icon: 'image', run: () => choosePicture(at && (middle ? at : { x: at.x + 200, y: at.y + 150 })) },
       ]
     }
     /** Click to add in a free spot, or drag out of the dock to choose the spot. */
@@ -604,7 +714,7 @@ export const Board = forwardRef<BoardHandle, { tools: Toolchain[] | null; initia
       const t = e.target as HTMLElement
       if (tool !== 'select' || t.closest(`${WIDGET}, .obj, .glass, .objbar, .menu, button`)) return
       const id = t.closest('.grip') ? sel : t.closest<HTMLElement>('[data-id]')?.dataset.id, p = toWorld(e.clientX, e.clientY)
-      const o = id ? objs.find(q => q.id === id) : drawOrder(objs).reverse().find(q => q.type === 'shape' && !q.locked && contains(q, p.x, p.y))
+      const o = id ? objs.find(q => q.id === id) : drawOrder(objs).reverse().find(q => { const l = local(q, p); return q.type === 'shape' && !q.locked && contains(q, l.x, l.y) })
       if (o?.type === 'shape' || o?.type === 'arrow') write(o.id)
     }
     const onMenu = (e: React.MouseEvent) => {
@@ -616,9 +726,10 @@ export const Board = forwardRef<BoardHandle, { tools: Toolchain[] | null; initia
     }
     /** What was right-clicked. Locked things ignore the mouse, so those are found by position. */
     const under = (e: React.MouseEvent): string | undefined => {
-      const p = toWorld(e.clientX, e.clientY), id = (e.target as HTMLElement).closest<HTMLElement>('[data-id]')?.dataset.id
+      const w = toWorld(e.clientX, e.clientY), id = (e.target as HTMLElement).closest<HTMLElement>('[data-id]')?.dataset.id
       // The topmost of the two wins, so a locked thing lying on another can still be unlocked.
       return drawOrder(cur.current.objs).reverse().find(o => {
+        const p = local(o, w)
         if (o.type === 'stroke' && isErased(o, p.x, p.y)) return false
         if (!o.locked) return o.id === id
         if (o.type === 'arrow') return nearArrow(o, p.x, p.y, 9)
@@ -661,7 +772,7 @@ export const Board = forwardRef<BoardHandle, { tools: Toolchain[] | null; initia
       const pts = cornersOf(o).map(([x, y]): P => [x + o.x, y + o.y])
       const far: P = [o.x + (i === 0 || i === 3 ? o.w : 0), o.y + (i < 2 ? o.h : 0)]
       drag(e, 1, (_x, _y, ev) => {
-        const w = toWorld(ev.clientX, ev.clientY), p: P = [w.x, w.y]
+        const w = local(o, toWorld(ev.clientX, ev.clientY)), p: P = [w.x, w.y]
         change({ ...o, ...(o.kind === 'free' ? fromCorners(pts.map((q, k) => (k === i ? p : q))) : spanning(far, p, ev.shiftKey)) }, true)
       }, moved => { if (moved) commit() })
     }
@@ -677,7 +788,7 @@ export const Board = forwardRef<BoardHandle, { tools: Toolchain[] | null; initia
         change(end === 'a' ? { ...now, a: at, from: s.hold } : { ...now, b: at, to: s.hold }, true)
       }, moved => { if (moved) commit() })
     }
-    const bar = selected && box(selected)
+    const bar = selected && shown(selected)
     // An arrow that hangs down has its tools below it, so they don't cover what it connects.
     const sagging = selected?.type === 'arrow' && curveOf(selected).mid[1] > Math.max(selected.a[1], selected.b[1])
     const testable = canMakeTest && objs.some(o => !isInk(o) && o.type !== 'text' && o.type !== 'code' && !isStructure(o))
@@ -687,46 +798,107 @@ export const Board = forwardRef<BoardHandle, { tools: Toolchain[] | null; initia
       const W = root.current?.clientWidth ?? 900, H = root.current?.clientHeight ?? 600
       const l = bar.x * view.z + view.x, r = l + bar.w * view.z, t = bar.y * view.z + view.y, b = t + bar.h * view.z
       const left = Math.max(12, Math.min(l, W - 620)), tall = W < 900 ? 130 : 100
-      if (b + 16 + tall <= H - 92) return { left, top: Math.max(62, b + 16) }
+      if (b + 60 + tall <= H - 92) return { left, top: Math.max(62, b + 60) }
       if (t - 12 - tall >= 62) return { left, top: t - 12 - tall }
       if (W - r >= 300) return { left: r + 16, top: Math.max(62, t), maxWidth: W - r - 28 }
       if (l >= 300) return { left: 12, top: Math.max(62, t), maxWidth: l - 28 }
       return { left: 200, top: 10, maxWidth: W - 212 - (testable ? 130 : 0), short: true }
     }
     const spot = clear()
+    /** Below the thing, past the move and turn buttons under its frame; above it when there is no room below. */
+    const barBelow = (b: { y: number; h: number }) => {
+      const H = root.current?.clientHeight ?? 600, top = b.y * view.z + view.y, below = (b.y + b.h) * view.z + view.y + (framed ? 58 : 16)
+      return below <= H - 140 || top - 120 < 62 ? Math.max(62, Math.min(below, H - 140)) : top - 120
+    }
+    /** The frame with handles, around the one picked thing or around a group. Arrows have their own handles, and code blocks their header. */
+    const framed = tool === 'select' && !many && selected && selected.type !== 'arrow' && selected.type !== 'code' ? selected : null
+    const frame = tool !== 'select' ? null : many ? { b: bounds(grouped, shown)!, rot: 0, s: 1 } : framed ? { b: measured(framed), rot: framed.rot ?? 0, s: framed.scale ?? 1 } : null
+    const moveOne = (e: RPointer, o: Obj) => drag(e, cur.current.view.z, (dx, dy) => {
+      const now = cur.current.objs.find(q => q.id === o.id)
+      if (now) change({ ...now, x: o.x + dx, y: o.y + dy } as Obj, true)
+    }, moved => { if (moved) commit() })
+    const frameDrag = (e: RPointer, what: 'move' | 'turn' | number) => {
+      if (e.button !== 0 || !frame) return
+      e.stopPropagation()
+      e.preventDefault()
+      root.current!.focus({ preventScroll: true })
+      pressing(0)
+      if (what === 'move') return many ? moveGroup(e) : framed && moveOne(e, framed)
+      const base = many ? grouped : [framed!], { b, rot, s: grown } = frame
+      const t = { c: [b.x + b.w / 2, b.y + b.h / 2] as P, rot, s: grown }
+      const apply = (f: (o: Obj) => Obj) => { const by = new Map(base.map(o => [o.id, f(o)])); setObjs(cur.current.objs.map(q => by.get(q.id) ?? q), true) }
+      if (what === 'turn') {
+        const s0 = toWorld(e.clientX, e.clientY), a0 = Math.atan2(s0.y - t.c[1], s0.x - t.c[0])
+        return drag(e, 1, (_x, _y, ev) => {
+          const p = toWorld(ev.clientX, ev.clientY), goal = rot + ((Math.atan2(p.y - t.c[1], p.x - t.c[0]) - a0) * 180) / Math.PI
+          // Shift turns in steps of 15°; otherwise it settles on square angles when close to them.
+          const near = Math.round(goal / 90) * 90, to = ev.shiftKey ? Math.round(goal / 15) * 15 : Math.abs(goal - near) < 4 ? near : goal
+          setAngle(Math.round(tidyAngle(to)))
+          apply(o => rotateAbout(o, t.c, to - rot, measured))
+        }, moved => { setAngle(null); if (moved) commit() })
+      }
+      const i = what, corner = (k: number): P => [k === 1 || k === 2 ? b.x + b.w : b.x, k >= 2 ? b.y + b.h : b.y]
+      const A = fromLocal(t, corner((i + 2) % 4)), C = fromLocal(t, corner(i)), D = [C[0] - A[0], C[1] - A[1]], dd = D[0]! ** 2 + D[1]! ** 2 || 1
+      drag(e, 1, (_x, _y, ev) => {
+        const w = toWorld(ev.clientX, ev.clientY)
+        // A figure stretches freely, like when it was drawn; everything else keeps its proportions.
+        if (!many && framed?.type === 'shape') return apply(o => stretchShape(o as ShapeObj, i, [w.x, w.y], ev.shiftKey))
+        const k = Math.max(0.05, ((w.x - A[0]) * D[0]! + (w.y - A[1]) * D[1]!) / dd)
+        apply(o => scaleAbout(o, A, k, measured))
+      }, moved => { if (moved) commit() })
+    }
+    const straighten = () => { if (framed?.rot) change({ ...framed, rot: undefined } as Obj) }
+    const groupBox = (() => {
+      if (!many) return null
+      const b = bounds(grouped, shown)!, pad = 10 / view.z
+      return { x: b.x - pad, y: b.y - pad, w: b.w + pad * 2, h: b.h + pad * 2 }
+    })()
     const menuOn = menu?.on ? objs.find(o => o.id === menu.on) : undefined
     return (
       <div ref={root} className={`board tool-${tool}`} tabIndex={0} aria-label="Whiteboard" onPointerDown={onDown} onKeyDown={onKey} onPaste={onPaste} onContextMenu={onMenu} onDoubleClick={onDouble}
+        onDragOver={e => { const t = e.dataTransfer.types; if (t.includes('Files') || t.includes('text/uri-list')) { e.preventDefault(); e.dataTransfer.dropEffect = 'copy' } }} onDrop={onDrop}
         onPointerMove={e => {
           if (corners.length) { const w = toWorld(e.clientX, e.clientY); setLive(freeShape([...corners, [w.x, w.y]], 'live')) }
           if (tool === 'rub' && ring.current) { const r = root.current!.getBoundingClientRect(); ring.current.style.translate = `${e.clientX - r.left}px ${e.clientY - r.top}px` } }}
         onPointerLeave={() => { if (ring.current) ring.current.style.translate = '-999px 0' }}
         style={{ backgroundPosition: `${view.x}px ${view.y}px`, backgroundSize: `${28 * view.z}px ${28 * view.z}px` }}>
         <div className="world" style={{ transform: `translate(${view.x}px, ${view.y}px) scale(${view.z})` }}>
+          {groupBox && (
+            // Under everything, so the gaps between the things in it can be grabbed to move them all.
+            <div className="group-box" style={{ left: groupBox.x, top: groupBox.y, width: groupBox.w, height: groupBox.h, borderWidth: 1.5 / view.z, borderRadius: 10 / view.z }}
+              onPointerDown={e => { if (e.button === 0 && tool === 'select' && !space.current) { e.stopPropagation(); root.current!.focus({ preventScroll: true }); moveGroup(e) } }} />
+          )}
           {layers.map(o => {
             if (Array.isArray(o)) return (
               <svg key={`ink-${o[0]!.id}`} className={`ink${isMark(o[0]!) ? ' marks' : ''}`} width={1} height={1} overflow="visible">
-                {o.map(s => (s.type === 'shape' ? <Figure key={s.id} o={s} selected={sel === s.id} typing={typing === s.id} onDown={inkDown} /> : s.type === 'arrow' ? <Arrow key={s.id} o={s} selected={sel === s.id} typing={typing === s.id} onDown={inkDown} /> : <Ink key={s.id} s={s} selected={sel === s.id} live={s === live} onDown={inkDown} />))}
+                {o.map(s => { const t = turnOf(s); const el = (s.type === 'shape' ? <Figure key={s.id} o={s} selected={picked(s.id)} typing={typing === s.id} onDown={inkDown} /> : s.type === 'arrow' ? <Arrow key={s.id} o={s} selected={picked(s.id)} typing={typing === s.id} onDown={inkDown} /> : <Ink key={s.id} s={s} selected={picked(s.id)} live={s === live} onDown={inkDown} />); return t ? <g key={s.id} transform={turnSvg(t)}>{el}</g> : el })}
               </svg>
             )
+            const t = o.type === 'code' ? null : turnOf(o, measured)
+            const where = { left: o.x, top: o.y, ...(t ? { transform: `rotate(${t.rot}deg) scale(${t.s})`, transformOrigin: `${t.c[0] - o.x}px ${t.c[1] - o.y}px` } : {}) }
             if (o.type === 'code') return (
-              <div key={o.id} data-id={o.id} className={`obj${sel === o.id ? ' sel' : ''}${o.locked ? ' locked' : ''}`} style={{ left: o.x, top: o.y }} onPointerDown={e => onObject(e, o)}>
+              <div key={o.id} data-id={o.id} className={`obj${picked(o.id) ? ' sel' : ''}${o.locked ? ' locked' : ''}`} style={{ left: o.x, top: o.y }} onPointerDown={e => onObject(e, o)}>
                 <CodeBlock o={o} objs={objs} picked={sel} put={putAll} tools={tools} tool={tool} zoom={view.z} change={change} commit={() => { if (gesture.current) commit() }} remove={() => remove(o.id)} select={() => setSel(o.id)} start={stepping.id === o.id ? stepping.n : undefined} started={() => setStepping(s => ({ ...s, id: '' }))} />
               </div>
             )
-            const p = { tool, zoom: view.z, change, commit, remove: () => remove(o.id), select: () => { setSel(o.id); root.current!.focus({ preventScroll: true }) } }
+            if (o.type === 'image') return (
+              <div key={o.id} data-id={o.id} className={`obj picture${picked(o.id) ? ' sel' : ''}${o.locked ? ' locked' : ''}`} style={{ ...where, width: o.w, height: o.h }} onPointerDown={e => onObject(e, o)}>
+                {o.src ? <img src={o.src} alt="" draggable={false} /> : <span className="picture-gone">Picture</span>}
+              </div>
+            )
+            const p = { tool, zoom: view.z * (o.scale ?? 1), change, commit, remove: () => remove(o.id), select: () => { setSel(o.id); root.current!.focus({ preventScroll: true }) } }
             return (
-              <div key={o.id} data-id={o.id} className={`obj${sel === o.id ? ' sel' : ''}${o.locked ? ' locked' : ''}`} style={{ left: o.x, top: o.y }} onPointerDown={e => onObject(e, o)}>
+              <div key={o.id} data-id={o.id} className={`obj${picked(o.id) ? ' sel' : ''}${o.locked ? ' locked' : ''}`} style={where} onPointerDownCapture={() => pressing(o.rot ?? 0)} onPointerDown={e => onObject(e, o)}>
                 {o.type === 'array' ? <ArrayView o={o} {...p} /> : o.type === 'grid' ? <GridView o={o} {...p} /> : o.type === 'graph' ? <GraphView o={o} {...p} /> :
                   isStructure(o) ? <StructureView o={o} {...p} selected={sel === o.id} /> : o.type === 'vars' ? <VarsView o={o} {...p} /> : <TextView o={o} {...p} />}
               </div>
             )
           })}
-          {inked?.type === 'shape' && (
+          {inked?.type === 'shape' && inked.kind === 'free' && (
             <svg className="ink" width={1} height={1} overflow="visible">
-              <g transform={`translate(${inked.x} ${inked.y})`}>
-                {(inked.kind === 'free' ? cornersOf(inked) : [[0, 0], [inked.w, 0], [inked.w, inked.h], [0, inked.h]] as P[]).map((p, i) => <circle key={i} cx={p[0]} cy={p[1]} r={6.5 / view.z} className="grip" onPointerDown={stretch(inked, i)} />)}
-              </g>
+              <g transform={turnSvg(turnOf(inked))}><g transform={`translate(${inked.x} ${inked.y})`}>
+                {(inked.kind === 'free' ? cornersOf(inked) : []).map((p, i) => <circle key={i} cx={p[0]} cy={p[1]} r={6.5 / view.z} className="grip" onPointerDown={stretch(inked, i)} />)}
+              </g></g>
             </svg>
           )}
           {corners.length > 0 && (
@@ -742,9 +914,8 @@ export const Board = forwardRef<BoardHandle, { tools: Toolchain[] | null; initia
           {written && <LabelEditor key={written.id} o={written} done={text => wrote(written.id, text)} />}
         </div>
 
-        {tool === 'select' && selected && bar && selected.type !== 'text' && selected.type !== 'code' && (
-          <div className="objbar-at" style={spot ? { left: spot.left, top: spot.top, ...(spot.maxWidth ? { maxWidth: spot.maxWidth } : {}) } : { left: Math.max(12, bar.x * view.z + view.x), top: selected.type === 'graph' || sagging
-              ? Math.max(62, Math.min((bar.y + bar.h) * view.z + view.y + 16, (root.current?.clientHeight ?? 600) - 140))
+        {tool === 'select' && selected && bar && selected.type !== 'text' && selected.type !== 'code' && selected.type !== 'image' && (
+          <div className="objbar-at" style={spot ? { left: spot.left, top: spot.top, ...(spot.maxWidth ? { maxWidth: spot.maxWidth } : {}) } : { left: Math.max(12, bar.x * view.z + view.x), top: selected.type === 'graph' || sagging ? barBelow(bar)
               : Math.max(62, bar.y * view.z + view.y - (isInk(selected) || selected.type === 'vars' ? 46 : 96)),
           }}>
             {isStructure(selected) ? <StructureBar key={selected.id} o={selected} change={change} commit={() => { if (gesture.current) commit() }} remove={() => remove(selected.id)} short={spot?.short} />
@@ -761,10 +932,37 @@ export const Board = forwardRef<BoardHandle, { tools: Toolchain[] | null; initia
         {!objs.length && !live && (
           <div className="board-empty">
             <p>Think here.</p>
-            <span>Draw, or add an array or a graph with + in the dock. Pasting one works too.</span>
+            <span>Draw, or add an array, a graph or a picture with + in the dock. Pasting works too.</span>
           </div>
         )}
 
+        <input ref={filePicker} type="file" accept="image/png,image/jpeg,image/gif,image/webp" multiple hidden onChange={e => {
+          const files = [...e.target.files ?? []], at = pickAt.current
+          e.target.value = ''
+          files.forEach((f, i) => void addPicture(upload(f), at && { x: at.x + i * 40, y: at.y + i * 40 }))
+        }} />
+        {band && <div className="band" style={{ left: band.x, top: band.y, width: band.w, height: band.h }} />}
+        {frame && (() => {
+          const { b, rot, s: grown } = frame, z = view.z, pad = 6
+          return (
+            <div className={`frame${many ? ' many' : ''}`} style={{ left: (b.x + b.w / 2) * z + view.x, top: (b.y + b.h / 2) * z + view.y, width: b.w * grown * z + pad * 2, height: b.h * grown * z + pad * 2, transform: `translate(-50%, -50%) rotate(${rot}deg)` }}>
+              {['n', 'e', 's', 'w'].map(side => <i key={side} className={`frame-edge ${side}`} onPointerDown={e => frameDrag(e, 'move')} />)}
+              {[0, 1, 2, 3].map(k => <i key={k} className={`frame-corner c${k}`} title={framed?.type === 'shape' ? 'Drag to resize. Shift keeps the proportions' : 'Drag to resize'} onPointerDown={e => frameDrag(e, k)} />)}
+              <div className="frame-tools" onPointerDown={e => e.stopPropagation()}>
+                <button type="button" aria-label="Move" title="Drag to move" onPointerDown={e => frameDrag(e, 'move')}><Icon name="pan" size={15} /></button>
+                <button type="button" aria-label="Turn" title={framed ? 'Drag to turn. Shift turns in steps of 15°. Double-click to straighten' : 'Drag to turn. Shift turns in steps of 15°'} onPointerDown={e => frameDrag(e, 'turn')} onDoubleClick={straighten}><Icon name="rotate" size={15} /></button>
+              </div>
+              {angle !== null && <span className="frame-angle" style={{ transform: `rotate(${-rot}deg)` }}>{angle}°</span>}
+            </div>
+          )
+        })()}
+        {groupBox && tool === 'select' && (
+          <div className="group-bar" style={{ left: Math.max(12, groupBox.x * view.z + view.x), top: Math.max(62, groupBox.y * view.z + view.y - 46) }} onPointerDown={e => e.stopPropagation()}>
+            <span>{grouped.length} picked</span>
+            <button type="button" title="Duplicate (Ctrl D)" onClick={() => copyAll(grouped)}><Icon name="copy" size={15} />Duplicate</button>
+            <button type="button" title="Delete (Delete)" onClick={() => removeAll(grouped.map(o => o.id))}><Icon name="trash" size={15} />Delete</button>
+          </div>
+        )}
         {tool === 'rub' && <div ref={ring} className="ring" style={{ width: size, height: size, margin: -size / 2 }} />}
         {menu && <ContextMenu at={menu} label={menu.on ? 'Object' : 'Insert'} items={menuOn ? actions(menuOn) : [...items(toWorld(menu.x + root.current!.getBoundingClientRect().left, menu.y + root.current!.getBoundingClientRect().top)), { label: 'Calculator', icon: 'calculator', apart: true, run: () => setCalculating(true) }]} close={back => { setMenu(null); if (back) root.current!.focus({ preventScroll: true }) }} />}
 
@@ -812,7 +1010,7 @@ export const Board = forwardRef<BoardHandle, { tools: Toolchain[] | null; initia
               {tool === 'rub' && <input className="eraser-size" type="range" min={6} max={160} value={size} aria-label="Eraser size" title={`Size ${size}. Use [ and ]`} onChange={e => setSize(e.target.valueAsNumber)} />}
             </Dock>
           )}
-          {inserting && <Dock label="Add to the board" className="options tray"><div className="tray-row">{adds(false)}</div><div className="tray-row">{adds(true)}</div></Dock>}
+          {inserting && <Dock label="Add to the board" className="options tray" grow={0.16}><div className="tray-row">{adds(false)}</div><div className="tray-row">{adds(true)}</div></Dock>}
           <Dock label="Whiteboard tools">
             {TOOLS.map(([t, label, key]) => <Orb key={t} icon={ICON_OF[t]} label={label} hint={key} on={tool === t || (t === 'rub' && erasing) || (t === 'pen' && tool === 'mark')} onClick={() => setTool(t)} />)}
             <i />

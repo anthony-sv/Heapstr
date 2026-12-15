@@ -541,6 +541,8 @@ textarea.note { font-family: var(--ui); background: none; border: 1px dashed var
 .orb-tip kbd { border: 0; padding: 0; color: inherit; opacity: .65; }
 .orb:hover .orb-tip, .orb:focus-visible .orb-tip { display: flex; }
 .dock:has(.orb:hover) .orb:not(:hover) .orb-tip { display: none; }
+/* Its label would cover what it opened. */
+.orb[aria-expanded=true] .orb-tip { display: none !important; }
 .orb.named .orb-face { width: 50px; height: 50px; }
 .orb.named { min-width: 66px; border-radius: 16px; }
 .orb-name { font-size: 12.5px; font-weight: 600; }
@@ -690,3 +692,35 @@ textarea.note { font-family: var(--ui); background: none; border: 1px dashed var
 @media (max-width: 500px) { .help-button { bottom: 104px; left: 10px; } }
 /* Lessons have their pages down the left, so it moves to the board beside them. */
 body:has(.lesson) .help-button { left: 224px; }
+
+/* Pictures and GIFs on the board */
+.obj.picture { cursor: grab; }
+.obj.picture img { display: block; width: 100%; height: 100%; border-radius: 6px; user-select: none; -webkit-user-drag: none; }
+.picture-gone { display: grid; place-items: center; width: 100%; height: 100%; border: 1px dashed var(--line); border-radius: 6px; color: var(--muted); }
+.t-frame { fill: none; stroke: currentColor; stroke-width: 3; opacity: .35; }
+
+/* Picking several things: the box being drawn, the frame around what was picked, and its tools */
+.band { position: absolute; z-index: 12; border: 1px solid var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); border-radius: 3px; pointer-events: none; }
+.group-box { position: absolute; border-style: none; background: color-mix(in srgb, var(--accent) 5%, transparent); cursor: grab; }
+.group-bar { position: absolute; z-index: 13; display: flex; align-items: center; gap: 2px; padding: 3px 4px 3px 12px; background: var(--raised); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 8px 24px var(--shadow); font-size: 13px; }
+.group-bar span { color: var(--muted); margin-right: 6px; white-space: nowrap; }
+.group-bar button { display: flex; align-items: center; gap: 6px; min-height: 30px; padding: 0 10px; border: 0; background: none; color: var(--text); }
+.group-bar button:hover { background: var(--hover); }
+
+/* The frame around what is picked: edges to move it, corners to resize it, and a pill under it to move or turn it */
+.frame { position: absolute; z-index: 12; border: 1.5px solid var(--accent); border-radius: 4px; pointer-events: none; }
+.frame.many { border-style: dashed; }
+.frame-edge { position: absolute; pointer-events: auto; cursor: move; }
+.frame-edge.n, .frame-edge.s { left: 8px; right: 8px; height: 10px; }
+.frame-edge.n { top: -6px; } .frame-edge.s { bottom: -6px; }
+.frame-edge.e, .frame-edge.w { top: 8px; bottom: 8px; width: 10px; }
+.frame-edge.e { right: -6px; } .frame-edge.w { left: -6px; }
+.frame-corner { position: absolute; width: 11px; height: 11px; margin: -6.5px; border: 1.5px solid var(--accent); border-radius: 3px; background: var(--board); pointer-events: auto; box-shadow: 0 1px 4px var(--shadow); }
+.frame-corner.c0 { left: 0; top: 0; cursor: nwse-resize; } .frame-corner.c1 { left: 100%; top: 0; cursor: nesw-resize; }
+.frame-corner.c2 { left: 100%; top: 100%; cursor: nwse-resize; } .frame-corner.c3 { left: 0; top: 100%; cursor: nesw-resize; }
+.frame-corner:hover { background: var(--accent); }
+.frame-tools { position: absolute; left: 50%; top: calc(100% + 12px); translate: -50% 0; display: flex; gap: 1px; padding: 2px; border: 1px solid var(--line); border-radius: 16px; background: var(--raised); box-shadow: 0 6px 18px var(--shadow); pointer-events: auto; }
+.frame-tools button { width: 28px; height: 26px; padding: 0; justify-content: center; border: 0; border-radius: 13px; background: none; color: var(--muted); touch-action: none; }
+.frame-tools button:first-child { cursor: move; } .frame-tools button:last-child { cursor: grab; }
+.frame-tools button:hover { color: var(--text); background: var(--hover); }
+.frame-angle { position: absolute; left: 50%; top: -34px; translate: -50% 0; padding: 2px 8px; border-radius: 8px; background: var(--text); color: var(--ink); font: 600 12px var(--mono); }

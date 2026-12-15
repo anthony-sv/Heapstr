@@ -57,7 +57,7 @@ export function Sketch({ initial, tools, problems, onLeave, onConvert, remove, o
         <button className="search" onClick={() => setPalette(true)}><Icon name="search" size={15} />Commands and calculator<kbd>Ctrl K</kbd></button>
         <button title="Adds code, tests and a statement. The board stays as it is." onClick={() => void convert()}>Turn into a problem</button>
       </header>
-      <div className="sketch"><Board ref={board} tools={tools} initial={initial.board as BoardData | null} onSave={save} onMakeTest={() => {}} canMakeTest={false} /></div>
+      <div className="sketch"><Board ref={board} tools={tools} initial={initial.board as BoardData | null} onSave={save} onMakeTest={() => {}} canMakeTest={false} onError={onError} /></div>
       {palette && <Palette actions={actions} onClose={() => setPalette(false)} />}
       {library && <Library lang="cpp" onClose={() => setLibrary(false)} />}
     </div>

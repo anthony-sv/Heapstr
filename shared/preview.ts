@@ -35,12 +35,31 @@ const rooted = (v: unknown) => all(v, p => index(p) && (p as number) >= 1 && (p 
   return l[x - 1] === x
 })
 
+/**
+ * Pictures on boards: kept by Heapstr itself, or carried inside a lesson file. Never an address on the
+ * internet, because a picture from somewhere else tells that place who opened the board.
+ */
+export const IMAGE_TYPES = { png: 'image/png', jpg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp' } as const
+export const KEPT_IMAGE = /^\/api\/images\/[a-f0-9]{24}\.(png|jpg|gif|webp)$/
+export const DATA_IMAGE = /^data:image\/(png|jpeg|gif|webp);base64,[A-Za-z0-9+/]+=*$/
+export const okImage = (src: unknown) => typeof src === 'string' && (KEPT_IMAGE.test(src) || DATA_IMAGE.test(src))
+/** What a file really is, by its first bytes, whatever its name or type says. */
+export function imageKind(b: Uint8Array): keyof typeof IMAGE_TYPES | null {
+  const at = (i: number, ...v: number[]) => v.every((x, k) => b[i + k] === x)
+  if (at(0, 0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a)) return 'png'
+  if (at(0, 0xff, 0xd8, 0xff)) return 'jpg'
+  if (at(0, 0x47, 0x49, 0x46, 0x38)) return 'gif'
+  if (at(0, 0x52, 0x49, 0x46, 0x46) && at(8, 0x57, 0x45, 0x42, 0x50)) return 'webp'
+  return null
+}
+
 /** Keeps the board objects that are well formed. Boards can come from other people's files. */
 export function cleanObjs(board: unknown): Loose[] {
   const objs = rec(board) ? board.objs : null
   if (!Array.isArray(objs)) return []
   return objs.filter((o): o is Loose => {
     if (!rec(o) || !str(o.id) || !num(o.x) || !num(o.y)) return false
+    if ((o.rot !== undefined && !num(o.rot)) || (o.scale !== undefined && !(num(o.scale) && (o.scale as number) >= 0.05 && (o.scale as number) <= 20))) return false
     switch (o.type) {
       case 'text': return str(o.text)
       case 'array': return str(o.name) && all(o.cells, str) && all(o.marks, num) && all(o.pointers, p => rec(p) && str(p.name) && num(p.i))
@@ -57,6 +76,7 @@ export function cleanObjs(board: unknown): Loose[] {
       case 'shape': return drawn(o) && num(o.w) && num(o.h) && ['rect', 'ellipse', 'triangle', 'diamond', 'polygon', 'free'].includes(o.kind as string) && (o.kind !== 'free' || (all(o.points, p => all(p, num) && (p as unknown[]).length === 2) && (o.points as unknown[]).length > 2)) && (o.sides === undefined || (num(o.sides) && (o.sides as number) >= 3 && (o.sides as number) <= 12))
       case 'arrow': return drawn(o) && oneOf(o.tip, 'open', 'dot') && str(o.head) && num(o.bend) && [o.a, o.b].every(p => all(p, num) && (p as unknown[]).length === 2) && [o.from, o.to].every(h => h === undefined || (rec(h) && str(h.id) && num(h.dx) && num(h.dy) && num(h.gap)))
       case 'code': return num(o.w) && num(o.h) && str(o.lang) && str(o.input) && rec(o.codes) && Object.values(o.codes).every(str)
+      case 'image': return num(o.w) && num(o.h) && (o.w as number) > 0 && (o.h as number) > 0 && okImage(o.src)
       default: return false
     }
   })
@@ -64,6 +84,8 @@ export function cleanObjs(board: unknown): Loose[] {
 
 /** A light copy for drawing small: fewer objects and fewer points per stroke. */
 export const sketch = (objs: Loose[]): Loose[] => objs.slice(0, 60).map(o => {
+  // A picture carried in the file itself is too big for a thumbnail; it shows as a frame.
+  if (o.type === 'image') return DATA_IMAGE.test(o.src as string) ? { ...o, src: '' } : o
   if (o.type !== 'stroke') return o
   const p = o.points as unknown[], every = Math.ceil(p.length / 60)
   return { ...o, points: p.filter((_, i) => i % every === 0 || i === p.length - 1) }

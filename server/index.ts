@@ -58,6 +58,23 @@ async function stream(res: ServerResponse, work: (emit: (e: unknown) => void, st
   res.end()
 }
 
+/** Fetches a picture someone pasted the address of, so it is kept here and the board works offline. */
+async function download(address: string): Promise<Uint8Array> {
+  let url: URL
+  try { url = new URL(address) } catch { throw new Bad(400, "That isn't an address") }
+  if (url.protocol !== 'https:' && url.protocol !== 'http:') throw new Bad(400, 'Only web addresses work')
+  const r = await fetch(url, { redirect: 'follow', signal: AbortSignal.timeout(20_000), headers: { accept: 'image/*' } }).catch(() => null)
+  if (!r?.ok || !r.body) throw new Bad(400, "Couldn't get the picture from there")
+  const parts: Uint8Array[] = []
+  let size = 0
+  for await (const part of r.body as AsyncIterable<Uint8Array>) {
+    size += part.length
+    if (size > store.MAX_IMAGE) throw new Bad(400, 'That picture is bigger than 25 MB')
+    parts.push(part)
+  }
+  return Buffer.concat(parts)
+}
+
 const slotOf = (s: unknown): Slot => { if (!store.SLOTS.includes(s as Slot)) throw new Bad(400, 'Unknown slot'); return s as Slot }
 
 async function api(req: IncomingMessage, res: ServerResponse, path: string) {
@@ -100,6 +117,21 @@ async function api(req: IncomingMessage, res: ServerResponse, path: string) {
       }
       if (id === 'own' && is('DELETE')) { text('file'); removeSnippet(b.file); return json(res, {}) }
     } catch (e) { throw e instanceof Bad ? e : new Bad(400, (e as Error).message) }
+  }
+  if (a === 'images') {
+    if (id && is('GET')) {
+      const f = store.imageFile(id)
+      if (!f) throw new Bad(404, 'No such picture')
+      // Named by what is in it, so it never changes.
+      res.writeHead(200, { 'content-type': f.type, 'cache-control': 'private, max-age=31536000, immutable', 'x-content-type-options': 'nosniff', 'content-security-policy': "default-src 'none'" })
+      return void createReadStream(f.file).pipe(res)
+    }
+    if (!id && is('POST')) {
+      const b = await body(req)
+      const bytes = typeof b.data === 'string' ? Buffer.from(b.data, 'base64') : typeof b.url === 'string' ? await download(b.url) : null
+      if (!bytes) throw new Bad(400, 'Send a picture or its address')
+      try { return json(res, { src: store.saveImage(bytes) }, 201) } catch (e) { throw new Bad(400, (e as Error).message) }
+    }
   }
   if (a === 'trash' && id && is('POST')) return json(res, store.restore(id))
   if (a === 'problems') {

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { carryPictures } from '../board/images.ts'
 import { emptyLesson, lessonToFile } from '../../shared/lesson.ts'
 import type { Lesson, Note, Page, RunLang, RunPage } from '../../shared/lesson.ts'
 import type { Meta, Problem, Toolchain } from '../../shared/types.ts'
@@ -76,9 +77,11 @@ export function LessonView({ initial, tools, problems, onLeave, remove, onError 
     saver.queue('lesson', () => api('PUT', `${path}/lesson`, next), 600)
     return next
   })
-  const save = () => {
+  const save = async () => {
+    // Pictures go inside the file, so it opens the same on another computer.
+    const pages = await Promise.all(lesson.pages.map(async p => (p.type === 'board' ? { ...p, board: await carryPictures(p.board) } : p)))
     const a = document.createElement('a')
-    a.href = URL.createObjectURL(new Blob([lessonToFile(name.trim() || 'Untitled lesson', lesson)], { type: 'application/json' }))
+    a.href = URL.createObjectURL(new Blob([lessonToFile(name.trim() || 'Untitled lesson', { ...lesson, pages })], { type: 'application/json' }))
     a.download = `${name.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'lesson'}.json`
     a.click()
     setTimeout(() => URL.revokeObjectURL(a.href), 10_000)
@@ -90,7 +93,7 @@ export function LessonView({ initial, tools, problems, onLeave, remove, onError 
   const actions: Action[] = [
     { group: 'Present', icon: 'play', label: 'Present from here', run: () => present() },
     { group: 'Present', icon: 'screen', label: 'Present from the start', run: () => present({ page: 0, step: 0 }) },
-    { group: 'Lesson', icon: 'share', label: 'Export this lesson', run: save },
+    { group: 'Lesson', icon: 'share', label: 'Export this lesson', run: () => void save() },
     { group: 'Lesson', icon: 'trash', label: 'Delete this lesson', run: () => void saver.flush().then(() => { location.hash = ''; remove(initial.id, name || 'Untitled') }) },
     ...openActions(problems, initial.id),
   ]
@@ -101,7 +104,7 @@ export function LessonView({ initial, tools, problems, onLeave, remove, onError 
         <input className="title" aria-label="Lesson name" value={name} size={Math.max(8, name.length)} onChange={e => { const v = e.target.value; setName(v); saver.queue('name', () => api('PATCH', path, { name: v })) }} />
         <span className="grow" />
         <button className="search" onClick={() => setPalette(true)}><Icon name="search" size={15} />Commands and calculator<kbd>Ctrl K</kbd></button>
-        <button onClick={save}>Export</button>
+        <button onClick={() => void save()}>Export</button>
         <button className="primary" disabled={!trusted && codePages > 0} onClick={() => present()}><Icon name="play" size={15} />Present</button>
       </header>
       {!trusted && codePages > 0 && (
@@ -131,7 +134,7 @@ export function LessonView({ initial, tools, problems, onLeave, remove, onError 
             <button disabled={pages.length === 1} onClick={drop}>Delete page</button>
           </div>
           {page.type === 'board'
-            ? <div className="sketch"><Board key={page.id} tools={tools} initial={page.board as BoardData | null} fitFirst onSave={b => patch(page.id, { board: b })} onMakeTest={() => {}} canMakeTest={false} /></div>
+            ? <div className="sketch"><Board key={page.id} tools={tools} initial={page.board as BoardData | null} fitFirst onSave={b => patch(page.id, { board: b })} onMakeTest={() => {}} canMakeTest={false} onError={onError} /></div>
             : <RunEditor key={page.id} page={page} trusted={trusted} run={runs[page.id]} step={steps[page.id] ?? 0} setStep={n => setSteps(s => ({ ...s, [page.id]: n }))} patch={p => patch(page.id, p)} />}
         </section>
       </div>

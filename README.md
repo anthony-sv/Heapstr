@@ -93,7 +93,12 @@ So far it has only been tested on Windows 11. It should work on macOS and Linux;
 | I, with the pen | Pick a colour from the screen (Chrome and Edge) |
 | [ and ] | Eraser size |
 | C | Add a code block |
-| Ctrl+D | Duplicate what's selected |
+| Drag on an empty spot | Pick everything in a box, then move, duplicate or delete it all at once. Shift+click adds or takes out one thing |
+| The frame around what's picked | Drag its edge or the move button to move it, a corner to resize it, the turn button to turn it (Shift for steps of 15°, double-click to straighten) |
+| Ctrl+A | Pick everything |
+| Ctrl+D | Duplicate what's picked |
+| Space+drag, or the middle mouse button | Pan |
+| Ctrl+V, or drop a file | Put a picture or a GIF on the board. Pasting the address of one works too |
 | Right-click something | Bring to front, send to back, lock, duplicate, delete |
 | Drag out of the + menu in the dock | Place an array, graph, tree, grid, table, code or a bigger structure where you drop it |
 | F | Zoom to fit |

@@ -11,6 +11,7 @@ export type Base = {
   /** came from a test, so the next test replaces it */ live?: boolean
   /** can't be moved, changed or erased until unlocked */ locked?: boolean
   /** raised above (or sunk below) the usual order by Bring to front and Send to back */ lift?: number
+  /** turned this many degrees, and grown by this factor, around the middle of its box */ rot?: number; scale?: number
 }
 export type ArrayObj = Base & { type: 'array'; name: string; cells: string[]; str: boolean; pointers: { name: string; i: number }[]; marks: number[]; /** number of the first cell; 1 unless set */ base?: 0 | 1 }
 export type Node = { id: number; x: number; y: number }
@@ -34,7 +35,9 @@ export type ShapeObj = Base & Look & { type: 'shape'; /** Markdown and math, in 
 export type InkObj = StrokeObj | ArrowObj | ShapeObj
 /** Keeps one text per language, so switching back and forth loses nothing. */
 export type CodeObj = Base & { type: 'code'; toolchain: string; lang: Lang; codes: Partial<Record<Lang, string>>; input: string; w: number; h: number; /** made from a test, so the next one takes its place */ test?: boolean }
-export type Obj = Structure | CodeObj | ArrayObj | GraphObj | GridObj | VarsObj | TextObj | InkObj
+/** A picture or an animated GIF, kept by Heapstr (see shared/preview.ts). `w` and `h` are its size on the board. */
+export type ImageObj = Base & { type: 'image'; src: string; w: number; h: number }
+export type Obj = Structure | CodeObj | ArrayObj | GraphObj | GridObj | VarsObj | TextObj | InkObj | ImageObj
 export const isInk = (o: Obj | null | undefined): o is InkObj => o?.type === 'stroke' || o?.type === 'arrow' || o?.type === 'shape'
 export type View = { x: number; y: number; z: number }
 export type BoardData = { objs: Obj[]; view: View }
@@ -47,7 +50,7 @@ export const emptyBoard = (): BoardData => ({ objs: [], view: { x: 90, y: 110, z
 export function box(o: Obj): { x: number; y: number; w: number; h: number } {
   switch (o.type) {
     case 'array': return { x: o.x, y: o.y, w: Math.max(1, o.cells.length) * CELL, h: CELL + 24 + (o.pointers.length ? 34 : 0) }
-    case 'code': case 'shape': return { x: o.x, y: o.y, w: o.w, h: o.h }
+    case 'code': case 'shape': case 'image': return { x: o.x, y: o.y, w: o.w, h: o.h }
     case 'grid': return { x: o.x, y: o.y, w: (o.rows[0]?.length ?? 1) * CELL, h: o.rows.length * CELL }
     case 'seg': case 'dsu': case 'points': case 'trie': case 'flow': case 'mask': return structureBox(o)
     case 'vars': return { x: o.x, y: o.y, w: o.vars.length * 84, h: 36 }
@@ -71,6 +74,37 @@ export function box(o: Obj): { x: number; y: number; w: number; h: number } {
       return { x: o.x + l, y: o.y + t, w: Math.max(...xs) - l, h: Math.max(...ys) - t }
     }
   }
+}
+
+/** How an object is turned and grown, around the middle of its box; null when it is neither. */
+export type Turn = { c: [number, number]; rot: number; s: number }
+export function turnOf(o: Obj, size: typeof box = box): Turn | null {
+  const rot = o.rot ?? 0, s = o.scale ?? 1
+  if (!rot && s === 1) return null
+  const b = size(o)
+  return { c: [b.x + b.w / 2, b.y + b.h / 2], rot, s }
+}
+/** From the object's own coordinates to the board's. */
+export function fromLocal(t: Turn | null, p: [number, number]): [number, number] {
+  if (!t) return p
+  const a = (t.rot * Math.PI) / 180, x = (p[0] - t.c[0]) * t.s, y = (p[1] - t.c[1]) * t.s
+  return [t.c[0] + x * Math.cos(a) - y * Math.sin(a), t.c[1] + x * Math.sin(a) + y * Math.cos(a)]
+}
+/** From the board's coordinates to the object's own, as if it weren't turned or grown. */
+export function toLocal(t: Turn | null, p: [number, number]): [number, number] {
+  if (!t) return p
+  const a = (-t.rot * Math.PI) / 180, x = (p[0] - t.c[0]) / t.s, y = (p[1] - t.c[1]) / t.s
+  return [t.c[0] + x * Math.cos(a) - y * Math.sin(a), t.c[1] + x * Math.sin(a) + y * Math.cos(a)]
+}
+/** For SVG: the same turn as a transform attribute. */
+export const turnSvg = (t: Turn | null) => (t ? `translate(${t.c[0]} ${t.c[1]}) rotate(${t.rot}) scale(${t.s}) translate(${-t.c[0]} ${-t.c[1]})` : undefined)
+/** The space it covers on the board once turned and grown. */
+export function outer(o: Obj, size: typeof box = box): { x: number; y: number; w: number; h: number } {
+  const b = size(o), t = turnOf(o, size)
+  if (!t) return b
+  const ps = ([[b.x, b.y], [b.x + b.w, b.y], [b.x + b.w, b.y + b.h], [b.x, b.y + b.h]] as [number, number][]).map(p => fromLocal(t, p))
+  const xs = ps.map(p => p[0]), ys = ps.map(p => p[1]), x = Math.min(...xs), y = Math.min(...ys)
+  return { x, y, w: Math.max(...xs) - x, h: Math.max(...ys) - y }
 }
 
 export function bounds(objs: Obj[], size: typeof box = box) {
@@ -134,10 +168,12 @@ export function rub(objs: Obj[], path: number[][], r: number): Obj[] {
   const [l, t, right, bottom] = [Math.min(...xs) - m, Math.min(...ys) - m, Math.max(...xs) + m, Math.max(...ys) + m]
   return objs.map(o => {
     if (o.type !== 'stroke' || o.locked) return o
-    const b = box(o)
+    const b = outer(o)
     if (b.x > right || b.x + b.w < l || b.y > bottom || b.y + b.h < t) return o
-    const p = path.map(q => [Math.round((q[0]! - o.x) * 10) / 10, Math.round((q[1]! - o.y) * 10) / 10])
-    return along(o.points).some(q => toPath(q[0]!, q[1]!, p) < r + half(o)) ? { ...o, cuts: [...(o.cuts ?? []), { r: Math.round(r * 10) / 10, p }] } : o
+    // A turned or grown stroke is rubbed in its own coordinates.
+    const turn = turnOf(o), rr = r / (o.scale ?? 1)
+    const p = path.map(q => { const w = toLocal(turn, [q[0]!, q[1]!]); return [Math.round((w[0] - o.x) * 10) / 10, Math.round((w[1] - o.y) * 10) / 10] })
+    return along(o.points).some(q => toPath(q[0]!, q[1]!, p) < rr + half(o)) ? { ...o, cuts: [...(o.cuts ?? []), { r: Math.round(rr * 10) / 10, p }] } : o
   })
 }
 /** Removes strokes with nothing left to see. */
