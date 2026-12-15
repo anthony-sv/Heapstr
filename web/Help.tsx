@@ -24,6 +24,7 @@ const KEYS: [string, [string, string][]][] = [
     ['Right-click', 'New folder, or move something into one'],
     ['Drag a card or folder', 'Onto a folder to put it in, or onto a step of the path at the top to move it there'],
     ['Esc', 'Up one folder'],
+    ['Rest on a row', 'In the list view: a preview of it, without opening it'],
     ['Alt O', 'Import a lesson file'],
     ['Alt L', 'Import your own code library'],
     ['Mod V', 'Paste a problem from anywhere on the page'],

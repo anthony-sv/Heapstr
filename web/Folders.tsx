@@ -45,6 +45,44 @@ export function HomeMenu({ at, items, close }: { at: { x: number; y: number }; i
   )
 }
 
+/** The glass folder itself, with the first four things in it. Also used for the preview in the list view. */
+export function FolderShape({ inside }: { inside: Mini[] }) {
+  return (
+    <span className="folder-shape">
+      <span className="folder-tab" />
+      <span className="folder-body">
+        {[0, 1, 2, 3].map(i => {
+          const m = inside[i]
+          if (!m) return <span key={i} className="mini empty" />
+          return m.folder !== undefined
+            ? <span key={m.key} className="mini sub" title={m.folder}><Icon name="folder" size={16} /><span>{m.folder}</span></span>
+            : <span key={m.key} className="mini"><Thumb p={m.preview ?? null} /></span>
+        })}
+      </span>
+    </span>
+  )
+}
+
+/** What the list view shows when you rest on a row: the thing itself, larger, in a pane of its own. */
+export type PeekAt = { x: number; y: number; /** where the name ends, so the preview leaves it readable */ after?: number; title: string; sub: string; body: React.ReactNode }
+export function Peek({ at }: { at: PeekAt }) {
+  const box = useRef<HTMLDivElement>(null)
+  const [pos, setPos] = useState<{ left: number; top: number } | null>(null)
+  useLayoutEffect(() => {
+    // Beside the pointer, on whichever side has room, and never off the screen.
+    const el = box.current!, w = el.offsetWidth, h = el.offsetHeight, gap = 28, from = at.after !== undefined ? Math.max(at.after - 12, at.x + gap) : at.x + gap
+    const left = from + w <= innerWidth - 12 ? from : Math.max(12, at.x - gap - w)
+    setPos({ left, top: Math.max(12, Math.min(at.y - h / 2, innerHeight - h - 12)) })
+  }, [at])
+  return (
+    <div ref={box} className="peek" role="tooltip" style={pos ?? { left: -9999, top: 0 }}>
+      <div className="peek-body">{at.body}</div>
+      <strong>{at.title}</strong>
+      <small>{at.sub}</small>
+    </div>
+  )
+}
+
 /**
  * A folder: a pane of glass with a tab, and the first four things in it, as their usual previews.
  * Things dragged onto it go in; double-clicking the name renames it.
@@ -63,18 +101,7 @@ export function FolderCard({ f, inside, count, editing, dropping, open, startRen
       onDrop={e => { const what = dropped(e.dataTransfer); if (!what) return; e.preventDefault(); e.stopPropagation(); if (what.id !== f.id) onDrop(what) }}>
       <button className="card" onClick={open} aria-label={`Open the folder ${f.name}, ${count} inside`} draggable={!editing}
         onDragStart={e => { e.dataTransfer.setData(DRAG_FOLDER, f.id); e.dataTransfer.effectAllowed = 'move' }}>
-        <span className="folder-shape">
-          <span className="folder-tab" />
-          <span className="folder-body">
-            {[0, 1, 2, 3].map(i => {
-              const m = inside[i]
-              if (!m) return <span key={i} className="mini empty" />
-              return m.folder !== undefined
-                ? <span key={m.key} className="mini sub" title={m.folder}><Icon name="folder" size={16} /><span>{m.folder}</span></span>
-                : <span key={m.key} className="mini"><Thumb p={m.preview ?? null} /></span>
-            })}
-          </span>
-        </span>
+        <FolderShape inside={inside} />
         {!editing && <strong><Icon name="folder" size={15} /><span onDoubleClick={e => { e.stopPropagation(); startRename() }}>{f.name}</span></strong>}
         {!editing && <small>{count === 0 ? 'Empty. Drag things here' : `${count} inside`}</small>}
       </button>

@@ -2,8 +2,8 @@ import { useEffect, useRef, useState } from 'react'
 import { lessonFromFile } from '../shared/lesson.ts'
 import type { Preview } from '../shared/preview.ts'
 import type { Folder, Item, Meta, Problem, Toolchain } from '../shared/types.ts'
-import { DRAG, dragged, dropped, FolderCard, HomeMenu } from './Folders.tsx'
-import type { MenuItem, Mini } from './Folders.tsx'
+import { DRAG, DRAG_FOLDER, dragged, dropped, FolderCard, FolderShape, HomeMenu, Peek } from './Folders.tsx'
+import type { MenuItem, Mini, PeekAt } from './Folders.tsx'
 import { api } from './api.ts'
 import { ago, isLink, message, readPaste } from './common.ts'
 import type { Notify } from './common.ts'
@@ -78,6 +78,32 @@ export function Home({ items, tools, notify, remove, refresh }: { items: Item[] 
   const [editing, setEditing] = useState<string | null>(null)
   const [dropOn, setDropOn] = useState<string | null>(null)
   const [menu, setMenu] = useState<{ x: number; y: number; items: MenuItem[] } | null>(null)
+  /** Cards, or a list with a preview on hover. Remembered. */
+  const [view, setViewRaw] = useState<'grid' | 'list'>(() => (localStorage.getItem('home-view') === 'list' ? 'list' : 'grid'))
+  const setView = (v: 'grid' | 'list') => { setViewRaw(v); localStorage.setItem('home-view', v); setPeek(null) }
+  const [sort, setSort] = useState<{ by: 'name' | 'updated'; up: boolean }>({ by: 'updated', up: false })
+  // ---- the preview that follows the pointer in the list view ----
+  const [peek, setPeek] = useState<PeekAt | null>(null)
+  const peekTimer = useRef<ReturnType<typeof setTimeout>>(undefined), pointer = useRef({ x: 0, y: 0 })
+  /** Rest on a row for a moment and it shows; moving on, scrolling, clicking or dragging hides it. */
+  const hover = (make: () => Omit<PeekAt, 'x' | 'y'>) => ({
+    onMouseEnter: (e: React.MouseEvent) => {
+      pointer.current = { x: e.clientX, y: e.clientY }
+      // Over the columns after the name, so every name in the list stays readable.
+      const after = (e.currentTarget.children[1] as HTMLElement | undefined)?.getBoundingClientRect().left
+      clearTimeout(peekTimer.current)
+      peekTimer.current = setTimeout(() => setPeek({ ...pointer.current, after, ...make() }), 380)
+    },
+    onMouseMove: (e: React.MouseEvent) => { pointer.current = { x: e.clientX, y: e.clientY }; setPeek(p => (p ? { ...p, ...pointer.current } : p)) },
+    onMouseLeave: () => { clearTimeout(peekTimer.current); setPeek(null) },
+    onMouseDown: () => { clearTimeout(peekTimer.current); setPeek(null) },
+    onDragStart: () => { clearTimeout(peekTimer.current); setPeek(null) },
+  })
+  useEffect(() => {
+    const hide = () => { clearTimeout(peekTimer.current); setPeek(null) }
+    window.addEventListener('scroll', hide, true)
+    return () => window.removeEventListener('scroll', hide, true)
+  }, [])
   const folderOf = (p: Item) => (p.place && folders.some(f => f.id === p.place) ? p.place : null)
   /** The folder a folder is in, or null at the top (also when that one has gone). */
   const parentOf = (f: Folder) => (f.parent && folders.some(x => x.id === f.parent) ? f.parent : null)
@@ -267,6 +293,7 @@ export function Home({ items, tools, notify, remove, refresh }: { items: Item[] 
     { group: 'Import', icon: 'library', label: 'Import your code library', hint: `${ALT} L`, run: () => setLibrary('folder') },
     { group: 'Import', icon: 'library', label: 'Browse the library', run: () => setLibrary('browse') },
     { group: 'Folders', icon: 'folder', label: 'New folder', hint: `${ALT} N, F`, run: () => void newFolder() },
+    { group: 'View', icon: view === 'grid' ? 'rows' : 'tiles', label: view === 'grid' ? 'Show as a list' : 'Show as cards', run: () => setView(view === 'grid' ? 'list' : 'grid') },
     ...(here ? [{ group: 'Folders', icon: 'back', label: `Up to ${nameOfFolder(parentOf(here))}`, hint: 'Esc', run: () => setInside(parentOf(here)) }, { group: 'Folders', icon: 'home', label: 'Back to Home', run: () => setInside(null) }] satisfies Action[] : []),
     ...targets(new Set(inside ? [inside] : [])).map((t): Action => ({ group: 'Folders', icon: 'folder', label: `Open ${t.label}`, run: () => setInside(t.id) })),
     ...openActions(items ?? [], '').filter(a => a.icon !== 'home'),
@@ -354,11 +381,52 @@ export function Home({ items, tools, notify, remove, refresh }: { items: Item[] 
             ))}
           </div>
         )}
+        <div className="view-switch" role="group" aria-label="View">
+          <button aria-pressed={view === 'grid'} title="Cards" aria-label="Show as cards" onClick={() => setView('grid')}><Icon name="tiles" size={16} /></button>
+          <button aria-pressed={view === 'list'} title="List, with a preview when you rest on a row" aria-label="Show as a list" onClick={() => setView('list')}><Icon name="rows" size={16} /></button>
+        </div>
         <input ref={file} type="file" accept=".json,application/json" hidden onChange={e => { void importFile(e.target.files?.[0]); e.target.value = '' }} />
       </div>
 
       {items && !shown.length && !shownFolders.length && <p className="nothing">{nothing}</p>}
-      {(shown.length > 0 || shownFolders.length > 0) && (
+      {view === 'list' && (shown.length > 0 || shownFolders.length > 0) && (() => {
+        const order = (a: string, b: string) => a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' })
+        const rows = [...shown].sort((a, b) => (sort.by === 'name' ? order(a.name, b.name) : b.updated - a.updated) * (sort.up ? -1 : 1))
+        const head = (by: 'name' | 'updated', label: string) => (
+          <button title={by === 'name' ? 'Sort by name' : 'Sort by when it last changed'} className={sort.by === by ? 'on' : ''}
+            onClick={() => setSort(sort.by === by ? { by, up: !sort.up } : { by, up: false })}>{label}{sort.by === by && <Icon name={sort.up ? 'up' : 'down'} size={13} />}</button>
+        )
+        const where = (p: Item) => (name && folderOf(p) ? `in ${pathName(folderOf(p))}` : p.kind === 'problem' ? p.group : '')
+        return (
+          <div className="rows" role="table" aria-label="Your work">
+            <div className="row head" role="row">{head('name', 'Name')}<span>Kind</span><span>{name ? 'Where' : 'Details'}</span>{head('updated', 'Changed')}<span /></div>
+            {[...shownFolders].sort((a, b) => order(a.name, b.name)).map(f => (
+              <div key={f.id} role="row" className={`row folder${dropOn === f.id ? ' drop' : ''}`} onContextMenu={e => openMenu(e, folderMenu(f))}
+                onDragOver={e => { if (dragged(e.dataTransfer)) { e.preventDefault(); setDropOn(f.id) } }} onDragLeave={e => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDropOn(d => (d === f.id ? null : d)) }}
+                onDrop={e => { const what = dropped(e.dataTransfer); setDropOn(null); if (what && what.id !== f.id) { e.preventDefault(); drop(what, f.id) } }}
+                {...hover(() => ({ title: f.name, sub: minis(f).length ? `${minis(f).length} inside` : 'Empty', body: <FolderShape inside={minis(f)} /> }))}>
+                {editing === f.id
+                  ? <input className="folder-name" autoFocus defaultValue={f.name} aria-label="Folder name" maxLength={60} onFocus={e => e.target.select()} onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur(); if (e.key === 'Escape') { e.currentTarget.value = ''; e.currentTarget.blur() } }} onBlur={e => void renameFolder(f.id, e.target.value.trim() || null)} />
+                  : <button className="row-name" draggable onDragStart={e => { e.dataTransfer.setData(DRAG_FOLDER, f.id); e.dataTransfer.effectAllowed = 'move' }} onClick={() => { setQ(''); setInside(f.id) }} onDoubleClick={() => setEditing(f.id)}>
+                    <Icon name="folder" size={17} /><span>{f.name}</span></button>}
+                <span>Folder</span><span>{minis(f).length ? `${minis(f).length} inside` : 'Empty'}</span><span /><span />
+              </div>
+            ))}
+            {rows.map(p => (
+              <div key={p.id} role="row" className="row" onContextMenu={e => openMenu(e, itemMenu(p))}
+                {...hover(() => ({ title: p.name || 'Untitled', sub: [ago(p.updated), p.kind === 'problem' && p.group, folderOf(p) && `in ${pathName(folderOf(p))}`].filter(Boolean).join(' · '), body: <Thumb p={p.preview} /> }))}>
+                <a className="row-name" href={`#${p.id}`} draggable onDragStart={e => { e.dataTransfer.setData(DRAG, p.id); e.dataTransfer.effectAllowed = 'move' }}>
+                  <Icon name={KIND_ICON[p.kind]} size={17} /><span>{p.name || 'Untitled'}</span></a>
+                <span>{{ problem: 'Problem', board: 'Board', lesson: 'Lesson' }[p.kind]}</span>
+                <span className="row-where">{where(p)}</span>
+                <span>{ago(p.updated)}</span>
+                <button className="bin" aria-label={`Delete ${p.name || 'Untitled'}`} title="Delete" onClick={() => remove(p.id, p.name || 'Untitled')}><Icon name="trash" size={15} /></button>
+              </div>
+            ))}
+          </div>
+        )
+      })()}
+      {view === 'grid' && (shown.length > 0 || shownFolders.length > 0) && (
         <ul className="cards">{shownFolders.map(f => (
           <FolderCard key={f.id} f={f} inside={minis(f)} count={minis(f).length} editing={editing === f.id} dropping={dropOn === f.id}
             open={() => { setQ(''); setInside(f.id) }} startRename={() => setEditing(f.id)} rename={n => void renameFolder(f.id, n)}
@@ -378,9 +446,20 @@ export function Home({ items, tools, notify, remove, refresh }: { items: Item[] 
       {below && (
         <section>
           <h2>Comes with Heapstr</h2>
-          <ul className="cards">{included.map(r => (
-            <li key={r.file}><button className="card" onClick={() => void openReady(r.file)}><Thumb p={r.preview} /><strong><Icon name="lesson" size={15} /><span>{r.name}</span></strong><small>{r.about}</small></button></li>
-          ))}</ul>
+          {view === 'grid' ? (
+            <ul className="cards">{included.map(r => (
+              <li key={r.file}><button className="card" onClick={() => void openReady(r.file)}><Thumb p={r.preview} /><strong><Icon name="lesson" size={15} /><span>{r.name}</span></strong><small>{r.about}</small></button></li>
+            ))}</ul>
+          ) : (
+            <div className="rows" role="table" aria-label="Comes with Heapstr">
+              {included.map(r => (
+                <div key={r.file} role="row" className="row" {...hover(() => ({ title: r.name, sub: r.about, body: <Thumb p={r.preview} /> }))}>
+                  <button className="row-name" onClick={() => void openReady(r.file)}><Icon name="lesson" size={17} /><span>{r.name}</span></button>
+                  <span>Lesson</span><span className="row-where">{r.about}</span><span /><span />
+                </div>
+              ))}
+            </div>
+          )}
         </section>
       )}
 
@@ -396,6 +475,7 @@ export function Home({ items, tools, notify, remove, refresh }: { items: Item[] 
       {library && <Library lang="cpp" addFolder={library === 'folder'} onClose={() => setLibrary(false)} />}
       {palette && <Palette actions={actions} onClose={() => setPalette(false)} />}
       {menu && <HomeMenu at={menu} items={menu.items} close={() => setMenu(null)} />}
+      {peek && view === 'list' && !menu && <Peek at={peek} />}
     </main>
   )
 }
