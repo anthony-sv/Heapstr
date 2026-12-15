@@ -61,9 +61,15 @@ const FEATURES: Feature[] = [
   },
   {
     id: 'organize', kicker: 'Organize', title: 'Everything you solve, in one place.',
-    text: <>CP Lab keeps your problems, boards and lessons together. Mark each problem trying, solved or upsolve later, give it a difficulty and tags, and <b>Stats</b> shows what you solved each week, by topic and by difficulty. Folders hold a contest, or anything else.</>,
-    points: ['A list view that previews whatever the pointer rests on', 'Every problem is a folder of ordinary files; save in VS Code and the tests run in Heapstr'],
-    shot: 'lab', alt: 'CP Lab as a list, with a preview of a board shown beside the row the pointer is on',
+    text: <>CP Lab keeps your problems, boards and lessons together. Mark each problem trying, solved or upsolve later, and give it a difficulty and tags. Folders hold a contest, or anything else.</>,
+    points: ['Show only what you are trying, or what is left to upsolve; search finds tags and difficulty', 'A list view that previews whatever the pointer rests on', 'Every problem is a folder of ordinary files; save in VS Code and the tests run in Heapstr'],
+    shot: 'lab', alt: 'CP Lab as a list, each problem with its status, difficulty and tags, and a preview of a board beside the row the pointer is on',
+  },
+  {
+    id: 'track', kicker: 'Track', title: 'See how you are doing.',
+    text: <><b>Stats</b> counts what you solved this week and in all, how long a typical solve takes on the timer, and shows what you solved each week, by topic and by difficulty.</>,
+    points: ['The problems waiting to be upsolved, a click away', 'Worked out from your own files; nothing leaves your computer'],
+    shot: 'stats', alt: 'The Stats page: problems solved, trying and to upsolve, and charts of problems solved per week, by tag and by difficulty',
   },
 ]
 
