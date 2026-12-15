@@ -4,6 +4,7 @@ import { api, Saver } from './api.ts'
 import { Board } from './board/Board.tsx'
 import type { BoardHandle } from './board/Board.tsx'
 import type { BoardData } from './board/model.ts'
+import { LAB } from './common.ts'
 import { Icon } from './icons.tsx'
 import { Library } from './Library.tsx'
 import { openActions, Palette } from './Palette.tsx'
@@ -44,13 +45,13 @@ export function Sketch({ initial, tools, problems, onLeave, onConvert, remove, o
     { group: 'Board', icon: 'calculator', label: 'Open the calculator', run: () => board.current?.openCalculator() },
     { group: 'Board', icon: 'library', label: 'Open the library', run: () => setLibrary(true) },
     { group: 'Board', icon: 'code', label: 'Turn into a problem', run: () => void convert() },
-    { group: 'Board', icon: 'trash', label: 'Delete this board', run: () => void saver.flush().then(() => { location.hash = ''; remove(initial.id, name || 'Untitled') }) },
+    { group: 'Board', icon: 'trash', label: 'Delete this board', run: () => void saver.flush().then(() => { location.hash = LAB; remove(initial.id, name || 'Untitled') }) },
     ...openActions(problems, initial.id),
   ]
   return (
     <div className="app">
       <header className="top sketch-top">
-        <a href="#" className="brand" aria-label="Home"><img src="/logo.svg" alt="" width={24} height={24} /></a>
+        <a href={`#${LAB}`} className="brand" aria-label="CP Lab"><img src="/logo.svg" alt="" width={24} height={24} /></a>
         <input className="title" aria-label="Board name" value={name} size={Math.max(8, name.length)}
           onChange={e => { const v = e.target.value; setName(v); saver.queue('name', () => api('PATCH', path, { name: v })) }} />
         <span className="grow" />

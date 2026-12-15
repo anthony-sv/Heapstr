@@ -10,11 +10,11 @@ Paste a problem from Codeforces, AtCoder or CSES and Heapstr reads the statement
 
 A problem can have several solutions, each in its own tab: copy the one you have to clean it up, try another idea, or write it in another language. Run and stress testing use the tab you are on. A timer at the top counts how long you spend, if you want it to.
 
-## Home
+## CP Lab
 
-![The home screen: a search box, folders for a contest and for teaching, and problems, boards and lessons shown as small pictures of what they hold](docs/home.png)
+![CP Lab: a search box, folders for a contest and for teaching, and problems, boards and lessons shown as small pictures of what they hold](docs/home.png)
 
-Press Ctrl+V anywhere on the home screen to add a problem you copied, or let [Competitive Companion](https://github.com/jmerle/competitive-companion) send it. Everything you make shows as a small picture of what it holds.
+CP Lab is where your work is kept; the front page shows what Heapstr can do and leads into it (press L). Press Ctrl+V anywhere in the lab to add a problem you copied, or let [Competitive Companion](https://github.com/jmerle/competitive-companion) send it. Everything you make shows as a small picture of what it holds.
 
 Right-click to make a folder, and drag problems, boards, lessons and other folders into it. Folders can go inside folders; drag something onto a step of the path at the top to move it back out. **Show only** narrows the view to problems, boards or lessons, and the switch beside it shows everything as a list, with a preview of whatever the pointer rests on.
 
@@ -99,7 +99,7 @@ The **?** button at the bottom left lists them all, and holds the settings: the 
 | Ctrl+K | Commands, light and dark mode, and quick answers: `2^31 - 1`, `inv 3 998244353`, `C 50 25`, `factor 360360` |
 | ? | All the shortcuts |
 
-| Home | |
+| CP Lab | |
 | --- | --- |
 | Alt+N | New problem, board, lesson or folder (then P, B, L or F). Ctrl+N belongs to the browser |
 | Alt+O, Alt+L | Import a lesson file, or your own code library |

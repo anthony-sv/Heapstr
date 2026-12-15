@@ -7,6 +7,7 @@ import { api, Saver } from '../api.ts'
 import { Board } from '../board/Board.tsx'
 import { uid } from '../board/model.ts'
 import type { BoardData } from '../board/model.ts'
+import { LAB } from '../common.ts'
 import { Editor } from '../Editor.tsx'
 import { Icon } from '../icons.tsx'
 import { Palette } from '../Palette.tsx'
@@ -94,13 +95,13 @@ export function LessonView({ initial, tools, problems, onLeave, remove, onError 
     { group: 'Present', icon: 'play', label: 'Present from here', run: () => present() },
     { group: 'Present', icon: 'screen', label: 'Present from the start', run: () => present({ page: 0, step: 0 }) },
     { group: 'Lesson', icon: 'share', label: 'Export this lesson', run: () => void save() },
-    { group: 'Lesson', icon: 'trash', label: 'Delete this lesson', run: () => void saver.flush().then(() => { location.hash = ''; remove(initial.id, name || 'Untitled') }) },
+    { group: 'Lesson', icon: 'trash', label: 'Delete this lesson', run: () => void saver.flush().then(() => { location.hash = LAB; remove(initial.id, name || 'Untitled') }) },
     ...openActions(problems, initial.id),
   ]
   return (
     <div className="app">
       <header className="top sketch-top">
-        <a href="#" className="brand" aria-label="Home"><img src="/logo.svg" alt="" width={24} height={24} /></a>
+        <a href={`#${LAB}`} className="brand" aria-label="CP Lab"><img src="/logo.svg" alt="" width={24} height={24} /></a>
         <input className="title" aria-label="Lesson name" value={name} size={Math.max(8, name.length)} onChange={e => { const v = e.target.value; setName(v); saver.queue('name', () => api('PATCH', path, { name: v })) }} />
         <span className="grow" />
         <button className="search" onClick={() => setPalette(true)}><Icon name="search" size={15} />Commands and calculator<kbd>Ctrl K</kbd></button>

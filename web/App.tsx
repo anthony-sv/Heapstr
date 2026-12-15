@@ -25,9 +25,10 @@ import type { Action } from './Palette.tsx'
 import { LessonView } from './learn/LessonView.tsx'
 import { Help } from './Help.tsx'
 import { Sketch } from './Sketch.tsx'
-import { isLink, message, readPaste } from './common.ts'
+import { isLink, LAB, message, readPaste } from './common.ts'
 import type { Notify } from './common.ts'
 import { Home } from './Home.tsx'
+import { Landing } from './Landing.tsx'
 import { StatementView } from './StatementView.tsx'
 import { StressView, Tests } from './Tests.tsx'
 import type { StressState } from './Tests.tsx'
@@ -79,7 +80,7 @@ export function App() {
     try {
       await leaving
       // Folders only get renamed while no problem is open here.
-      setProblems(await (idFromUrl() ? api<Item[]>('GET', 'problems') : api<Item[]>('POST', 'problems?tidy')))
+      setProblems(await (idFromUrl() !== LAB ? api<Item[]>('GET', 'problems') : api<Item[]>('POST', 'problems?tidy')))
     } catch (e) { notify(message(e)) }
   }, [notify])
 
@@ -94,7 +95,7 @@ export function App() {
     return () => { window.removeEventListener('hashchange', onHash); stop() }
   }, [notify])
   useEffect(() => { if (!toast) return; const t = setTimeout(() => setToast(null), toast.action ? 12000 : 6000); return () => clearTimeout(t) }, [toast])
-  useEffect(() => { if (!id) document.title = 'Heapstr'; void refresh() }, [id, refresh])
+  useEffect(() => { if (!id) document.title = 'Heapstr: a lab for competitive programming'; if (id === LAB) document.title = 'CP Lab · Heapstr'; void refresh() }, [id, refresh])
 
   const remove = async (pid: string, name: string) => {
     try {
@@ -106,7 +107,7 @@ export function App() {
 
   return (
     <>
-      {id ? <Opened key={id} id={id} tools={tools} problems={problems ?? []} notify={notify} remove={remove} /> : <Home items={problems} notify={notify} tools={tools} remove={remove} refresh={refresh} />}
+      {!id ? <Landing items={problems} /> : id === LAB ? <Home items={problems} notify={notify} tools={tools} remove={remove} refresh={refresh} /> : <Opened key={id} id={id} tools={tools} problems={problems ?? []} notify={notify} remove={remove} />}
       <Help />
       {toast && (
         <div className="toast" role="status">
@@ -127,7 +128,7 @@ function Opened(o: OpenProps) {
   const [converted, setConverted] = useState(false)
   const load = useCallback(() => api<Problem>('GET', `problems/${o.id}`).then(setItem, () => setItem('missing')), [o.id])
   useEffect(() => { void load() }, [load])
-  if (item === 'missing') return <main className="home"><h1>Not found</h1><p><a href="#">Back to home</a></p></main>
+  if (item === 'missing') return <main className="home"><h1>Not found</h1><p><a href={`#${LAB}`}>Back to CP Lab</a></p></main>
   if (!item) return null
   if (item.kind === 'lesson') return <LessonView initial={item} tools={o.tools} problems={o.problems} remove={o.remove} onError={o.notify} onLeave={s => { leaving = s }} />
   // Boards don't need compilers, so they never wait for them.
@@ -327,7 +328,7 @@ function Workspace({ id, tools, problems, notify, remove, converted }: OpenProps
     patch({ timer: t.since === undefined ? { ms: t.ms, since: Date.now() } : { ms: t.ms + Date.now() - t.since } })
   }
 
-  if (missing) return <main className="home"><h1>Problem not found</h1><p><a href="#">Back to all problems</a></p></main>
+  if (missing) return <main className="home"><h1>Problem not found</h1><p><a href={`#${LAB}`}>Back to CP Lab</a></p></main>
   if (!p) return null
   const lang = langFor(slot)
 
@@ -554,7 +555,7 @@ function Workspace({ id, tools, problems, notify, remove, converted }: OpenProps
     { group: 'Problem', icon: 'sliders', label: 'Edit constraints and input format', run: () => setSetup(true) },
     ...(p.url ? [{ group: 'Problem', icon: 'external', label: 'Open the original problem page', run: () => void window.open(p.url, '_blank', 'noopener') }] satisfies Action[] : []),
     { group: 'Problem', icon: 'link', label: p.url ? 'Change the original link' : 'Add the original link', run: () => setLinking(true) },
-    { group: 'Problem', icon: 'trash', label: 'Delete this problem', run: () => void saver.flush().then(() => { location.hash = ''; remove(id, p.name || 'Untitled') }) },
+    { group: 'Problem', icon: 'trash', label: 'Delete this problem', run: () => void saver.flush().then(() => { location.hash = LAB; remove(id, p.name || 'Untitled') }) },
     ...(gens ?? []).map((g): Action => ({ group: 'Generate a test', icon: 'shuffle', label: g.label, run: () => void usePreset(g) })),
     ...snippets.filter(s => s.lang === lang && !isWhole(s)).map((s): Action => ({ group: 'Insert a snippet', icon: 'code', label: s.title, run: () => insertSnippet(s, snippets) })),
     ...openActions(problems, id),
@@ -574,7 +575,7 @@ function Workspace({ id, tools, problems, notify, remove, converted }: OpenProps
   return (
     <div className="app">
       <header className="top">
-        <a href="#" className="brand" aria-label="All problems"><img src="/logo.svg" alt="" width={24} height={24} /></a>
+        <a href={`#${LAB}`} className="brand" aria-label="CP Lab"><img src="/logo.svg" alt="" width={24} height={24} /></a>
         <input className="title" aria-label="Problem name" value={p.name} size={Math.max(8, p.name.length)} onChange={e => patch({ name: e.target.value })} />
         {linking ? (
           <input className="linkbox" autoFocus defaultValue={p.url} placeholder="Paste the problem's address" aria-label="Address of the original problem" onFocus={e => e.target.select()}

@@ -331,7 +331,7 @@ export function Home({ items, tools, notify, remove, refresh }: { items: Item[] 
       onDragLeave={e => { if (!e.currentTarget.contains(e.relatedTarget as Element | null)) setOver(false) }}
       onDrop={e => { e.preventDefault(); setOver(false); void importFile(e.dataTransfer.files[0]) }}>
       <div className="home-head"><div className="inner">
-      <header className="home-top"><img src="/logo.svg" alt="" width={30} height={30} /><h1>Heapstr</h1><span className="grow" /><button className="search" onClick={() => setPalette(true)}><Icon name="search" size={15} />Commands<kbd>{MOD} K</kbd></button><ThemeButton /></header>
+      <header className="home-top"><a href="#" className="lab-mark" aria-label="About Heapstr" title="About Heapstr"><img src="/logo.svg" alt="" width={30} height={30} /></a><h1>CP Lab</h1><span className="grow" /><button className="search" onClick={() => setPalette(true)}><Icon name="search" size={15} />Commands<kbd>{MOD} K</kbd></button><ThemeButton /></header>
       <form className="home-start" role="search" onSubmit={e => { e.preventDefault(); if (name && shown[0]) location.hash = shown[0].id }}>
         <div className="finder">
           <Icon name="search" size={20} />

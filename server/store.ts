@@ -411,7 +411,8 @@ const slugOf = (name: string) => name.toLowerCase().normalize('NFKD').replace(/[
 function freeId(slug: string, self?: string) {
   for (let i = 1; ; i++) {
     const id = i === 1 ? slug : `${slug}-${i}`
-    const free = !where.has(id) && !existsSync(join(ROOT, id)) && Object.values(KIND_DIRS).every(k => !existsSync(join(ROOT, k, id)))
+    // `lab` is the address of the lab itself, so nothing may take it.
+    const free = id !== 'lab' && !where.has(id) && !existsSync(join(ROOT, id)) && Object.values(KIND_DIRS).every(k => !existsSync(join(ROOT, k, id)))
     if (id === self || (free && (!moved.has(id) || moved.get(id) === self))) return id
   }
 }

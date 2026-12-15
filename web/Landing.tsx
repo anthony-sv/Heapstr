@@ -1,0 +1,214 @@
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { quick } from '../shared/calculator.ts'
+import type { Item } from '../shared/types.ts'
+import { LAB } from './common.ts'
+import { Icon } from './icons.tsx'
+import type { IconName } from './icons.tsx'
+import { ThemeButton } from './ThemeButton.tsx'
+import { useDark } from './theme.ts'
+import './landing.css'
+
+const MOD = /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘' : 'Ctrl'
+const ALT = /Mac|iPhone|iPad/.test(navigator.platform) ? '⌥' : 'Alt'
+
+/** A picture of the app, taken in the theme you are looking at. */
+function Shot({ name, alt, wide }: { name: string; alt: string; wide?: boolean }) {
+  const dark = useDark()
+  return (
+    <figure className={`l-shot${wide ? ' wide' : ''}`}>
+      <img src={`/landing/${name}-${dark ? 'dark' : 'light'}.webp`} alt={alt} loading={wide ? 'eager' : 'lazy'} decoding="async" />
+    </figure>
+  )
+}
+
+type Feature = { id: string; kicker: string; title: string; text: React.ReactNode; points?: string[]; shot: string; alt: string }
+const FEATURES: Feature[] = [
+  {
+    id: 'read', kicker: 'Read', title: 'Paste a problem. Get everything in it.',
+    text: <>Copy a problem on Codeforces, AtCoder or CSES and press <kbd>{MOD} V</kbd>. Heapstr keeps the statement, the limits and the samples, and reads the constraints for you: which sums need <code>long long</code>, how fast the solution has to be, which tables won't fit in memory.</>,
+    points: ['The input format, read back in words, so you can check it', 'Competitive Companion sends problems from the browser in one click'],
+    shot: 'read', alt: 'The constraints of a problem, with notes that the sum needs long long and that O(n√n) is fast enough, and the input format read back in words',
+  },
+  {
+    id: 'test', kicker: 'Test', title: 'Find the failing test before the judge does.',
+    text: <>Stress testing runs your solution against a slow brute force on inputs built from the constraints. When they disagree, Heapstr shrinks the input to the smallest one that still fails, and puts it on the board so you can see why.</>,
+    points: ['One-click tests: the largest case, a long path, a star, all values equal', 'Your own generator or checker, in any of the four languages; testlib.h works too', 'Debug run compiles C++ with sanitizers and takes you to the line'],
+    shot: 'stress', alt: 'A stress test result: wrong answer on a single node worth 2, with the input, the expected answer and the output side by side',
+  },
+  {
+    id: 'draw', kicker: 'Draw', title: 'A whiteboard that knows data structures.',
+    text: <>Any test becomes an array, a graph, a tree or a grid that you can edit and draw over. The bigger structures work like the real thing: segment and Fenwick trees show which nodes a range uses, tries grow suffix links, flow networks push one path at a time, and union-find joins as you click.</>,
+    points: ['Arrows hold on to nodes, cells and figures, and follow them', 'Notes take Markdown and LaTeX', 'Pictures and GIFs, box selection, resizing and turning'],
+    shot: 'structures', alt: 'A board with a segment tree answering a range sum with three nodes, a trie with suffix links, a flow network and a union-find',
+  },
+  {
+    id: 'trace', kicker: 'Trace', title: 'Watch your code run, line by line.',
+    text: <>Write C++ or Python in a block on the board and use your drawing as its input. <b>Step through</b> records the run and draws every variable after each line: arrays with their indexes, maps, queues, structs, graphs and the calls in progress.</>,
+    points: ['Drag the slider to go back in time', 'The same works on a failing test of your solution'],
+    shot: 'step', alt: 'A Python block on the board, stopped on line 6, with the array p and the variables hold, sold, rest and x drawn beside the code',
+  },
+  {
+    id: 'reuse', kicker: 'Reuse', title: 'A library you can trust in a contest.',
+    text: <>68 snippets, from a Fenwick tree to link-cut trees, general matching and polynomial multiplication. Each one is tested against a slow version of itself. <b>Insert</b> puts it above <code>main</code>, together with anything it needs.</>,
+    points: ['Save your own next to them', 'Or list the files you already keep somewhere, without moving them'],
+    shot: 'library', alt: 'The library beside the code: snippets grouped by topic, with one opened to show its code',
+  },
+  {
+    id: 'teach', kicker: 'Teach', title: 'Lessons that run.',
+    text: <>A lesson is a series of boards and recorded programs that you go through one step at a time. Give Heapstr a program and it draws the pointers, arrays and queues as they change; you add a sentence where it matters, or a question that hides the next step.</>,
+    points: ['Present fills the screen; arrow keys and clickers move between steps', 'Draw over any step while you talk', 'Export a lesson as one file. Five come with Heapstr'],
+    shot: 'lesson', alt: 'A lesson about two pointers: the pages on the left, and an array with l and r pointers and the running sum on the right',
+  },
+  {
+    id: 'organize', kicker: 'Organize', title: 'Everything you solve, in one place.',
+    text: <>CP Lab keeps your problems, boards and lessons together. Put a contest in a folder, folders in folders, search everything, or switch to a list and rest the pointer on a row to see what it holds.</>,
+    points: ['Every problem is a folder of ordinary files', 'Save in VS Code or any editor, and the tests run in Heapstr'],
+    shot: 'lab', alt: 'CP Lab as a list, with a preview of a board shown beside the row the pointer is on',
+  },
+]
+
+const SMALL: { icon: IconName; title: string; text: string }[] = [
+  { icon: 'copy', title: 'Several solutions', text: 'Copy one to clean it up, try another idea, or write it in another language. Run and stress test use the tab you are on.' },
+  { icon: 'timer', title: 'A timer', text: `${ALT}+T starts and pauses it, for virtual contests and upsolving.` },
+  { icon: 'check', title: 'Checkers', text: 'For problems that accept many answers, in any language. Floating-point answers compare with a tolerance.' },
+  { icon: 'code', title: 'Four languages', text: 'C++ with GCC, inside WSL, or Visual Studio. Python, C# and Java. Heapstr finds the compilers you have.' },
+  { icon: 'keyboard', title: 'Keyboard first', text: `${MOD}+K for every command and quick answers. ? lists every shortcut.` },
+  { icon: 'lock', title: 'Yours', text: 'No account and nothing sent anywhere. Your work is plain files on your own computer.' },
+]
+
+const EXAMPLES = ['inv 3 998244353', 'C 50 25', 'factor 360360', 'crt 2 3 3 5', '2^61 - 1', 'log 3 13 17']
+
+/** The calculator, right on the page: the same one as on the board and in Ctrl+K. */
+function TryIt() {
+  const [q, setQ] = useState(EXAMPLES[0]!)
+  const answer = useMemo(() => quick(q), [q])
+  return (
+    <div className="l-try">
+      <label className="l-try-input">
+        <Icon name="calculator" size={18} />
+        <input value={q} onChange={e => setQ(e.target.value)} spellCheck={false} aria-label="Try the calculator" placeholder="Type a sum, or pick one below" />
+      </label>
+      <output className={`l-try-answer${answer ? '' : ' empty'}`} aria-live="polite">
+        {answer ? <><strong>{answer.value}</strong><span>{answer.detail}</span></> : <span>{q.trim() ? 'Keep typing…' : 'Type a sum, or pick one below'}</span>}
+      </output>
+      <div className="l-try-examples">
+        {EXAMPLES.map(e => <button key={e} type="button" className={q === e ? 'on' : ''} onClick={() => setQ(e)}>{e}</button>)}
+      </div>
+    </div>
+  )
+}
+
+/** What people see first: what Heapstr does, and the way into the lab. */
+export function Landing({ items }: { items: Item[] | null }) {
+  const top = useRef<HTMLElement>(null)
+  const go = (id: string) => document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  const count = items?.length ?? 0
+  useEffect(() => {
+    // L opens the lab, as long as you are not typing.
+    const key = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement
+      if (e.key.toLowerCase() === 'l' && !e.ctrlKey && !e.metaKey && !e.altKey && !t.closest('input, textarea, [contenteditable]') && !document.querySelector('dialog[open]')) location.hash = LAB
+    }
+    window.addEventListener('keydown', key)
+    return () => window.removeEventListener('keydown', key)
+  }, [])
+  const open = <a className="l-btn primary" href={`#${LAB}`}>Open CP Lab <Icon name="chevron" size={16} /></a>
+  return (
+    <div className="landing">
+      <nav className="l-nav" aria-label="Heapstr">
+        <div className="l-wrap">
+          <button type="button" className="l-brand" onClick={() => top.current?.scrollIntoView({ behavior: 'smooth' })}><img src="/logo.svg" alt="" width={26} height={26} />Heapstr</button>
+          <div className="l-links">
+            {FEATURES.slice(0, 4).map(f => <button key={f.id} type="button" onClick={() => go(f.id)}>{f.kicker}</button>)}
+            <button type="button" onClick={() => go('teach')}>Teach</button>
+            <a href="https://github.com/anthony-sv/Heapstr" target="_blank" rel="noreferrer">GitHub</a>
+          </div>
+          <ThemeButton />
+          <a className="l-btn primary small" href={`#${LAB}`}>Open CP Lab</a>
+        </div>
+      </nav>
+
+      <header className="l-hero" ref={top}>
+        <div className="l-wrap">
+          <p className="l-eyebrow">A lab for competitive programming</p>
+          <h1>The whiteboard, the editor and the judge <span>in one window.</span></h1>
+          <p className="l-lead">Paste a problem, sketch the idea on a board that knows data structures, write the solution, and let Heapstr hunt for the test you would have failed. It runs on your own computer, in C++, Python, C# and Java.</p>
+          <div className="l-cta">
+            {open}
+            <button type="button" className="l-btn" onClick={() => go('read')}>See what it does</button>
+            <span className="l-hint">or press <kbd>L</kbd>{count > 0 && <> · {count} {count === 1 ? 'thing' : 'things'} waiting in your lab</>}</span>
+          </div>
+        </div>
+        <div className="l-wrap l-hero-shot"><Shot wide name="solve" alt="A problem in Heapstr: a tree and an array on the whiteboard with notes, the C++ solution in two tabs with a timer, and the statement below" /></div>
+      </header>
+
+      <section className="l-facts" aria-label="In numbers">
+        <div className="l-wrap">
+          <div><strong>4</strong><span>languages: C++, Python, C#, Java</span></div>
+          <div><strong>68</strong><span>library snippets, each one tested</span></div>
+          <div><strong>12</strong><span>structures you can draw and change</span></div>
+          <div><strong>0</strong><span>accounts. It all stays on your computer</span></div>
+        </div>
+      </section>
+
+      <div className="l-features">
+        {FEATURES.map((f, i) => (
+          <section key={f.id} id={f.id} className={`l-feature${i % 2 ? ' flip' : ''}`}>
+            <div className="l-wrap">
+              <div className="l-copy">
+                <p className="l-kicker"><span>{String(i + 1).padStart(2, '0')}</span>{f.kicker}</p>
+                <h2>{f.title}</h2>
+                <p>{f.text}</p>
+                {f.points && <ul>{f.points.map(p => <li key={p}><Icon name="check" size={16} />{p}</li>)}</ul>}
+              </div>
+              <Shot name={f.shot} alt={f.alt} />
+            </div>
+          </section>
+        ))}
+      </div>
+
+      <section className="l-math" id="compute">
+        <div className="l-wrap">
+          <div className="l-copy">
+            <p className="l-kicker"><span>{String(FEATURES.length + 1).padStart(2, '0')}</span>Compute</p>
+            <h2>Contest maths, exact.</h2>
+            <p>Integers of any size, modular powers and inverses, binomials, the Chinese remainder theorem, factoring and discrete logs. Press <kbd>=</kbd> on a board, or <kbd>{MOD} K</kbd> anywhere. This one is real: try it.</p>
+          </div>
+          <TryIt />
+        </div>
+      </section>
+
+      <section className="l-small" aria-labelledby="small-title">
+        <div className="l-wrap">
+          <h2 id="small-title">And the small things that matter at 2 a.m.</h2>
+          <div className="l-cards">
+            {SMALL.map(s => <div key={s.title} className="l-card"><Icon name={s.icon} size={20} /><h3>{s.title}</h3><p>{s.text}</p></div>)}
+          </div>
+        </div>
+      </section>
+
+      <section className="l-end">
+        <div className="l-wrap">
+          <h2>Ready when you are.</h2>
+          <p>Your problems, boards and lessons are in CP Lab. Paste a problem there to start.</p>
+          <div className="l-cta center">{open}</div>
+          <details className="l-install">
+            <summary>Setting Heapstr up on another computer</summary>
+            <p>You need Node 22.18 or newer, pnpm, and a compiler for at least one language.</p>
+            <pre><code>{'git clone https://github.com/anthony-sv/Heapstr.git\ncd Heapstr\npnpm install\npnpm build\npnpm start'}</code></pre>
+            <p>Then open <code>http://localhost:4700</code>. Code runs with your permissions and no sandbox, so only run code you trust.</p>
+          </details>
+        </div>
+      </section>
+
+      <footer className="l-foot">
+        <div className="l-wrap">
+          <span><img src="/logo.svg" alt="" width={18} height={18} />Heapstr</span>
+          <span className="grow" />
+          <a href="https://github.com/anthony-sv/Heapstr" target="_blank" rel="noreferrer">Source on GitHub</a>
+          <span>MIT licence</span>
+        </div>
+      </footer>
+    </div>
+  )
+}

@@ -5,6 +5,7 @@ import { Icon } from './icons.tsx'
 import type { IconName } from './icons.tsx'
 import { setTheme } from './theme.ts'
 import { openHelp } from './Help.tsx'
+import { LAB } from './common.ts'
 import type { Meta } from '../shared/types.ts'
 
 /** Actions with the same group are listed together under its name, which counts when searching too. */
@@ -20,7 +21,8 @@ const THEMES: Action[] = [
 export const KIND_ICON: Record<Meta['kind'], IconName> = { problem: 'code', board: 'pen', lesson: 'lesson' }
 /** Ways out of what is open now: home, and everything else you have. */
 export const openActions = (all: Meta[], except: string): Action[] => [
-  { group: 'Open', icon: 'home', label: 'Home', run: () => { location.hash = '' } },
+  { group: 'Open', icon: 'home', label: 'CP Lab', run: () => { location.hash = LAB } },
+  { group: 'Open', icon: 'page', label: 'About Heapstr', run: () => { location.hash = '' } },
   ...all.filter(q => q.id !== except).map((q): Action => ({ group: 'Open', icon: KIND_ICON[q.kind], label: q.name || 'Untitled', run: () => { location.hash = q.id } })),
 ]
 /** Words people search for that aren't in the names. */

@@ -1,6 +1,9 @@
 import { readStatement } from './statement.ts'
 import type { Statement } from './statement.ts'
 
+/** The address of the lab: where your problems, boards and lessons are listed. The landing page is the empty address. */
+export const LAB = 'lab'
+
 export type Notify = (text: string, action?: { label: string; run: () => void }) => void
 export const message = (e: unknown) => (e as Error).message
 export const isLink = (text: string) => /^https?:\/\/\S+$/.test(text.trim())
