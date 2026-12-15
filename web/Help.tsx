@@ -28,6 +28,8 @@ const KEYS: [string, [string, string][]][] = [
   ['Problem', [
     ['Mod Enter', 'Run the tests'],
     ['Mod Shift Enter', 'Stress test'],
+    ['Alt T', 'Start or pause the timer'],
+    ['Double-click a tab', 'Rename a solution'],
     ['Tab', 'Indent the code'],
     ['← → / ↑ ↓', 'Resize, on a divider. Double-click it to reset'],
   ]],

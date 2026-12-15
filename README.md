@@ -8,6 +8,8 @@ Competitive programming with the whiteboard, the editor and the judge in one win
 
 Paste a problem from Codeforces, AtCoder or CSES and Heapstr reads the statement, limits, constraints and samples. Any test can be put on the board, where it becomes an array, graph or grid that you can edit and draw over.
 
+A problem can have several solutions: copy the one you have to clean it up, try another idea, or write it in another language. Run and stress testing use the solution you are on. A timer at the top counts how long you spend, if you want it to.
+
 ## Finding the bug
 
 This solution passes both samples. Compare it with a slow brute force and Heapstr generates inputs until they disagree, then looks for a smaller one:
@@ -84,6 +86,7 @@ So far it has only been tested on Windows 11. It should work on macOS and Linux;
 | Alt+O, Alt+L | On the home screen: import a lesson file, or your own code library |
 | Ctrl+Enter | Run |
 | Ctrl+Shift+Enter | Stress test |
+| Alt+T | Start or pause the timer on a problem |
 | Ctrl+K | Commands, light and dark mode, and quick answers: `2^31 - 1`, `inv 3 998244353`, `C 50 25`, `factor 360360` |
 | = | Open the calculator on the board. It's also in the right-click menu |
 | ? | All the shortcuts, in the help button at the bottom left |

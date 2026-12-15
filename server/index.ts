@@ -2,6 +2,7 @@ import { createReadStream, existsSync, statSync } from 'node:fs'
 import { createServer } from 'node:http'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { extname, join, normalize, resolve, sep } from 'node:path'
+import { isSlot, isSolution } from '../shared/types.ts'
 import type { Lang, Slot } from '../shared/types.ts'
 import { generateOne, runScratch, runTests, stress } from './judge.ts'
 import { openInEditor } from './open.ts'
@@ -75,7 +76,7 @@ async function download(address: string): Promise<Uint8Array> {
   return Buffer.concat(parts)
 }
 
-const slotOf = (s: unknown): Slot => { if (!store.SLOTS.includes(s as Slot)) throw new Bad(400, 'Unknown slot'); return s as Slot }
+const slotOf = (s: unknown): Slot => { if (!isSlot(s)) throw new Bad(400, 'Unknown slot'); return s }
 
 async function api(req: IncomingMessage, res: ServerResponse, path: string) {
   guard(req)
@@ -150,6 +151,9 @@ async function api(req: IncomingMessage, res: ServerResponse, path: string) {
       if (!store.LANGS.includes(b.lang as Lang) || typeof b.text !== 'string') throw new Bad(400, 'Bad code update')
       store.writeCode(id, slotOf(b.slot), b.lang, b.text)
       return json(res, {})
+    } else if (sub === 'code' && is('DELETE')) {
+      try { store.deleteCode(id, slotOf((await body(req)).slot)) } catch (e) { throw e instanceof Bad ? e : new Bad(400, (e as Error).message) }
+      return json(res, {})
     } else if (sub === 'board' && is('PUT')) {
       store.writeBoard(id, await body(req))
       return json(res, {})
@@ -189,13 +193,15 @@ async function api(req: IncomingMessage, res: ServerResponse, path: string) {
       const b = await body(req)
       const slot = slotOf(b.slot), t = store.readTests(id).find(x => x.id === b.test)
       const source = store.readCode(id, slot, 'cpp')
-      if (!t || !source || await langOf(store.readMeta(id).toolchain[slot]) !== 'cpp') throw new Bad(400, 'Debug runs need a C++ solution and a test')
+      if (!t || !source || await langOf(store.toolOf(store.readMeta(id), slot)) !== 'cpp') throw new Bad(400, 'Debug runs need a C++ solution and a test')
       return json(res, await debugCpp(source, t.input))
     } else if (sub === 'stress' && is('POST')) {
       const b = await body(req)
       const meta = store.readMeta(id)
       const total = Math.min(5000, Math.max(10, Number(b.total) || 300))
-      return stream(res, (emit, stopped) => stress(meta, total, emit, stopped))
+      const solution = b.solution === undefined ? 'solution' : slotOf(b.solution)
+      if (!isSolution(solution)) throw new Bad(400, 'Pick a solution to stress test')
+      return stream(res, (emit, stopped) => stress(meta, total, emit, stopped, solution))
     }
   }
   throw new Bad(404, 'Not found')

@@ -1,7 +1,8 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, watch, writeFileSync } from 'node:fs'
 import { createHash } from 'node:crypto'
 import { join, resolve } from 'node:path'
-import type { Item, Lang, Meta, Problem, Slot, Test } from '../shared/types.ts'
+import { isSlot, isSolution } from '../shared/types.ts'
+import type { Item, Lang, Meta, Problem, Slot, Solution, Test } from '../shared/types.ts'
 import { cleanUrl, judgeOf, problemKey } from '../shared/links.ts'
 import { checkLesson } from '../shared/lesson.ts'
 import type { Lesson } from '../shared/lesson.ts'
@@ -51,7 +52,7 @@ export function list(): Meta[] {
   }).sort((a, b) => b.created.localeCompare(a.created))
 }
 
-export function patchMeta(id: string, patch: Partial<Omit<Meta, 'toolchain'>> & { toolchain?: Partial<Record<Slot, string>> }): Meta {
+export function patchMeta(id: string, patch: Partial<Omit<Meta, 'toolchain' | 'timer'>> & { toolchain?: Partial<Record<Slot, string>>; timer?: Meta['timer'] | null }): Meta {
   const meta = readMeta(id)
   if (typeof patch.url === 'string') meta.url = cleanUrl(patch.url) ?? ''
   for (const k of ['name', 'group', 'constraints', 'shape'] as const) if (typeof patch[k] === 'string') meta[k] = patch[k]
@@ -63,7 +64,14 @@ export function patchMeta(id: string, patch: Partial<Omit<Meta, 'toolchain'>> & 
   if (typeof patch.trusted === 'boolean') meta.trusted = patch.trusted
   if (patch.checker === 'tokens' || patch.checker === 'float' || patch.checker === 'custom') meta.checker = patch.checker
   if (patch.inputs === 'format' || patch.inputs === 'custom') meta.inputs = patch.inputs
-  if (patch.toolchain) meta.toolchain = { ...meta.toolchain, ...patch.toolchain }
+  if (patch.toolchain) meta.toolchain = { ...meta.toolchain, ...Object.fromEntries(Object.entries(patch.toolchain).filter(([k, v]) => isSlot(k) && typeof v === 'string')) }
+  if (Array.isArray(patch.solutions)) {
+    const ok = patch.solutions.filter((s): s is Solution => isSlot(s?.slot) && isSolution(s.slot) && typeof s.name === 'string').map(s => ({ slot: s.slot, name: s.name.trim().slice(0, 40) || 'Solution' }))
+    if (ok.length && ok.length <= 20 && new Set(ok.map(s => s.slot)).size === ok.length) meta.solutions = ok
+  }
+  const t = patch.timer
+  if (t === null) delete meta.timer
+  else if (t && Number.isFinite(t.ms) && t.ms >= 0 && (t.since === undefined || Number.isFinite(t.since))) meta.timer = { ms: Math.round(t.ms), ...(t.since === undefined ? {} : { since: Math.round(t.since) }) }
   const { id: _, ...rest } = meta // keeps `folder` too
   write(join(dirOf(id), 'problem.json'), JSON.stringify(rest, null, 2))
   return meta
@@ -116,6 +124,15 @@ const ours = new Map<string, string>()
 /** Problems open in another editor. Renaming their folder would pull it out from under that editor. */
 const elsewhere = new Set<string>()
 /** The folder and file to open in another editor. An empty solution is started from `starter`. */
+/** The compiler a slot uses. A new solution starts with the first one's. */
+export const toolOf = (meta: Meta, slot: Slot): string => meta.toolchain[slot] || meta.toolchain.solution
+
+/** Removes another solution's files, in every language. The first solution always stays. */
+export function deleteCode(id: string, slot: Slot) {
+  if (!isSolution(slot) || slot === 'solution') throw new NotFound('Only an extra solution can be deleted')
+  for (const l of LANGS) rmSync(join(dirOf(id), `${slot}.${EXT[l]}`), { force: true })
+}
+
 export function openElsewhere(id: string, slot: Slot, lang: Lang, starter: string): { dir: string; file: string } {
   const real = readMeta(id).id
   if (readCode(real, slot, lang) === undefined) writeCode(real, slot, lang, starter)
@@ -123,7 +140,7 @@ export function openElsewhere(id: string, slot: Slot, lang: Lang, starter: strin
   return { dir: dirOf(real), file: join(dirOf(real), `${slot}.${EXT[lang]}`) }
 }
 
-const CODE_FILE = new RegExp(`^([a-z0-9][a-z0-9-]*)[\\\\/](${SLOTS.join('|')})\\.(${Object.values(EXT).join('|')})$`)
+const CODE_FILE = new RegExp(`^([a-z0-9][a-z0-9-]*)[\\\\/](solution-\\d+|${SLOTS.join('|')})\\.(${Object.values(EXT).join('|')})$`)
 /** Reports code saved by anything other than Heapstr. */
 export function watchCode(on: (e: { id: string; slot: Slot; lang: Lang }) => void) {
   mkdirSync(ROOT, { recursive: true })
@@ -240,7 +257,8 @@ export function copyLesson(file: string): Meta {
 
 export function readProblem(id: string): Problem {
   const meta = readMeta(id)
-  const code = Object.fromEntries(SLOTS.map(s => [s, Object.fromEntries(LANGS.flatMap(l => { const c = readCode(id, s, l); return c === undefined ? [] : [[l, c]] }))])) as Problem['code']
+  const slots = [...new Set([...SLOTS, ...(meta.solutions ?? []).map(s => s.slot)])]
+  const code = Object.fromEntries(slots.map(s => [s, Object.fromEntries(LANGS.flatMap(l => { const c = readCode(id, s, l); return c === undefined ? [] : [[l, c]] }))])) as Problem['code']
   const b = join(dirOf(id), 'board.json')
   let board: unknown = null
   if (existsSync(b)) try { board = JSON.parse(readFileSync(b, 'utf8')) } catch { /* unreadable board: start fresh */ }
@@ -283,7 +301,7 @@ export function tidyFolders() {
 export function discardIfEmpty(id: string): boolean {
   const meta = readMeta(id)
   const dir = dirOf(id)
-  if (meta.url || meta.constraints.trim() || meta.shape.trim()) return false
+  if (meta.url || meta.constraints.trim() || meta.shape.trim() || meta.timer?.ms || meta.timer?.since) return false
   for (const f of readdirSync(dir)) {
     if (f === 'problem.json') continue
     if (f === 'tests' && !readdirSync(join(dir, f)).length) continue

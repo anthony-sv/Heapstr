@@ -6,7 +6,7 @@ import { parseShape } from '../shared/shape.ts'
 import { build, langOf } from './toolchains.ts'
 import type { Program } from './toolchains.ts'
 import type { ExecResult } from './exec.ts'
-import { readCode, ROOT } from './store.ts'
+import { readCode, ROOT, toolOf } from './store.ts'
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
@@ -72,7 +72,7 @@ function withTestlib(source: string): string {
 }
 
 async function prepare(meta: Meta, slot: Slot, emit: (e: RunEvent & StressEvent) => void): Promise<Program | null> {
-  const tc = meta.toolchain[slot]
+  const tc = toolOf(meta, slot)
   const lang = await langOf(tc)
   const source = lang && readCode(meta.id, slot, lang)
   if (!source?.trim()) {
@@ -158,10 +158,10 @@ async function inputsFor(meta: Meta, emit: (e: StressEvent) => void): Promise<((
  * Inputs start tiny and grow, so the first failure is already close to minimal.
  * After a failure it keeps trying inputs no larger than the best one to shrink it further.
  */
-export async function stress(meta: Meta, total: number, emit: (e: StressEvent) => void, stopped: () => boolean) {
+export async function stress(meta: Meta, total: number, emit: (e: StressEvent) => void, stopped: () => boolean, which: Slot = 'solution') {
   const inputs = await inputsFor(meta, emit)
   if (!inputs) return
-  const solution = await prepare(meta, 'solution', emit)
+  const solution = await prepare(meta, which, emit)
   if (!solution) return
   const brute = await prepare(meta, 'brute', emit)
   if (!brute) return

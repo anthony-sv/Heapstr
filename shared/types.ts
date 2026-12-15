@@ -2,7 +2,14 @@ import type { Lesson } from './lesson.ts'
 import type { Preview } from './preview.ts'
 
 export type Lang = 'cpp' | 'python' | 'csharp' | 'java'
-export type Slot = 'solution' | 'brute' | 'checker' | 'generator'
+/** Where code goes. A problem can have more solutions than the first: solution-2, solution-3 and so on. */
+export type Slot = 'solution' | 'brute' | 'checker' | 'generator' | `solution-${number}`
+export const isSlot = (s: unknown): s is Slot => typeof s === 'string' && /^(solution(-([2-9]|[1-9]\d))?|brute|checker|generator)$/.test(s)
+export const isSolution = (s: Slot) => s === 'solution' || s.startsWith('solution-')
+/** A solution as it is listed: its slot and the name it was given. */
+export type Solution = { slot: Slot; name: string }
+/** Time spent on a problem: what is counted so far, and since when it has been running, if it is. */
+export type Timer = { ms: number; since?: number }
 export type Toolchain = { id: string; lang: Lang; label: string }
 export type Test = { id: string; input: string; output: string; note?: string }
 export type Meta = {
@@ -21,6 +28,9 @@ export type Meta = {
   /** where stress testing gets its inputs; custom runs the program in the generator slot */
   inputs: 'format' | 'custom'
   toolchain: Record<Slot, string>
+  /** the solutions in the order shown; just the first one when absent */
+  solutions?: Solution[]
+  timer?: Timer
   created: string
   /** false for a lesson from someone else's file, until you allow its code to run */
   trusted?: boolean

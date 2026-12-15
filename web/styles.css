@@ -746,3 +746,25 @@ body:has(.new-menu) .help-button { display: none; }
 .help-langs li { display: grid; grid-template-columns: 70px 1fr; gap: 10px; padding: 5px 0; border-bottom: 1px solid color-mix(in srgb, var(--line) 55%, transparent); }
 .help-langs p { margin: 0; font-size: 13px; }
 .how a { color: var(--accent); }
+
+/* Solutions: one tab each, and + for another */
+.tab.sol { display: inline-flex; align-items: center; padding: 0; border: 1px solid transparent; border-radius: 7px; }
+.tab.sol > button:first-child { padding: 4px 10px; border: 0; background: none; color: inherit; font: inherit; }
+.tab.sol.on > button:first-child { padding-right: 4px; }
+.sol-x { width: 22px; height: 22px; margin-right: 5px; padding: 0; justify-content: center; border: 0; border-radius: 6px; background: none; color: var(--muted); font-size: 16px; line-height: 1; }
+.sol-x:hover { color: var(--text); background: var(--hover); }
+/* The one that Run uses, when you are looking at something else */
+.tab.sol.runs > button:first-child::after { content: ''; display: inline-block; width: 6px; height: 6px; margin-left: 7px; border-radius: 50%; background: var(--accent); vertical-align: middle; }
+.tab-name { width: 130px; min-height: 0; padding: 5px 10px; font: inherit; }
+.sol-add { padding: 6px 8px; color: var(--muted); }
+.sol-menu { left: 0; top: calc(100% + 4px); z-index: 30; width: max-content; box-shadow: 0 12px 36px var(--shadow); }
+.tabs-gap { width: 1px; height: 18px; margin: 0 6px; background: var(--line); }
+
+/* The timer at the top of a problem */
+.timer { display: inline-flex; align-items: center; }
+.timer > button:first-child { display: flex; align-items: center; gap: 7px; color: var(--muted); background: none; }
+.timer > button:first-child:hover { color: var(--text); }
+.timer-time { font: 600 14px var(--mono); font-variant-numeric: tabular-nums; color: var(--text); }
+.timer.on > button:first-child { border-color: color-mix(in srgb, var(--accent) 60%, transparent); color: var(--accent); }
+.timer-reset { margin-left: 2px; padding: 0 8px; border-color: transparent; background: none; color: var(--muted); font-size: 18px; line-height: 1; }
+.timer-reset:hover { color: var(--text); }
