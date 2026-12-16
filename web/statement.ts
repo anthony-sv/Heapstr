@@ -42,6 +42,75 @@ export function mathToTex(n: Element): string {
   }
 }
 
+// When Chrome copies KaTeX output (AtCoder, for one), the hidden MathML comes through
+// empty, so the formula has to be read back from the HTML KaTeX drew.
+const em = (style: string | null, prop: string) => {
+  const all = [...(style ?? '').matchAll(new RegExp(`(?:^|;)\\s*${prop}\\s*:\\s*(-?[\\d.]+)em`, 'g'))]
+  return all.length ? Number(all.at(-1)![1]) : null
+}
+const KATEX_CHARS: Record<string, string> = { '...': '\\ldots ', '⋯': '\\cdots ', '∣': '|', '∥': '\\| ', '′': "'" }
+
+/** The rows of a KaTeX vlist, each with how far it sits above (+) or below (-) the baseline. */
+function rows(n: Element): { el: Element; shift: number }[] {
+  const list = n.querySelector('.vlist, .katex-vlist')
+  if (!list) return []
+  return kids(list).flatMap(row => {
+    const strut = kids(row).find(c => c.classList.contains('pstrut') || c.classList.contains('katex-pstrut'))
+    const top = em(row.getAttribute('style'), 'top')
+    if (!strut || top === null) return []
+    return [{ el: row, shift: -top - (em(strut.getAttribute('style'), 'height') ?? 0) }]
+  })
+}
+
+export function katexToTex(n: Element): string {
+  // Newer KaTeX versions put katex- in front of some class names.
+  const c = { contains: (x: string) => n.classList.contains(x) || n.classList.contains(`katex-${x}`) }
+  if (c.contains('strut') || c.contains('pstrut') || c.contains('vlist-s') || n.classList.contains('katex-mathml')) return ''
+  if (c.contains('mspace')) return ' '
+  const inner = (e: Element) => kids(e).map(katexToTex).join('').trim()
+  const lines = rows(n)
+  if (c.contains('msupsub')) {
+    const sub = lines.find(l => l.shift < 0), sup = lines.find(l => l.shift >= 0)
+    return (sub ? `_${script(inner(sub.el))}` : '') + (sup ? `^${script(inner(sup.el))}` : '')
+  }
+  if (c.contains('op-limits')) {
+    const base = lines.reduce<{ el: Element; shift: number } | null>((b, l) => (!b || Math.abs(l.shift) < Math.abs(b.shift) ? l : b), null)
+    if (base) {
+      const sub = lines.find(l => l !== base && l.shift < base.shift), sup = lines.find(l => l !== base && l.shift > base.shift)
+      return inner(base.el) + (sub ? `_${script(inner(sub.el))}` : '') + (sup ? `^${script(inner(sup.el))}` : '')
+    }
+  }
+  if (c.contains('mfrac')) {
+    const parts = lines.filter(l => !l.el.querySelector('.frac-line'))
+    const num = parts.find(l => l.shift > 0), den = parts.find(l => l.shift <= 0)
+    if (num && den) return `\\frac{${inner(num.el)}}{${inner(den.el)}}`
+  }
+  if (c.contains('sqrt')) {
+    const body = lines.find(l => !l.el.querySelector('svg, .hide-tail'))
+    if (body) return `\\sqrt{${inner(body.el)}}`
+  }
+  if (c.contains('overline') || c.contains('underline')) {
+    const body = lines.find(l => !l.el.querySelector('.overline-line, .underline-line'))
+    if (body) return `\\${c.contains('overline') ? 'overline' : 'underline'}{${inner(body.el)}}`
+  }
+  if (c.contains('accent')) {
+    const body = lines.find(l => !l.el.querySelector('.accent-body, .katex-accent-body')), mark = n.querySelector('.accent-body, .katex-accent-body')?.textContent?.trim()
+    const cmd = mark === '^' || mark === 'ˆ' ? 'hat' : mark === '~' || mark === '˜' ? 'tilde' : mark === '→' || mark === '⃗' ? 'vec' : 'bar'
+    if (body) return `\\${cmd}{${inner(body.el)}}`
+  }
+  if (c.contains('text') && !kids(n).some(k => !/\b(katex-)?(mord|mspace)\b/.test(k.className))) {
+    const t = tidy(n.textContent ?? '')
+    if (t.trim() && !/^\d+$/.test(t.trim())) return `\\text{${texChar(t)}}`
+  }
+  if (!n.children.length) {
+    const t = tidy(n.textContent ?? '').trim()
+    if (KATEX_CHARS[t]) return KATEX_CHARS[t]!
+    if (c.contains('mop') && /^[a-z]{2,}$/i.test(t)) return FUNCS.has(t) ? `\\${t} ` : `\\operatorname{${t}}`
+    return texChar(t)
+  }
+  return kids(n).map(katexToTex).join('')
+}
+
 /** Older Codeforces problems write formulas with <i>, <sup> and <sub>. */
 function spanToTex(n: Node): string {
   return [...n.childNodes].map(c => {
@@ -62,7 +131,10 @@ function formula(el: Element, parse: (s: string) => Document): string | null {
   if (el.matches('.tex-span')) return spanToTex(el)
   if (!el.matches('.katex, .MathJax, mjx-container')) return null
   const math = el.querySelector('math') ?? (el.hasAttribute('data-mathml') ? parse(el.getAttribute('data-mathml')!).querySelector('math') : null)
-  return math && mathToTex(math)
+  const tex = math ? mathToTex(math) : ''
+  if (tex.trim()) return tex
+  const drawn = el.matches('.katex') ? el.querySelector('.katex-html') : null
+  return drawn ? katexToTex(drawn).replace(/\s+/g, ' ').trim() : math && tex
 }
 
 function preText(el: Element): string {
@@ -117,7 +189,7 @@ function fromHtml(doc: Document, parse: (s: string) => Document): { body: string
       return `\n\n\`\`\`\n${text}\`\`\`\n\n`
     }
     if (tag === 'br') return '\n'
-    if (tag === 'img') { const src = el.getAttribute('src') ?? ''; return /^https?:/.test(src) && !/\s/.test(src) ? `[Open image](${src.replace(/[()]/g, encodeURIComponent)})` : '' }
+    if (tag === 'img') { const src = el.getAttribute('src') ?? ''; if (/\/flags?[-_/]|flag-lang/i.test(src)) return ''; return /^https?:/.test(src) && !/\s/.test(src) ? `[Open image](${src.replace(/[()]/g, encodeURIComponent)})` : '' }
     if (/^h[1-6]$/.test(tag) || el.matches('.section-title, .header > .title, .sample-test .title, span.h2')) {
       const s = inline(el).replace(/\s+/g, ' ').replace(/copy\s*$/i, '').trim()
       note(s)
@@ -138,7 +210,7 @@ function fromHtml(doc: Document, parse: (s: string) => Document): { body: string
     if (tag === 'sup') return `^${inline(el)}`
     return BLOCK.has(tag) ? block(inline(el)) : inline(el)
   }
-  const body = md(doc.body).split(/(```[\s\S]*?```)/).map((s, i) => (i % 2 ? s : s.replace(/[ \t]+\n/g, '\n').replace(/\n[ \t]+(?![ \t]|- |\d+\. )/g, '\n').replace(/\n{3,}/g, '\n\n'))).join('').trim()
+  const body = md(doc.body).split(/(```[\s\S]*?```)/).map((s, i) => (i % 2 ? s : s.replace(/[ \t]+\n/g, '\n').replace(/\n[ \t]+(?![ \t]|- |\d+\. )/g, '\n').replace(/^[ \t]*[/|·•][ \t]*$/gm, '').replace(/\n{3,}/g, '\n\n'))).join('').trim()
   return { body, tests: pair(samples) }
 }
 

@@ -70,6 +70,28 @@ test('CSES and AtCoder with KaTeX', () => {
   assert.equal(inferShape([at.tests[0]!.input], at.constraints), 'H W\ngrid g[H][W] #.')
 })
 
+test('KaTeX copied by Chrome, with the MathML left empty', () => {
+  // Chrome copies <math><semantics></semantics></math>, so only the drawn HTML is left to read.
+  const k = (t: string) => `<var>${katex.renderToString(t).replace(/<semantics>[\s\S]*?<\/semantics>/, '<semantics></semantics>')}</var>`
+  const s = read(`<span class="h2">C - Near Pairs</span><p><img src="https://img.atcoder.jp/assets/top/img/flag-lang/ja.png"> / <img src="https://img.atcoder.jp/assets/top/img/flag-lang/en.png"></p><p>Time Limit: 2 sec / Memory Limit: 1024 MiB</p><p>Score : ${k('300')} points</p>
+    <section><h3>Problem Statement</h3><p>Find ${k('\\min_{1\\leq i\\leq N}|A_i-B_i|')} for ${k('A=(A_1,\\ldots,A_N)')}, or ${k('\\frac{N}{2}')}, ${k('\\sqrt{N}')}, ${k('\\overline{X}')}, ${k('x^{2}_{i}')}.</p></section>
+    <section><h3>Constraints</h3><ul><li>${k('1 \\leq N, M \\leq 2 \\times 10^5')}</li><li>${k('1 \\leq A_i \\leq 10^9')}</li></ul></section>
+    <section><h3>Input</h3><p>Input is given from Standard Input in the following format:</p><pre>${k('N')} ${k('M')}\n${k('A_1')} ${k('\\ldots')} ${k('A_N')}</pre></section>
+    <section><h3>Sample Input 1</h3><pre>1 1\n5\n</pre></section><section><h3>Sample Output 1</h3><pre>0\n</pre></section>`)
+  assert.equal(s.name, 'C - Near Pairs')
+  assert.doesNotMatch(s.body, /Open image|^\/$/m)
+  assert.match(s.body, /Score : \$300\$ points/)
+  assert.match(s.body, /\$\\min _\{1≤i≤N\}\s*\|A_i - B_i\|\$/)
+  assert.match(s.body, /\$A = \(A_1, \\ldots\s*, A_N\)\$/)
+  assert.match(s.body, /\$\\frac\{N\}\{2\}\$, \$\\sqrt\{N\}\$, \$\\overline\{X\}\$, \$x_i\^2\$/)
+  assert.match(s.body, /\$N\$ \$M\$\n\$A_1\$/)
+  assert.deepEqual(R(s.constraints, 'N'), [1n, 200000n])
+  assert.deepEqual(R(s.constraints, 'M'), [1n, 200000n])
+  assert.deepEqual(R(s.constraints, 'A'), [1n, 10n ** 9n])
+  // What comes out has to render again.
+  assert.doesNotMatch(renderNote(s.body), /katex-error/)
+})
+
 test('plain text only', () => {
   const s = read('', 'A. Long Walk\ntime limit per test2 seconds\nmemory limit per test256 megabytes\nWalk.\n\nInput\nOne integer n (1 ≤ n ≤ 105).\n\nOutput\nOne integer.\n\nExamples\ninputCopy\n6\noutputCopy\n3\ninputCopy\n3\noutputCopy\n1\nNote\nDone.')
   assert.equal(s.name, 'A. Long Walk')

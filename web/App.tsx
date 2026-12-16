@@ -480,8 +480,9 @@ function Workspace({ id, tools, problems, notify, remove, converted }: OpenProps
     const known = new Set(p.tests.map(t => t.input.trim()))
     const fresh = s.tests.filter(t => !known.has(t.input.trim()))
     for (const t of fresh) await addTest(t)
-    // Fill gaps only: anything typed by hand stays.
-    const constraints = p.constraints.trim() ? p.constraints : s.constraints
+    // Fill gaps only: anything typed by hand stays. Constraints with no number in them
+    // say nothing (an earlier paste that lost its formulas), so a new paste replaces them.
+    const constraints = /\d/.test(p.constraints) || !s.constraints.trim() ? p.constraints : s.constraints
     const untouched = !p.shape.trim() || p.shape === inferShape(p.tests.map(t => t.input), p.constraints)
     const shape = !untouched ? null : inferShape([...p.tests, ...fresh].map(t => t.input), constraints)
     patch({
