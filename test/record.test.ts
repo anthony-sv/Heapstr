@@ -63,7 +63,9 @@ n = 3;`)}`)
     'pt.x': '4', 'pt.y': '1.5', 'box.secret': '3', 'box.in': ['1', '2'], none: 'none', col: '1', wide: '5', small: [['1', '2'], ['3', '4']], lots: undefined, word: 'abc', vset: [['1', '2']], li: ['1'], empty: [],
     used: ['0', '0', '8', '0'], grid: [['0', '0', '0', '0'], ['0', '0', '6', '0'], ['0', '0', '0', '0'], ['0', '0', '0', '0']],
     // Nothing to draw, or never used.
-    never: undefined, BIG: undefined, ptr: undefined, it: undefined, up: undefined, fn: undefined,
+    // An iterator is written as where it points in its container.
+    it: '0',
+    never: undefined, BIG: undefined, ptr: undefined, up: undefined, fn: undefined,
   }
   for (const [k, v] of Object.entries(want)) assert.deepEqual(last(t, k), v, k)
 })
@@ -201,4 +203,37 @@ test('a graph kept in oversized arrays looks like a graph', opt, async () => {
   const t = await rec('vector<int> g[200005];\nbool seen[200005];\n' + main('int n, m;\ncin >> n >> m;\nwhile (m--) {\n  int u, v; cin >> u >> v;\n  g[u].push_back(v);\n  g[v].push_back(u);\n}\nseen[1] = true;'), '4 2\n1 2\n2 4\n')
   assert.deepEqual(last(t, 'g'), [[], ['2'], ['1', '4'], [], ['2']])
   assert.deepEqual(last(t, 'seen'), ['0', '1', '0', '0', '0'])
+})
+
+test('sets, iterators, heaps, union-find and masks are written as what they are', opt, async () => {
+  const t = await rec(main(`
+set<int> s{5, 1, 9}; multiset<int> ms{2, 2}; unordered_set<int> us{4};
+auto it = s.lower_bound(6);
+auto last = prev(s.end());
+vector<int> a{1, 3, 3, 7};
+int pos = lower_bound(a.begin(), a.end(), 3) - a.begin();
+auto at = upper_bound(a.begin(), a.end(), 100);
+priority_queue<int> big; big.push(1); big.push(9); big.push(4);
+priority_queue<int, vector<int>, greater<int>> small; small.push(5); small.push(2);
+s.erase(it);
+int mask = 5;
+for (auto j = s.begin(); j != s.end(); ++j) mask ^= *j;
+int done = 1;`))
+  assert.equal(t.error, null, JSON.stringify(t.error))
+  const at = (k: string) => t.steps.findLast(s => s.vars[k])?.vars[k]
+  assert.deepEqual(at('s'), { t: 'set', v: ['1', '5'], sorted: true })
+  assert.deepEqual(at('ms'), { t: 'set', v: ['2', '2'], sorted: true })
+  assert.deepEqual(at('us'), { t: 'set', v: ['4'] })
+  assert.deepEqual(at('big'), { t: 'heap', v: ['9', '1', '4'] })
+  assert.deepEqual(at('small'), { t: 'heap', v: ['2', '5'], min: true })
+  // Where iterators point, end() being the size; one to an erased value is left out.
+  const before = t.steps.find(s => s.vars.it && s.vars.last)!
+  assert.deepEqual(before.vars.it, { t: 'scalar', v: '2', iter: true })
+  assert.deepEqual(before.vars.last, { t: 'scalar', v: '2', iter: true })
+  assert.equal(t.steps.at(-2)!.vars.it, undefined)
+  assert.deepEqual(at('at'), { t: 'scalar', v: '4', iter: true })
+  // A place worked out with an iterator is a number, and still a pointer into its vector.
+  assert.deepEqual(at('pos'), { t: 'scalar', v: '1' })
+  for (const p of [['s', 'it'], ['s', 'last'], ['a', 'pos'], ['a', 'at'], ['s', 'j']]) assert.ok(t.pointers.some(q => q[0] === p[0] && q[1] === p[1]), p.join(' '))
+  assert.equal(last(t, 'mask'), String(5 ^ 1 ^ 5))
 })

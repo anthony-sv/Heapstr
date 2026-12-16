@@ -471,6 +471,19 @@ textarea.note { font-family: var(--ui); background: none; border: 1px dashed var
 .run-chips b { margin-left: 5px; color: var(--text); }
 .run-chips .fresh { border-color: var(--amber); }
 .run-chips .fresh b { color: var(--on-mark); }
+.run-col { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
+.run-kind { padding-top: 10px; font: 13px var(--mono); color: var(--faint); }
+.run-col > .graph-pic { margin-top: 0; }
+.heap-pic .node, .forest-pic .node { font-size: 14px; }
+.heap-pic .node.fresh { background: var(--mark); border-color: var(--mark); color: var(--on-mark); }
+.run-window { position: absolute; top: -24px; height: 18px; border: 1.5px solid var(--accent); border-bottom: 0; border-radius: 6px 6px 0 0; transition: left .28s, width .28s; }
+.run-window span { position: absolute; left: 50%; top: -9px; translate: -50% 0; padding: 0 6px; background: var(--board); font: 12px var(--mono); color: var(--accent); white-space: nowrap; }
+.run-end { color: var(--faint); font-size: 12px; border-style: dashed; }
+.run-set .cells .slot:first-child .cell { border-top-left-radius: 10px; border-bottom-left-radius: 10px; }
+.run-set .cells .slot:last-child .cell { border-top-right-radius: 10px; border-bottom-right-radius: 10px; }
+.run-bits { margin-left: 8px; display: inline-flex; gap: 1px; vertical-align: 1px; }
+.run-bits i { width: 11px; height: 16px; display: grid; place-items: center; border-radius: 3px; font: normal 11px var(--mono); color: var(--faint); background: var(--board); }
+.run-bits i.on { background: var(--amber-fill); color: var(--on-amber); }
 .run-stack { position: absolute; left: 22px; right: 22px; bottom: 10px; display: flex; flex-wrap: wrap; gap: 6px; font: 13px var(--mono); }
 .run-stack span { padding: 2px 8px; border-radius: 5px; background: var(--raised); color: var(--muted); }
 .run-stack span:last-child { color: var(--text); background: var(--accent-deep); }

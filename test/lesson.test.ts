@@ -118,3 +118,20 @@ test('a lesson survives being exported and opened, and bad files are refused', (
   const odd = checkLesson({ pages: [{ id: 'a', type: 'board', title: '', board: { objs: [{ id: 'x', x: 0, y: 0, type: 'array' }, { id: 'y', x: 0, y: 0, type: 'text', text: 'ok' }, null, { type: 'nope' }] } }] })!
   assert.deepEqual((odd.pages[0] as { board: { objs: { id: string }[] } }).board.objs.map(o => o.id), ['y'])
 })
+
+test('heapq lists are heaps, and bisect finds a place in a list', async () => {
+  const t = await tracePython(`import heapq
+from bisect import bisect_left
+h = []
+for x in [5, 1, 4]:
+    heapq.heappush(h, x)
+a = [1, 3, 3, 7]
+i = bisect_left(a, 3)
+done = 1
+`, '')
+  assert.equal(t.error, null)
+  const end = t.steps.at(-1)!.vars
+  assert.deepEqual(end.h, { t: 'heap', v: ['1', '5', '4'], min: true })
+  assert.deepEqual(end.i, { t: 'scalar', v: '1' })
+  assert.ok(t.pointers.some(p => p[0] === 'a' && p[1] === 'i'))
+})

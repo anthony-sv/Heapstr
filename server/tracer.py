@@ -75,6 +75,12 @@ def pointers(tree):
                 add(n.value.id, n.slice, 0)
             elif isinstance(n.value, ast.Subscript) and isinstance(n.value.value, ast.Name):
                 add(n.value.value.id, n.slice, 1)
+        # i = bisect_left(a, x) is a place in a.
+        if isinstance(n, ast.Assign) and len(n.targets) == 1 and isinstance(n.targets[0], ast.Name) and isinstance(n.value, ast.Call):
+            f, args = n.value.func, n.value.args
+            called = f.id if isinstance(f, ast.Name) else f.attr if isinstance(f, ast.Attribute) else ''
+            if called in ('bisect_left', 'bisect_right', 'bisect') and args and isinstance(args[0], ast.Name):
+                add(args[0].id, n.targets[0], 0)
         loops = [n] if isinstance(n, (ast.For, ast.comprehension)) else []
         for f in loops:
             it, to = f.iter, f.target
@@ -84,8 +90,24 @@ def pointers(tree):
     return found
 
 
+HEAPQ = ('heappush', 'heappop', 'heapify', 'heapreplace', 'heappushpop')
+
+
+def heaps(tree):
+    """Lists that heapq works on, which are binary heaps however they look."""
+    found = set()
+    for n in ast.walk(tree):
+        if isinstance(n, ast.Call) and n.args and isinstance(n.args[0], ast.Name):
+            f = n.func
+            called = f.id if isinstance(f, ast.Name) else f.attr if isinstance(f, ast.Attribute) else ''
+            if called in HEAPQ:
+                found.add(n.args[0].id)
+    return found
+
+
 def record(src, given):
     tree = ast.parse(src, FILE)
+    heap_names = heaps(tree)
     scope = {'__name__': '__main__'}
     steps, size = [], 0
     out = io.StringIO()
@@ -98,6 +120,8 @@ def record(src, given):
         for k, v in names.items():
             if not k.startswith('__'):
                 d = describe(v)
+                if d is not None and k in heap_names and d['t'] == 'list':
+                    d = {'t': 'heap', 'v': d['v'], 'min': True}
                 if d is not None:
                     shown[k] = d
         return shown

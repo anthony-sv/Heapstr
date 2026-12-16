@@ -7,6 +7,8 @@ import { expandMacros } from './macros.ts'
 type SyntaxNode = ReturnType<typeof parser.parse>['topNode']
 export type Instrumented = { code: string; pointers: [list: string, index: string, axis: number][]; reads: number[]; hasMain: boolean }
 
+/** The container an iterator, or a place found with one, comes from: `s` in `s.lower_bound(x)` or `lower_bound(a.begin(), a.end(), x)`. */
+const CONTAINER = /(?<![\w.>:])([A-Za-z_]\w*)\s*\.\s*(?:c?begin|c?end|find|lower_bound|upper_bound|equal_range)\s*\(/
 const NO_TYPE = /^(template|operator|if|while|for|switch|return|\w+_cast)$/
 const NO_NAME = /^(struct|class|union|enum|namespace|do|else|try|return|const|constexpr|override|final|noexcept|mutable|int|long|short|char|bool|auto|float|double|void|unsigned|signed|default|case|new)$/
 
@@ -95,6 +97,21 @@ export function instrument(source: string, skip: Set<number> = new Set()): Instr
   })
   const isConst = (d: SyntaxNode) => /^(static\s+|inline\s+)*(const|constexpr|constinit)\b/.test(text(d)) || /^(extern|typedef|friend|using)\b/.test(text(d))
   const vars = (names: string[]) => names.filter(n => n !== '_').map(n => ` ${H}Var ${fresh()}("${n}", ${n});`).join('')
+  /** Iterators and the containers they walk, so they can be drawn as pointers into them. */
+  const walks = new Map<string, string>(), found: Instrumented['pointers'] = []
+  /** Like vars, but an iterator is kept with its container, to say where in it it points. */
+  const declared = (d: SyntaxNode): string => {
+    const names = named(d).filter(n => n !== '_')
+    const t = text(d), eq = /(?<![=!<>])=(?!=)/.exec(t)
+    if (names.length !== 1 || !eq) return vars(names)
+    const type = t.slice(0, eq.index), init = t.slice(eq.index + 1), name = names[0]!
+    const of = CONTAINER.exec(init)?.[1] ?? walks.get(/\b(?:next|prev)\s*\(\s*([A-Za-z_]\w*)/.exec(init)?.[1] ?? '')
+    if (!of || of === name || /&/.test(type)) return vars(names)
+    found.push([of, name, 0])
+    if (!/\b(auto|\w*iterator)\b/.test(type)) return vars(names)
+    walks.set(name, of)
+    return ` ${H}Iter ${fresh()}("${name}", ${name}, ${of});`
+  }
   const hook = (line: number) => (skip.has(line) ? '' : `${H}at(${line}); `)
 
   /** Puts the check of a condition on record too: `while (x)` becomes `while ((at(3), (x)))`. */
@@ -136,7 +153,7 @@ export function instrument(source: string, skip: Set<number> = new Set()): Instr
       case 'Declaration': {
         const s = kid(n, 'StructSpecifier', 'ClassSpecifier')
         if (s) struct(s)
-        return wrap(loose ? step : '', () => expressions(n, p), loose && !off && !/^(extern|typedef|using)\b/.test(text(n)) ? vars(named(n)) : '')
+        return wrap(loose ? step : '', () => expressions(n, p), loose && !off && !/^(extern|typedef|using)\b/.test(text(n)) ? declared(n) : '')
       }
       case 'StructSpecifier': case 'ClassSpecifier': return struct(n)
       case 'ForStatement': {
@@ -148,7 +165,7 @@ export function instrument(source: string, skip: Set<number> = new Set()): Instr
           put(n.from, `{ ${step}`)
           if (init) {
             // Moved out in front of the loop, so its variables can be seen on every round.
-            put(n.from, text(init).replace(/\s+/g, ' ') + vars(named(init)) + ' ')
+            put(n.from, text(init).replace(/\s+/g, ' ') + declared(init) + ' ')
             edits.push({ at: init.from, to: init.to, text: ';' + text(init).replace(/[^\n]/g, '') })
           }
           // The parser leaves out the semicolons, so look for them between the parts. A declaration has its own.
@@ -297,10 +314,12 @@ export function instrument(source: string, skip: Set<number> = new Set()): Instr
   const tree = parser.parse(simplify(src))
   top(tree.topNode)
 
-  const pointers: Instrumented['pointers'] = []
+  const pointers: Instrumented['pointers'] = [...found.filter((p, i) => found.findIndex(q => q[0] === p[0] && q[1] === p[1]) === i)]
   tree.iterate({ enter(r) {
     if (r.name !== 'SubscriptExpression') return
-    const n = r.node, index = n.lastChild?.name === ']' ? n.lastChild.prevSibling : n.lastChild
+    const n = r.node, inner = n.lastChild?.name === ']' ? n.lastChild.prevSibling : n.lastChild
+    // a[l++] moves l, and l is still a pointer into a.
+    const index = inner?.name === 'UpdateExpression' ? kids(inner).find(c => c.name === 'Identifier') : inner
     let base = n.firstChild, axis = 0
     if (base?.name === 'SubscriptExpression') { axis = 1; base = base.firstChild }
     if (!base || index?.name !== 'Identifier' || !/^[\w.]+$/.test(text(base).replace(/^this->/, ''))) return

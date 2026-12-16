@@ -211,13 +211,13 @@ template <class R> size_t size_of(const R& r) { if constexpr (std::is_array_v<R>
 inline void big(Str& out, size_t n) { out += "{\"t\":\"big\",\"n\":" + std::to_string(n) + "}"; }
 
 /** Containers without [] are copied into something that has it. */
-template <class R> void plain(const char* kind, const R& r, Str& out) {
+template <class R> void plain(const char* kind, const R& r, Str& out, const char* more = "") {
     if (r.size() > MAX_CELLS) return big(out, r.size());
     std::vector<Str> v;
     for (auto it = r.begin(); it != r.end(); ++it) { const auto& x = *it; v.push_back(cell(x)); }
     out += "{\"t\":\"", out += kind, out += "\",\"v\":[";
     for (size_t i = 0; i < v.size(); i++) { if (i) out += ','; quote(out, v[i]); }
-    out += "]}";
+    out += ']', out += more, out += '}';
 }
 template <class R> void indexed(const char* kind, const R& r, Str& out) {
     size_t n = size_of(r);
@@ -294,16 +294,15 @@ template <class T> bool show(const T& x, Str& out) {
         bool first = true;
         for (const auto& [k, v] : x) { out += first ? "[" : ",["; first = false; quote(out, cell(k)); out += ','; Str s; if (!brief(v, s)) s = "…"; quote(out, cut(s)); out += ']'; }
         out += "]}";
-    } else if constexpr (Set<T>) plain("set", x, out);
+    } else if constexpr (Set<T>) plain("set", x, out, requires { typename T::key_compare; } ? ",\"sorted\":true" : "");
     else if constexpr (Range<T>) plain("queue", x, out); // a linked list, say
     else if constexpr (Is<T>::stack) return show(std::deque<typename T::value_type>(inner(x).begin(), inner(x).end()), out);
     else if constexpr (Is<T>::heap) {
         if (x.size() > MAX_CELLS) return big(out, x.size()), true;
-        // In the order they will come out, which is what you want to know.
-        auto copy = x;
-        std::vector<typename T::value_type> v;
-        while (!copy.empty()) v.push_back(copy.top()), copy.pop();
-        plain("set", v, out);
+        // As it is kept: a binary heap in an array, the top first.
+        using G = typename T::value_compare;
+        constexpr bool least = std::is_same_v<G, std::greater<typename T::value_type>> || std::is_same_v<G, std::greater<>>;
+        plain("heap", inner(x), out, least ? ",\"min\":true" : "");
     } else if constexpr (std::is_pointer_v<T> || std::is_member_pointer_v<T> || std::is_function_v<T>) return false;
     else {
         Str s;
@@ -354,6 +353,29 @@ struct Arg : Var {
     template <class T> Arg(const char* name, const T& x) : Var(name, x) {
         if constexpr (std::is_arithmetic_v<T> || is_text<T> || std::is_enum_v<T>) if (top) top->args.push_back(entry(name, x));
     }
+};
+/** Where an iterator points in its container: a place, the size for end(), or nothing once it no longer belongs there. */
+template <class I, class C> bool iter_at(const I& it, const C& c, Str& out) {
+    long long k = -1;
+    if constexpr (requires { it - c.begin(); }) { auto d = it - c.begin(); if (d >= 0 && size_t(d) <= size_of(c)) k = (long long)d; }
+    else if constexpr (requires { it == c.begin(); }) {
+        if (c.size() > MAX_CELLS) return false;
+        // Compares positions only, so an iterator to something erased is never read.
+        long long i = 0;
+        for (auto j = c.begin();; ++j, ++i) { if (j == it) { k = i; break; } if (j == c.end()) break; }
+    } else return show(it, out); // a place worked out from an iterator, say: an ordinary value
+    if (k < 0) return false;
+    out += "{\"t\":\"scalar\",\"v\":\"" + std::to_string(k) + "\",\"iter\":true}";
+    return true;
+}
+template <class I, class C> struct Iter {
+    Frame* in = nullptr;
+    std::pair<const I*, const C*> both;
+    Iter(const char* name, const I& it, const C& c) : both(&it, &c) {
+        if (top) in = top, in->vars.push_back(Entry{name, &both, [](const void* p, Str& out) { auto b = (const std::pair<const I*, const C*>*)p; return iter_at(*b->first, *b->second, out); }, nullptr, nullptr});
+    }
+    ~Iter() { if (in) in->vars.pop_back(); }
+    Iter(const Iter&) = delete;
 };
 struct Global { template <class T> Global(const char* name, const T& x) { if constexpr (!std::is_function_v<T>) globals().push_back(entry(name, x)); } };
 

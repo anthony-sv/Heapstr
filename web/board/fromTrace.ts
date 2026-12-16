@@ -1,8 +1,10 @@
 import type { Frame, Trace, Vars } from '../../shared/lesson.ts'
-import { asGraph, pointersInto } from '../learn/draw.ts'
+import { asForest, asGraph, pointersInto } from '../learn/draw.ts'
 import type { Places } from '../learn/draw.ts'
 import { bounds, box, place, uid } from './model.ts'
 import type { ArrayObj, GraphObj, GridObj, Obj } from './model.ts'
+import { okValue, SET } from './sets.ts'
+import type { DsuObj } from './structures.ts'
 
 // ---- a drawing as a program's input ----
 
@@ -37,7 +39,7 @@ export function toObjs(t: Trace, vars: Vars, changed: Frame['changed'], places: 
   }
   const names = Object.keys(vars).filter(k => k !== '_')
   const isList = new Set(t.pointers.map(p => p[0]))
-  const plain = names.flatMap((k): [string, string][] => { const v = vars[k]!; return v.t === 'scalar' && v.v && !(v.chars && isList.has(k)) ? [[k, v.v]] : [] })
+  const plain = names.flatMap((k): [string, string][] => { const v = vars[k]!; return v.t === 'scalar' && v.v && !v.iter && !(v.chars && isList.has(k)) ? [[k, v.v]] : [] })
   for (let i = 0; i < plain.length; i += PER_ROW) push(b => ({ ...b, type: 'vars', vars: plain.slice(i, i + PER_ROW) }), i + PER_ROW < plain.length ? 14 : 48)
 
   const grid = (name: string, rows: string[][], fields?: string[]) => {
@@ -62,6 +64,17 @@ export function toObjs(t: Trace, vars: Vars, changed: Frame['changed'], places: 
       const g = asGraph(k, v), spots = places[k]
       if (g && spots) push(b => ({ ...b, type: 'graph', name: k, directed: g.directed, edges: g.edges, nodes: [...spots.values()].filter(n => n.id < g.n).map(n => ({ ...n })) }))
       else grid(k, v.v)
+    } else if (v.t === 'set' && v.sorted && v.v.length <= SET.most && v.v.every(okValue)) {
+      // A std::set becomes the board's set, with its iterators.
+      const its = pointersInto(t, vars, k, 0, v.v.length, true).filter(p => p.name.length <= 8).slice(0, 4)
+      push(b => ({ ...b, type: 'set', name: k, items: v.v, ...(new Set(v.v).size < v.v.length ? { multi: true } : {}), ...(its.length ? { its } : {}) }))
+    } else if (v.t === 'list' && asForest(t, k, v)) {
+      // Union-find: the board's own, numbered from 1 as it counts.
+      const f = asForest(t, k, v)!, ids = f.parent.map((_, i) => i).slice(f.first)
+      const parent = ids.map(i => f.parent[i]! - f.first + 1), size = ids.map(() => 1)
+      // Each element counts towards every set above it; asForest made sure the walk ends.
+      for (const i of ids) { let x = i; while (f.parent[x] !== x) { x = f.parent[x]!; size[x - f.first]!++ } }
+      push(b => ({ ...b, type: 'dsu', parent, size } satisfies Omit<DsuObj, 'x' | 'y' | 'id'> & typeof b))
     } else {
       // A list of equally long strings with walls in it is how most people read a map.
       const w = v.v[0]?.length ?? 0

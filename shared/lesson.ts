@@ -1,8 +1,10 @@
 import { cleanObjs } from './preview.ts'
 
 export type Val =
-  | { t: 'scalar'; v: string; chars?: string[] }
-  | { t: 'list' | 'queue' | 'set'; v: string[] }
+  | { t: 'scalar'; v: string; chars?: string[]; /** where an iterator points in its container */ iter?: boolean }
+  | { t: 'list' | 'queue'; v: string[] }
+  | { t: 'set'; v: string[]; /** a std::set or multiset, kept in order */ sorted?: boolean }
+  | { t: 'heap'; v: string[]; /** the smallest on top */ min?: boolean }
   | { t: 'rows'; v: string[][] }
   | { t: 'dict'; v: [string, string][] }
   | { t: 'big'; n: number }

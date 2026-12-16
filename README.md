@@ -54,7 +54,7 @@ Arrays can become segment trees or Fenwick trees that show which nodes a range u
 
 The calculator (press **=**) does everyday and scientific sums with exact integers of any size, and has forms for the contest ones: modular powers and inverses, binomials, CRT, factors, discrete logs. Answers can go on the board.
 
-Write an algorithm in a C++ or Python block, use your drawing as its input, and **Step through** draws its variables after every line: arrays, graphs, queues, maps, structs and the calls in progress.
+Write an algorithm in a C++ or Python block, use your drawing as its input, and **Step through** draws its variables after every line: arrays, graphs, queues, maps, structs and the calls in progress. Index variables point into their arrays, and a pair like `l` and `r` shades the window between them with its size and sum. A `set` is drawn in order with its iterators (`lower_bound` results included, `end()` too), a `priority_queue` or `heapq` list as the binary heap it really is, a union-find parent array as its trees, and a variable named like a bitmask with its bits. **Put on board** turns sets and union-find into the board's own.
 
 ![A board about trading with a rest day: three states joined by labelled arrows, a highlighted price array, and a Python block that has been run](docs/board.png)
 

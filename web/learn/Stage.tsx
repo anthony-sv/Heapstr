@@ -6,26 +6,82 @@ import type { Frame, RunLang, Trace, Val, Vars } from '../../shared/lesson.ts'
 import { CELL, R } from '../board/model.ts'
 import type { Node } from '../board/model.ts'
 import { renderNote } from '../markdown.ts'
-import { asGraph, placeGraphs, pointersInto, windowOf } from './draw.ts'
+import { asForest, asGraph, forestPlaces, heapPlaces, maskWidth, placeGraphs, pointersInto, windowOf } from './draw.ts'
 import type { Places } from './draw.ts'
 
 type Changed = Frame['changed']
 const hot = (c: Changed, k: string, i: number) => c[k] === true || (Array.isArray(c[k]) && (c[k] as number[]).includes(i))
 
-function Cells({ t, vars, name, v, changed, kind }: { t: Trace; vars: Vars; name: string; v: string[]; changed: Changed; kind: string }) {
-  const ptrs = kind === 'list' ? pointersInto(t, vars, name, 0, v.length) : []
-  const span = windowOf(ptrs)
+const PAIRED = new Set(['l', 'r', 'left', 'right', 'lo', 'hi', 'low', 'high', 'L', 'R', 'i', 'j', 'start', 'end', 'begin', 's', 'e', 'st', 'en', 'from', 'to'])
+
+function Cells({ t, vars, name, v, changed, kind, sorted }: { t: Trace; vars: Vars; name: string; v: string[]; changed: Changed; kind: string; sorted?: boolean }) {
+  // Positions mean something in a list, and in a sorted set, where iterators point.
+  const indexed = kind === 'list' || (kind === 'set' && !!sorted)
+  const ptrs = indexed ? pointersInto(t, vars, name, 0, v.length, true) : []
+  const span = kind === 'list' ? windowOf(ptrs, v) : null
+  const end = ptrs.some(p => p.i === v.length)
+  // Room for the window's size is kept whenever this list has a pair of pointers, so nothing jumps.
+  const windowed = kind === 'list' && t.pointers.filter(p => p[0] === name && PAIRED.has(p[1])).length > 1
   return (
-    <div className="arr" style={{ width: Math.max(1, v.length) * CELL }}>
+    <div className={`arr${kind === 'set' ? ' run-set' : ''}`} style={{ width: (Math.max(1, v.length) + (end ? 1 : 0)) * CELL, marginTop: windowed ? 24 : 0 }}>
+      {span && <div className="run-window" style={{ left: span.from * CELL, width: (span.to - span.from + 1) * CELL - 1 }}><span>size {span.size}{span.sum !== null && span.size > 1 ? ` · sum ${span.sum}` : ''}</span></div>}
       <div className="cells">
-        {v.map((x, i) => <div key={i} className="slot"><div className={`cell${span && i >= span[0] && i <= span[1] ? ' within' : ''}${hot(changed, name, i) ? ' marked' : ''}`} data-long={x.length > 4 || undefined}>{x}</div>{kind === 'list' && <span className="idx">{i}</span>}</div>)}
-        {!v.length && <span className="none">empty</span>}
+        {v.map((x, i) => <div key={i} className="slot"><div className={`cell${span && i >= span.from && i <= span.to ? ' within' : ''}${hot(changed, name, i) ? ' marked' : ''}`} data-long={x.length > 4 || undefined}>{x}</div>{kind === 'list' && <span className="idx">{i}</span>}</div>)}
+        {end && <div className="slot"><div className="cell run-end" title={kind === 'set' ? 'end(): one past the last value' : 'One past the last place'}>end</div>{kind === 'list' && <span className="idx">{v.length}</span>}</div>}
+        {!v.length && !end && <span className="none">empty</span>}
       </div>
       {/* Keyed by name, so a pointer slides when its value changes. */}
       {ptrs.map((p, k) => <div key={p.name} className="ptr" style={{ left: p.i * CELL + CELL / 2 + ptrs.slice(0, k).filter(q => q.i === p.i).length * 20, top: CELL + 22 }}>{p.name}</div>)}
       {t.pointers.some(p => p[0] === name) && <div className="ptr-room" />}
     </div>
   )
+}
+
+/** A priority queue as the binary heap it is kept as: a tree, with the array it lives in underneath. */
+function HeapPic({ t, vars, name, v, min, changed }: { t: Trace; vars: Vars; name: string; v: string[]; min?: boolean; changed: Changed }) {
+  const { at, w, h } = heapPlaces(v.length)
+  return (
+    <div className="run-col">
+      <span className="run-kind">{min ? 'min-heap' : 'max-heap'}{v.length ? `, top ${v[0]}` : ''}</span>
+      {v.length > 0 && (
+        <div className="graph-pic heap-pic" style={{ width: Math.max(w, R * 2 + 4), height: h }}>
+          <svg overflow="visible" width={1} height={1}>{at.slice(1).map((p, i) => { const up = at[Math.floor(i / 2)]!; return <line key={i} x1={up.x} y1={up.y} x2={p.x} y2={p.y} className="edge" /> })}</svg>
+          {at.map((p, i) => <div key={i} className={`node${i === 0 ? ' root' : ''}${hot(changed, name, i) ? ' fresh' : ''}`} style={{ left: p.x - R, top: p.y - R, width: R * 2, height: R * 2 }} title={`Place ${i}`}>{v[i]}</div>)}
+        </div>
+      )}
+      <Cells t={t} vars={vars} name={name} v={v} changed={changed} kind="list" />
+    </div>
+  )
+}
+
+/** A union-find parent list as the trees it makes, with the list underneath. */
+function ForestPic({ t, vars, name, v, f, changed }: { t: Trace; vars: Vars; name: string; v: string[]; f: { first: number; parent: number[] }; changed: Changed }) {
+  const { at, w, h } = forestPlaces(f)
+  const roots = f.parent.filter((p, i) => i >= f.first && p === i).length
+  return (
+    <div className="run-col">
+      <span className="run-kind">{roots === 1 ? '1 set' : `${roots} sets`}</span>
+      <div className="graph-pic forest-pic" style={{ width: w, height: h }}>
+        <svg overflow="visible" width={1} height={1}>
+          <defs><marker id={`up-${name}`} viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L8 4L0 8z" className="arrow" /></marker></defs>
+          {[...at].map(([i, a]) => {
+            const b = at.get(f.parent[i]!)
+            if (!b || f.parent[i] === i) return null
+            const d = Math.hypot(b.x - a.x, b.y - a.y) || 1, ux = (b.x - a.x) / d, uy = (b.y - a.y) / d
+            return <line key={i} x1={a.x + ux * R} y1={a.y + uy * R} x2={b.x - ux * (R + 2)} y2={b.y - uy * (R + 2)} className={`edge${hot(changed, name, i) ? ' on' : ''}`} markerEnd={`url(#up-${name})`} />
+          })}
+        </svg>
+        {[...at].map(([i, p]) => <div key={i} className={`node${f.parent[i] === i ? ' root' : ''}`} style={{ left: p.x - R, top: p.y - R, width: R * 2, height: R * 2 }}>{i}</div>)}
+      </div>
+      <Cells t={t} vars={vars} name={name} v={v} changed={changed} kind="list" />
+    </div>
+  )
+}
+
+/** A whole number as the bits of a mask, ones lit, the lowest bit on the right. */
+function Bits({ value, width }: { value: string; width: number }) {
+  const b = Number(value).toString(2).padStart(width, '0')
+  return <span className="run-bits" title={`Bits ${[...b].reverse().flatMap((c, i) => (c === '1' ? [i] : [])).join(', ') || 'none'} are set`}>{[...b].map((c, i) => <i key={i} className={c === '1' ? 'on' : ''}>{c}</i>)}</span>
 }
 
 function Grid({ t, vars, name, v, changed }: { t: Trace; vars: Vars; name: string; v: string[][]; changed: Changed }) {
@@ -89,7 +145,8 @@ export function Drawing({ t, vars, changed, at }: { t: Trace; vars: Vars; change
   const places = useMemo(() => at ?? placeGraphs(t), [t, at])
   const isPointer = new Set(t.pointers.map(p => p[1])), isList = new Set(t.pointers.map(p => p[0]))
   const names = Object.keys(vars).filter(k => k !== '_')
-  const chips = names.filter(k => { const v = vars[k]!; return v.t === 'scalar' && !(v.chars && isList.has(k)) })
+  // An iterator is drawn as a pointer into its container, so it gets no chip of its own.
+  const chips = names.filter(k => { const v = vars[k]!; return v.t === 'scalar' && !v.iter && !(v.chars && isList.has(k)) })
   return (
     <div className="run-draw">
       {names.map(k => {
@@ -98,10 +155,12 @@ export function Drawing({ t, vars, changed, at }: { t: Trace; vars: Vars; change
           : v.t === 'rows' ? (places[k] && asGraph(k, v) ? <GraphPic t={t} vars={vars} name={k} v={v} at={places[k]!} changed={changed} /> : <Grid t={t} vars={vars} name={k} v={v.v} changed={changed} />)
           : v.t === 'dict' ? <div className="cells">{v.v.map(([a, b], i) => <div key={a} className="slot"><span className="idx key">{a}</span><div className={`cell${hot(changed, k, i) ? ' marked' : ''}`} data-long={b.length > 4 || undefined}>{b}</div></div>)}{!v.v.length && <span className="none">empty</span>}</div>
           : v.t === 'scalar' ? (v.chars && isList.has(k) ? <Cells t={t} vars={vars} name={k} v={v.chars} changed={changed} kind="list" /> : null)
-          : <Cells t={t} vars={vars} name={k} v={v.v} changed={changed} kind={v.t} />
+          : v.t === 'heap' ? <HeapPic t={t} vars={vars} name={k} v={v.v} min={v.min} changed={changed} />
+          : v.t === 'list' && asForest(t, k, v) ? <ForestPic t={t} vars={vars} name={k} v={v.v} f={asForest(t, k, v)!} changed={changed} />
+          : <Cells t={t} vars={vars} name={k} v={v.v} changed={changed} kind={v.t} sorted={v.t === 'set' && v.sorted} />
         return body && <div key={k} className="run-row"><span className="run-name">{k}</span>{body}</div>
       })}
-      {chips.length > 0 && <div className="run-chips">{chips.map(k => <span key={k} className={`${changed[k] ? 'fresh' : ''}${isPointer.has(k) ? ' point' : ''}`}>{k} <b>{(vars[k] as { v: string }).v}</b></span>)}</div>}
+      {chips.length > 0 && <div className="run-chips">{chips.map(k => <span key={k} className={`${changed[k] ? 'fresh' : ''}${isPointer.has(k) ? ' point' : ''}`}>{k} <b>{(vars[k] as { v: string }).v}</b>{maskWidth(t, k, vars[k]!) > 0 && <Bits value={(vars[k] as { v: string }).v} width={maskWidth(t, k, vars[k]!)} />}</span>)}</div>}
     </div>
   )
 }

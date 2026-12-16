@@ -60,19 +60,98 @@ export function placeGraphs(t: Trace, drawn: Sketch[] = []): Places {
 }
 
 export type Pointer = { name: string; i: number }
-export function pointersInto(t: Trace, vars: Vars, list: string, axis: number, length: number): Pointer[] {
+/** Index variables pointing into a list. With `end`, one may also sit just past the last value, where half-open ranges and end() point. */
+export function pointersInto(t: Trace, vars: Vars, list: string, axis: number, length: number, end = false): Pointer[] {
   return t.pointers.flatMap(([l, name, ax]) => {
     const v = vars[name]
-    if (l !== list || ax !== axis || v?.t !== 'scalar' || !/^\d+$/.test(v.v) || +v.v >= length) return []
+    if (l !== list || ax !== axis || v?.t !== 'scalar' || !/^\d+$/.test(v.v) || +v.v > length || (+v.v === length && !end)) return []
     return [{ name, i: +v.v }]
   })
 }
 
-/** The stretch between a left and a right pointer, for two-pointer code. */
-export function windowOf(p: Pointer[]): [number, number] | null {
-  for (const [a, b] of [['l', 'r'], ['left', 'right'], ['lo', 'hi'], ['i', 'j'], ['start', 'end']] as const) {
+const PAIRS = [['l', 'r'], ['left', 'right'], ['lo', 'hi'], ['low', 'high'], ['L', 'R'], ['i', 'j'], ['start', 'end'], ['begin', 'end'], ['s', 'e'], ['st', 'en'], ['from', 'to']] as const
+export type Window = { from: number; to: number; size: number; sum: string | null }
+/** The stretch between a left and a right pointer, for two pointers and sliding windows, with its size and sum. */
+export function windowOf(p: Pointer[], cells: string[] = []): Window | null {
+  for (const [a, b] of PAIRS) {
     const x = p.find(q => q.name === a), y = p.find(q => q.name === b)
-    if (x && y && x.i <= y.i) return [x.i, y.i]
+    if (!x || !y || x.i > y.i) continue
+    // A right end past the last value is a half-open range: [l, r).
+    const to = Math.min(y.i, cells.length - 1), size = y.i - x.i + (y.i < cells.length ? 1 : 0)
+    const inside = cells.slice(x.i, to + 1)
+    const sum = inside.length && inside.every(c => /^-?\d{1,18}$/.test(c)) ? String(inside.reduce((s, c) => s + BigInt(c), 0n)) : null
+    return { from: x.i, to, size, sum }
   }
   return null
+}
+
+// ---- recognised structures ----
+
+const memo = new WeakMap<Trace, Map<string, unknown>>()
+function once<T>(t: Trace, key: string, make: () => T): T {
+  let m = memo.get(t)
+  if (!m) memo.set(t, (m = new Map()))
+  if (!m.has(key)) m.set(key, make())
+  return m.get(key) as T
+}
+
+const PARENT = /^(p|par|pa|parent|parents|fa|father|link|leader|boss|root|roots|uf|dsu|rep|up)$/i
+/** p[i] = i for every i, counting from 0 or from 1 (with p[0] = 0 left over). */
+const identity = (v: Val | undefined) => v?.t === 'list' && v.v.length > 1 && v.v.every((x, i) => x === String(i))
+/**
+ * A list of parents, drawn as the trees it makes: union-find. It has to have been p[i] = i at some point, as
+ * union-find always starts, so that prefix sums or a permutation are never taken for one.
+ */
+export function asForest(t: Trace, name: string, v: Val): { first: number; parent: number[] } | null {
+  if (v.t !== 'list' || !PARENT.test(name) || v.v.length < 2 || v.v.length > 40 || !v.v.every(x => /^\d+$/.test(x))) return null
+  if (!once(t, `dsu ${name}`, () => t.steps.some(s => identity(s.vars[name])))) return null
+  const parent = v.v.map(Number), n = parent.length
+  if (parent.some(x => x >= n)) return null
+  // Counting from 1 leaves place 0 to itself.
+  const first = parent[0] === 0 && n > 2 && !parent.slice(1).includes(0) ? 1 : 0
+  for (let i = first; i < n; i++) {
+    let x = i, steps = 0
+    while (parent[x] !== x && steps++ <= n) x = parent[x]!
+    if (parent[x] !== x || x < first) return null
+  }
+  return { first, parent }
+}
+/** Where each element goes: roots side by side, children under their parent. */
+export function forestPlaces(f: { first: number; parent: number[] }): { at: Map<number, { x: number; y: number }>; w: number; h: number } {
+  const kids = new Map<number, number[]>(), at = new Map<number, { x: number; y: number }>()
+  const ids = f.parent.map((_, i) => i).filter(i => i >= f.first)
+  for (const i of ids) if (f.parent[i] !== i) kids.set(f.parent[i]!, [...(kids.get(f.parent[i]!) ?? []), i])
+  let next = 0, deepest = 0
+  const place = (u: number, depth: number): number => {
+    deepest = Math.max(deepest, depth)
+    const c = kids.get(u) ?? []
+    const x = c.length ? c.map(k => place(k, depth + 1)).reduce((a, b) => a + b) / c.length : next++ * 50 + 22
+    at.set(u, { x, y: depth * 58 + 22 })
+    return x
+  }
+  for (const i of ids) if (f.parent[i] === i) place(i, 0)
+  return { at, w: next * 50 - 6, h: deepest * 58 + 44 }
+}
+
+const MASK = /^(mask|msk|bitmask|bm|bits|subset|sub|submask|state|used|vis|taken|chosen)$|mask$/i
+/** For a whole number named like a bitmask, how many bits to show: enough for the largest it ever holds. */
+export function maskWidth(t: Trace, name: string, v: Val): number {
+  if (v.t !== 'scalar' || v.iter || !MASK.test(name) || !/^\d{1,8}$/.test(v.v) || +v.v >= 2 ** 24) return 0
+  return once(t, `mask ${name}`, () => {
+    let most = 1
+    for (const s of t.steps) { const x = s.vars[name]; if (x?.t === 'scalar' && /^\d{1,8}$/.test(x.v)) most = Math.max(most, +x.v) }
+    const n = t.steps.findLast(s => s.vars.n?.t === 'scalar')?.vars.n as { v: string } | undefined
+    const bits = most.toString(2).length
+    return Math.min(24, Math.max(bits, n && /^\d+$/.test(n.v) && +n.v <= 24 && +n.v >= bits ? +n.v : 0))
+  })
+}
+
+/** Where each place of a binary heap goes in its tree: the top, then each level twice as wide. */
+export function heapPlaces(n: number, gap = 46): { at: { x: number; y: number }[]; w: number; h: number } {
+  const levels = Math.max(1, Math.ceil(Math.log2(n + 1))), w = 2 ** (levels - 1) * gap
+  const at = Array.from({ length: n }, (_, i) => {
+    const level = Math.floor(Math.log2(i + 1)), k = i + 1 - 2 ** level, span = w / 2 ** level
+    return { x: span * (k + 0.5), y: level * 56 + 22 }
+  })
+  return { at, w, h: levels * 56 }
 }

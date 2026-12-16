@@ -44,7 +44,7 @@ const FEATURES: Feature[] = [
   {
     id: 'trace', kicker: 'Trace', title: 'Watch your code run, line by line.',
     text: <>Write C++ or Python in a block on the board and use your drawing as its input. <b>Step through</b> records the run and draws every variable after each line: arrays with their indexes, maps, queues, structs, graphs and the calls in progress.</>,
-    points: ['Drag the slider to go back in time', 'The same works on a failing test of your solution'],
+    points: ['Two pointers and sliding windows, with the window’s size and sum', 'Sets with their iterators, heaps as trees, union-find as its forest, bitmasks as bits', 'Drag the slider to go back in time', 'The same works on a failing test of your solution'],
     shot: 'step', alt: 'A Python block on the board, stopped on line 6, with the array p and the variables hold, sold, rest and x drawn beside the code',
   },
   {
