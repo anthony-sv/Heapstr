@@ -1,0 +1,26 @@
+.set { position: relative; }
+.set-kind { position: absolute; left: 0; top: 0; height: 18px; display: flex; gap: 10px; align-items: baseline; font: 12px var(--mono); color: var(--muted); white-space: nowrap; }
+.set-kind span { color: var(--faint); }
+.set-body { position: absolute; left: 0; right: 0; }
+.set .obj-name { top: 8px; }
+.sel > .set .obj-name { color: var(--accent); }
+.set .cell { cursor: pointer; }
+.set-cells .cell:first-child { border-top-left-radius: 10px; border-bottom-left-radius: 10px; }
+.set-cells .cell:last-child { border-top-right-radius: 10px; border-bottom-right-radius: 10px; }
+.set .cell.hit { background: var(--amber-fill); color: var(--on-amber); }
+.set .cell.near { background: var(--within); }
+.set .cell.seen { background: var(--within); }
+.set-end { color: var(--faint); font-size: 12px; border-style: dashed; cursor: default; }
+.set-none { width: 64px; color: var(--faint); cursor: default; }
+.set-ptr { cursor: default; white-space: nowrap; font-size: 13px; }
+.set-row { position: absolute; left: 0; right: 0; height: 43px; }
+.set-row.asked::before { content: ''; position: absolute; inset: -3px -6px; border-radius: 10px; background: color-mix(in srgb, var(--amber) 12%, transparent); }
+.set-bucket { position: absolute; left: 0; width: 34px; height: 43px; display: grid; place-items: center end; font: 12px var(--mono); color: var(--faint); }
+.set-row.asked .set-bucket { color: var(--amber); font-weight: 600; }
+.set-empty { position: absolute; left: 44px; top: 20px; width: 22px; border-top: 2px solid var(--cell-line); }
+.set-link { position: absolute; top: 0; display: flex; align-items: center; }
+.set-link svg { margin: 0 0 0 -1px; fill: none; stroke: var(--edge); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.sel > .set .cell { border-color: var(--cell-line-on); }
+.set-ptr { color: var(--accent); }
+.set-ptr::before { border-bottom-color: var(--accent); }
+.set-it { cursor: ew-resize; }

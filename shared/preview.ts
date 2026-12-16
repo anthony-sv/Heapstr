@@ -54,6 +54,12 @@ export function imageKind(b: Uint8Array): keyof typeof IMAGE_TYPES | null {
 }
 
 /** Keeps the board objects that are well formed. Boards can come from other people's files. */
+/** A set's values: short words with no spaces, and only numbers when it is drawn as a hash table. */
+const setOk = (o: Loose) => str(o.name) && all(o.items, v => str(v) && /^\S{1,30}$/.test(v as string)) && (o.items as unknown[]).length <= 64
+  && (o.hash === undefined || o.hash === true) && (o.multi === undefined || o.multi === true)
+  && (!o.hash || (o.items as string[]).every(v => /^-?\d{1,30}$/.test(v)))
+  && [o.q, o.pick].every(v => v === undefined || (str(v) && (v as string).length <= 30)) && (o.most === undefined || upTo(o.most, 64))
+  && (o.its === undefined || (all(o.its, p => rec(p) && str(p.name) && (p.name as string).length <= 8 && upTo(p.i, 64)) && (o.its as unknown[]).length <= 4))
 export function cleanObjs(board: unknown): Loose[] {
   const objs = rec(board) ? board.objs : null
   if (!Array.isArray(objs)) return []
@@ -71,6 +77,7 @@ export function cleanObjs(board: unknown): Loose[] {
       case 'trie': return trie(o)
       case 'flow': return flow(o)
       case 'mask': return mask(o)
+      case 'set': return setOk(o)
       case 'vars': return all(o.vars, v => all(v, str) && (v as unknown[]).length === 2)
       case 'stroke': return str(o.color) && all(o.points, p => all(p, num) && (p as unknown[]).length >= 2) && (o.points as unknown[]).length > 0
       case 'shape': return drawn(o) && num(o.w) && num(o.h) && ['rect', 'ellipse', 'triangle', 'diamond', 'polygon', 'free'].includes(o.kind as string) && (o.kind !== 'free' || (all(o.points, p => all(p, num) && (p as unknown[]).length === 2) && (o.points as unknown[]).length > 2)) && (o.sides === undefined || (num(o.sides) && (o.sides as number) >= 3 && (o.sides as number) <= 12))

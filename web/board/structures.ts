@@ -5,6 +5,8 @@ import { BOX, maskLayout } from './masks.ts'
 import type { MaskObj } from './masks.ts'
 import { buildTrie, trieLayout } from './tries.ts'
 import type { TrieObj } from './tries.ts'
+import { ROWH, setLayout, sortedOf, hashTable } from './sets.ts'
+import type { SetObj } from './sets.ts'
 
 // The parts of segment trees, union-find and points that need no screen: what they hold, and where it goes.
 
@@ -17,8 +19,8 @@ export type DsuObj = Base & { type: 'dsu'; parent: number[]; size: number[]; /**
 /** A window onto the plane, from (x0, y0) to (x1, y1). Edges name points by their place in `pts`. */
 export type PointsObj = Base & { type: 'points'; pts: XY[]; edges: XY[]; x0: number; y0: number; x1: number; y1: number; hull?: boolean; /** draw edges as endless lines */ lines?: boolean; pick?: number }
 export type XY = [number, number]
-export type Structure = SegObj | DsuObj | PointsObj | TrieObj | FlowObj | MaskObj
-const KINDS = ['seg', 'dsu', 'points', 'trie', 'flow', 'mask']
+export type Structure = SegObj | DsuObj | PointsObj | TrieObj | FlowObj | MaskObj | SetObj
+const KINDS = ['seg', 'dsu', 'points', 'trie', 'flow', 'mask', 'set']
 export const isStructure = (o: Obj): o is Structure => KINDS.includes(o.type)
 
 type At = { x: number; y: number }
@@ -32,6 +34,7 @@ export function structureBox(o: Structure): { x: number; y: number; w: number; h
   if (o.type === 'dsu') { const f = forest(o); return { x: o.x - 72, y: o.y, w: f.w + 72, h: f.table + 2 * CELL + 22 } }
   if (o.type === 'trie') { const l = trieLayout(o); return { x: o.x - 10, y: o.y, w: l.w + 20, h: l.h } }
   if (o.type === 'mask') { const l = maskLayout(o); return { x: o.x - 64, y: o.y, w: l.w + 64, h: l.h } }
+  if (o.type === 'set') { const l = setLayout(o); return { x: o.x - 12 - Math.min(16, o.name.length) * 10, y: o.y, w: l.w + 12 + Math.min(16, o.name.length) * 10, h: l.h } }
   if (o.type === 'flow') {
     const xs = o.nodes.map(n => n.x), ys = o.nodes.map(n => n.y), l = Math.min(...xs) - R, t = Math.min(...ys) - R
     // The source and the sink have their names beside them.
@@ -57,6 +60,12 @@ export function partsOf(o: Structure): Part[] {
     case 'points': return o.pts.map((p, i) => dot(i, { x: (p[0] - o.x0) * UNIT, y: (o.y1 - p[1]) * UNIT }, 8))
     case 'trie': { const t = buildTrie(o.words); return trieLayout(o, t).at.map((p, i) => dot(`t${t[i]!.prefix}`, p, R)) }
     case 'flow': return o.nodes.map(n => dot(n.id, n, R))
+    case 'set': {
+      // Text keys, so an arrow stays on its value when others come and go.
+      if (!o.hash) return sortedOf(o).map((v, i): Part => ({ key: `v${v}${o.multi ? `#${i}` : ''}`, x: i * CELL, y: 22, w: CELL, h: CELL }))
+      const t = hashTable(o), rows = setLayout(o).rows
+      return rows.flatMap((b, r) => (t.chains.get(b) ?? []).map((v, k): Part => ({ key: `v${v}`, x: 44 + k * (CELL + 18), y: 22 + r * ROWH, w: CELL, h: CELL })))
+    }
     case 'mask': {
       const l = maskLayout(o), n = o.names.length
       return [...l.cells.map((c): Part => ({ key: `m${c.m}`, x: c.x, y: c.y, w: l.wide, h: BOX })), ...o.names.map((_, i): Part => ({ key: `b${i}`, x: (n - 1 - i) * CELL, y: l.bits, w: CELL, h: CELL }))]

@@ -161,7 +161,7 @@ export function MaskView({ o, tool, change }: ViewProps<MaskObj>) {
 }
 
 /** A field among an object's tools. With `live` every letter counts, otherwise Enter does. */
-function Field({ label, value, live, enter, done }: { label: string; value?: string; live?: (v: string) => void; enter?: (v: string) => void; done?: () => void }) {
+export function Field({ label, value, live, enter, done }: { label: string; value?: string; live?: (v: string) => void; enter?: (v: string) => void; done?: () => void }) {
   const [text, setText] = useState(value ?? '')
   const shown = live ? value ?? '' : text
   return <input className="bar-field" aria-label={label} placeholder={label} spellCheck={false} autoComplete="off" maxLength={live ? 100 : 400} value={shown} size={Math.max(label.length - 1, Math.min(24, shown.length + 1))}

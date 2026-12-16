@@ -11,7 +11,7 @@ import { contains, cornersOf, fromCorners, KINDS, outline, SIDES, spanning, stro
 import type { Kind, Look } from './shapes.ts'
 import { Calculator } from './Calculator.tsx'
 import { CodeBlock, pickTool } from './CodeBlock.tsx'
-import { bounds, box, caseToObjs, drawOrder, dropErased, emptyBoard, fromLocal, isErased, isInk, MARK, objsToCase, outer, place, rub, syncSizes, textToObjs, toLocal, turnOf, turnSvg, uid } from './model.ts'
+import { bounds, box, caseToObjs, drawOrder, dropErased, emptyBoard, fromLocal, isErased, isInk, MARK, objsToCase, outer, place, placeBelow, rub, syncSizes, textToObjs, toLocal, turnOf, turnSvg, uid } from './model.ts'
 import type { ArrowObj, BoardData, InkObj, Obj, ShapeObj, StrokeObj, View, CodeObj, ImageObj } from './model.ts'
 import { ArrayView, drag, GraphView, GridView, ObjectBar, pressing, TextView, VarsView } from './objects.tsx'
 import { rotateAbout, scaleAbout, stretchShape, tidyAngle } from './transform.ts'
@@ -20,6 +20,7 @@ import { newFlow } from './flow.ts'
 import { newMask } from './masks.ts'
 import { newTrie } from './tries.ts'
 import { isStructure, newDsu, newPoints, newTree, replace, syncTrees } from './structures.ts'
+import { newSet } from './sets.ts'
 import { StructureBar, StructureView } from './Structures.tsx'
 import { Dock, Glass, Orb } from '../Dock.tsx'
 import { Icon } from '../icons.tsx'
@@ -165,13 +166,14 @@ const INSERT: [string, IconName, (at: { x: number; y: number }) => Obj][] = [
   ['DP table', 'table', at => ({ id: uid(), ...at, type: 'grid', name: 'dp', nums: true, rows: Array.from({ length: 4 }, () => Array(6).fill('0')), palette: '', marks: [] })],
   ['Segment tree', 'segtree', newTree],
   ['Union-find', 'sets', newDsu],
+  ['Set', 'braces', newSet],
   ['Points', 'points', newPoints],
   ['Trie', 'trie', newTrie],
   ['Flow network', 'flow', newFlow],
   ['Bitmasks', 'bits', newMask],
 ]
 /** The second row of the + tray. */
-const MORE = ['Segment tree', 'Union-find', 'Points', 'Trie', 'Flow network', 'Bitmasks']
+const MORE = ['Segment tree', 'Union-find', 'Set', 'Points', 'Trie', 'Flow network', 'Bitmasks']
 
 /** Things that take typing and clicks for themselves. */
 const WIDGET = 'input, textarea, select, .cm-editor'
@@ -919,7 +921,7 @@ export const Board = forwardRef<BoardHandle, { tools: Toolchain[] | null; initia
               : Math.max(62, bar.y * view.z + view.y - (isInk(selected) || selected.type === 'vars' ? 46 : 96)),
           }}>
             {isStructure(selected) ? <StructureBar key={selected.id} o={selected} change={change} commit={() => { if (gesture.current) commit() }} remove={() => remove(selected.id)} short={spot?.short} />
-              : <ObjectBar o={selected} change={o => change(o)} remove={() => remove(selected.id)} add={o => { add(o); if (isStructure(o)) reveal(o) }} write={() => write(selected.id)} />}
+              : <ObjectBar o={selected} change={o => change(o)} remove={() => remove(selected.id)} add={o => { const put = placeBelow(o, cur.current.objs); add(put); reveal(put) }} write={() => write(selected.id)} />}
           </div>
         )}
 

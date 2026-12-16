@@ -8,6 +8,7 @@ import { arcsOf } from './board/flow.ts'
 import { binary, BOX, maskLayout } from './board/masks.ts'
 import { buildTrie, CHIP, trieLayout } from './board/tries.ts'
 import { forest, hullOf, ROW, treeOf, UNIT } from './board/structures.ts'
+import { hashTable, ROWH, setLayout, sortedOf } from './board/sets.ts'
 import { markColor, penColor } from './theme.ts'
 
 /** Formulas and Markdown as plain words; nobody reads them at this size. */
@@ -107,6 +108,12 @@ function Mini({ o }: { o: Obj }) {
           {o.nodes.map(n => <g key={n.id}><circle cx={n.x} cy={n.y} r={R} className={n.id === o.s || n.id === o.t ? 't-cell on' : 't-node'} /><text x={n.x} y={n.y + 5} className="t-mono mid">{n.id}</text></g>)}
         </g>
       )
+    }
+    case 'set': {
+      const cell = (v: string, x: number, y: number, k: string) => <g key={k}><rect x={x} y={y} width={CELL} height={CELL} className="t-cell" /><text x={x + CELL / 2} y={y + 27} className="t-mono mid">{v.slice(0, 4)}</text></g>
+      if (!o.hash) return <g transform={`translate(${o.x} ${o.y + 22})`}>{sortedOf(o).map((v, i) => cell(v, i * CELL, 0, String(i)))}</g>
+      const t = hashTable(o)
+      return <g transform={`translate(${o.x} ${o.y + 22})`}>{setLayout(o).rows.flatMap((b, r) => (t.chains.get(b) ?? []).map((v, k) => cell(v, 44 + k * (CELL + 18), r * ROWH, `${b},${k}`)))}</g>
     }
     case 'mask': {
       const l = maskLayout(o), n = o.names.length

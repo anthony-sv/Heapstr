@@ -50,7 +50,7 @@ New solutions start from your own starting code if you set one in **Settings**, 
 
 A board doesn't need a problem. Use one to work out an idea or explain it to someone. Arrows hold on to nodes, cells and figures, and follow them when you move things. Notes and labels take Markdown and LaTeX, and code blocks run where they stand.
 
-Arrays can become segment trees or Fenwick trees that show which nodes a range uses. There is also union-find, tries with suffix links, flow networks that find one path at a time, subsets of a bitmask, and a grid for points, lines and convex hulls.
+Arrays can become segment trees or Fenwick trees that show which nodes a range uses. An array can also become a sorted set or multiset that shows where `lower_bound` and `upper_bound` land and which value is closest, or a hash set laid out bucket by bucket the way GCC's `unordered_set` builds it, which shows how inputs made to collide land in one bucket. There is also union-find, tries with suffix links, flow networks that find one path at a time, subsets of a bitmask, and a grid for points, lines and convex hulls.
 
 The calculator (press **=**) does everyday and scientific sums with exact integers of any size, and has forms for the contest ones: modular powers and inverses, binomials, CRT, factors, discrete logs. Answers can go on the board.
 

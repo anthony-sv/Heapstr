@@ -52,7 +52,7 @@ export function box(o: Obj): { x: number; y: number; w: number; h: number } {
     case 'array': return { x: o.x, y: o.y, w: Math.max(1, o.cells.length) * CELL, h: CELL + 24 + (o.pointers.length ? 34 : 0) }
     case 'code': case 'shape': case 'image': return { x: o.x, y: o.y, w: o.w, h: o.h }
     case 'grid': return { x: o.x, y: o.y, w: (o.rows[0]?.length ?? 1) * CELL, h: o.rows.length * CELL }
-    case 'seg': case 'dsu': case 'points': case 'trie': case 'flow': case 'mask': return structureBox(o)
+    case 'seg': case 'dsu': case 'points': case 'trie': case 'flow': case 'mask': case 'set': return structureBox(o)
     case 'vars': return { x: o.x, y: o.y, w: o.vars.length * 84, h: 36 }
     case 'text': { const l = o.text.split('\n'); return { x: o.x, y: o.y, w: Math.max(...l.map(s => s.length), 4) * 10, h: l.length * 26 } }
     case 'graph': {
@@ -130,6 +130,20 @@ export function place<T extends Obj>(o: T, others: Obj[]): T {
     x += Math.max(...hit.map(t => t.x + t.w)) + gap - b.x
   }
   return { ...o, x: Math.round(x) }
+}
+
+/** Moves something made from another object down, past anything it would cover. */
+export function placeBelow<T extends Obj>(o: T, others: Obj[]): T {
+  const gap = 32
+  const taken = others.filter(q => !isInk(q) && q.id !== o.id).map(box)
+  let { y } = o
+  for (let tries = 0; tries <= taken.length; tries++) {
+    const b = box({ ...o, y } as Obj)
+    const hit = taken.filter(t => b.x < t.x + t.w + gap && t.x < b.x + b.w + gap && b.y < t.y + t.h + gap && t.y < b.y + b.h + gap)
+    if (!hit.length) break
+    y += Math.max(...hit.map(t => t.y + t.h)) + gap - b.y
+  }
+  return { ...o, y: Math.round(y) }
 }
 
 // ---- partial eraser ----

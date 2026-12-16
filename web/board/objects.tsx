@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { PointerEvent as RPointer, ReactNode } from 'react'
+import { numeric, setFrom } from './sets.ts'
 import { arrayFacts, CELL, distances, graphFacts, layout, prefixSums, R, sortCells, uid } from './model.ts'
 import { renderNote } from '../markdown.ts'
 import { SIDES } from './shapes.ts'
@@ -63,7 +64,7 @@ export function Cell({ value, className, onCommit, editable = true, label, onCli
   )
 }
 
-const Name = ({ value, onCommit }: { value: string; onCommit: (v: string) => void }) => (
+export const Name = ({ value, onCommit }: { value: string; onCommit: (v: string) => void }) => (
   <Cell className="obj-name" value={value} label="Name" onCommit={v => /^[A-Za-z]\w*$/.test(v) && onCommit(v)} />
 )
 
@@ -240,6 +241,8 @@ export function ObjectBar({ o, change, remove, add, write }: { o: Obj; change: (
       {trie && b(o.str ? 'Suffix trie' : 'Trie', () => add(trie), o.str ? 'A trie of every suffix of this string' : 'A trie of these words')}
       {canTree(o) && b('Segment tree', () => add(treeFrom(o, o.y + (o.pointers.length ? 190 : 160))), 'A segment tree or Fenwick tree that follows this array')}
       {b('Sorted copy', () => derive(`sorted_${o.name}`, sortCells(o.cells)))}
+      {b('Sorted set', () => add(setFrom(o, false)), 'A std::set of these values: sorted, each once, with lower_bound and upper_bound')}
+      {o.cells.length > 0 && numeric(o.cells) && b('Hash set', () => add(setFrom(o, true)), "GCC's unordered_set of these values: its buckets and chains")}
       {b(o.base === 0 ? 'Count from 1' : 'Count from 0', () => change({ ...o, base: o.base === 0 ? 1 : 0 }))}
       {b('+ Cell', () => change({ ...o, cells: [...o.cells, o.str ? 'a' : '0'] }))}
       {o.cells.length > 1 && b('− Cell', () => change({ ...o, cells: o.cells.slice(0, -1), pointers: o.pointers.map(p => ({ ...p, i: Math.min(p.i, o.cells.length - 2) })), marks: o.marks.filter(i => i < o.cells.length - 1) }))}
