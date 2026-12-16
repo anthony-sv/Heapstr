@@ -14,11 +14,13 @@ The button beside the name says how it is going: trying, solved, or upsolve late
 
 ## CP Lab
 
-![CP Lab: a search box, folders for a contest and for teaching, and problems, boards and lessons shown as small pictures of what they hold](docs/home.png)
+![CP Lab as a list: folders for a contest and for teaching, a lesson, and problems marked trying, upsolve later or solved, each with its difficulty and tags](docs/home.png)
 
-CP Lab is where your work is kept; the front page shows what Heapstr can do and leads into it (press L). Press Ctrl+V anywhere in the lab to add a problem you copied, or let [Competitive Companion](https://github.com/jmerle/competitive-companion) send it. Everything you make shows as a small picture of what it holds.
+CP Lab is where your work is kept; the front page shows what Heapstr can do and leads into it (press L). Press Ctrl+V anywhere in the lab to add a problem you copied, or let [Competitive Companion](https://github.com/jmerle/competitive-companion) send it. Everything you make shows as a small picture of what it holds, or as a row in the list view.
 
-Right-click to make a folder, and drag problems, boards, lessons and other folders into it. Folders can go inside folders; drag something onto a step of the path at the top to move it back out. **Show only** narrows the view to problems, boards or lessons, and the switch beside it shows everything as a list, with a preview of whatever the pointer rests on.
+Right-click to make a folder, and drag problems, boards, lessons and other folders into it. Folders can go inside folders; drag something onto a step of the path at the top to move it back out. **Show only** narrows the view to problems, boards or lessons, and the switch beside it shows everything as a list, with a preview of whatever the pointer rests on. The status buttons beside it show only what you are trying, have solved, or left to upsolve.
+
+![Stats: 14 solved, 4 still trying and 3 to upsolve, with charts of problems solved each week, by tag and by difficulty](docs/stats.png)
 
 ## Finding the bug
 
