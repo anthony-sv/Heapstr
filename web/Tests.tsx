@@ -39,7 +39,7 @@ export function StressView({ s, custom, onShow, onSave, onClose }: { s: NonNulla
 
 export function Tests({ tests, results, selected, select, save, add, remove, show, fill, presets, onPreset, canFill, busy, custom, onCustom, onStep, onDebug, ownGenerator, onOwnGenerator, onMake, lead, summary, children }: {
   tests: Test[]; results: Record<string, RunResult>; selected: string | null; select: (id: string) => void; save: (t: Test) => void; add: () => void
-  remove: (id: string) => void; show: (t: Test) => void; fill: (t: Test) => void; presets: Preset[] | null; onPreset: (p: Preset) => void; canFill: boolean; busy: boolean; custom: boolean; onCustom: () => void
+  remove: (id: string) => void; show: (t: Test, keep?: boolean) => void; fill: (t: Test) => void; presets: Preset[] | null; onPreset: (p: Preset) => void; canFill: boolean; busy: boolean; custom: boolean; onCustom: () => void
   /** runs a test with every check on; absent when the language or the computer can't */
   onDebug?: (t: Test) => void; /** steps through the solution on the board */ onStep?: (t: Test) => void; ownGenerator: boolean; onOwnGenerator: () => void; /** one test of this size from your generator */ onMake: (size: number) => void
   /** tabs shown before the tests, and what they display; without children the selected test is shown */
@@ -85,7 +85,8 @@ export function Tests({ tests, results, selected, select, save, add, remove, sho
             <span className="grow" />
             {r && r.verdict !== 'AC' && r.verdict !== 'JE' && onDebug && <button disabled={busy} title="Runs again with checks for bad indexes, overflow and memory errors" onClick={() => onDebug(t)}>Debug run</button>}
             {onStep && t.input.length <= 2000 && <button title="Watch your code run on this test, line by line, on the board" onClick={() => onStep(t)}>Step through</button>}
-            <button onClick={() => show(t)}>Show on board</button>
+            <button title="Draws this test in place of the last one" onClick={() => show(t)}>Show on board</button>
+            <button title="Keeps what is on the board and draws this test beside it" onClick={() => show(t, true)}>Add to board</button>
             {!t.output.trim() && canFill && <button disabled={busy} onClick={() => fill(t)}>Answer from brute force</button>}
             <i className="row-gap" />
             <button className="danger-icon" aria-label={`Delete test ${tests.indexOf(t) + 1}`} title="Delete this test" onClick={() => remove(t.id)}><Icon name="trash" size={16} /></button>

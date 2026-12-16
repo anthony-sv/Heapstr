@@ -30,7 +30,9 @@ import { canPickPixel, ColorPicker, pickPixel } from '../ColorPicker.tsx'
 import { renderLabel } from '../markdown.ts'
 import { markColor as markPaint, penColor, PENS, recentColors, usedColor } from '../theme.ts'
 
-export type BoardHandle = { show: (c: Case, shape: Shape) => void; read: () => Case; /** steps through a program, in a code block of its own */ step: (code: string, input: string, tool: Toolchain) => void; openCalculator: () => void }
+export type BoardHandle = {
+  /** draws a test; `keep` leaves the test already there in place, as your own, and draws this one beside it */
+  show: (c: Case, shape: Shape, how?: { keep?: boolean; label?: string }) => void; read: () => Case; /** steps through a program, in a code block of its own */ step: (code: string, input: string, tool: Toolchain) => void; openCalculator: () => void }
 
 type Item = { label: string; icon: IconName; run: () => void; /** a line above it */ apart?: boolean }
 const ItemLabel = ({ i }: { i: Item }) => <><Icon name={i.icon} size={17} />{i.label}</>
@@ -347,14 +349,18 @@ export const Board = forwardRef<BoardHandle, { tools: Toolchain[] | null; initia
 
     const [stepping, setStepping] = useState({ id: '', n: 0 })
     useImperativeHandle(handle, () => ({
-      show(c, shape) {
-        const old = cur.current.objs.filter(o => o.live), keep = cur.current.objs.filter(o => !o.live)
+      show(c, shape, how = {}) {
+        const old = cur.current.objs.filter(o => o.live)
+        // Keeping turns the last test into ordinary objects, which the next test leaves alone.
+        const keep = how.keep ? cur.current.objs.map(o => { if (!o.live) return o; const { live: _, ...own } = o; return own as Obj }) : cur.current.objs.filter(o => !o.live)
         const was = bounds(old), rest = bounds(keep)
-        const at = was ? { x: was.x, y: was.y } : rest ? { x: rest.x, y: rest.y + rest.h + 70 } : { x: 0, y: 0 }
-        const made = caseToObjs(c, at, true, shape)
+        const at = how.keep && was && rest ? { x: rest.x + rest.w + 120, y: was.y } : was ? { x: was.x, y: was.y } : rest ? { x: rest.x, y: rest.y + rest.h + 70 } : { x: 0, y: 0 }
+        // A caption says which test it is, so several can sit side by side.
+        const label: Obj[] = how.label ? [{ id: uid(), type: 'text', x: at.x, y: at.y, text: `**${how.label}**`, live: true }] : []
+        const made = [...label, ...caseToObjs(c, label.length ? { x: at.x, y: at.y + 48 } : at, true, shape)]
         setSel(null)
         setObjs([...keep, ...made])
-        fit(made)
+        fit(how.keep ? [...old, ...made] : made)
       },
       read: () => objsToCase(cur.current.objs),
       openCalculator: () => setCalculating(true),

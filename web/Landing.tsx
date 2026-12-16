@@ -38,7 +38,7 @@ const FEATURES: Feature[] = [
   {
     id: 'draw', kicker: 'Draw', title: 'A whiteboard that knows data structures.',
     text: <>Any test becomes an array, a graph, a tree or a grid that you can edit and draw over. The bigger structures work like the real thing: segment and Fenwick trees show which nodes a range uses, tries grow suffix links, flow networks push one path at a time, and union-find joins as you click. An array becomes a sorted set that shows where <code>lower_bound</code> lands, or a hash set with the buckets GCC really uses.</>,
-    points: ['Arrows hold on to nodes, cells and figures, and follow them', 'Notes take Markdown and LaTeX', 'Pictures and GIFs, box selection, resizing and turning'],
+    points: ['Several tests side by side, each with its number', 'Arrows hold on to nodes, cells and figures, and follow them', 'Notes take Markdown and LaTeX', 'Pictures and GIFs, box selection, resizing and turning'],
     shot: 'structures', alt: 'A board with a segment tree answering a range sum with three nodes, a trie with suffix links, a flow network and a union-find',
   },
   {

@@ -6,7 +6,7 @@ Competitive programming with the whiteboard, the editor and the judge in one win
 
 ![A problem in Heapstr: a tree and an array drawn on the whiteboard with notes, the C++ solution beside them, and the statement below](docs/solve.png)
 
-Paste a problem from Codeforces, AtCoder or CSES and Heapstr reads the statement, limits, constraints and samples. Any test can be put on the board, where it becomes an array, graph or grid that you can edit and draw over.
+Paste a problem from Codeforces, AtCoder or CSES and Heapstr reads the statement, limits, constraints and samples. Any test can be put on the board, where it becomes an array, graph or grid that you can edit and draw over. **Show on board** replaces the last test you drew; **Add to board** keeps it and draws the next one beside it, each with its number above it.
 
 A problem can have several solutions, each in its own tab: copy the one you have to clean it up, try another idea, or write it in another language. Run and stress testing use the tab you are on. A timer at the top counts how long you spend, if you want it to. Every test shows its time and the most memory it used, and going over the memory limit counts as **Too much memory**.
 

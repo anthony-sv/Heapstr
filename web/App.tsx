@@ -494,12 +494,12 @@ function Workspace({ id, tools, problems, notify, remove, converted }: OpenProps
     setView('statement')
     notify(got.length ? `Also filled in: ${got.join(', ')}.` : 'Statement saved.')
   }
-  const showInput = (input: string) => {
+  const showInput = (input: string, how: { keep?: boolean; label?: string } = {}) => {
     if (!u.shape) { setSetup(true); return notify('Describe the input format first, so Heapstr knows what to draw.') }
     try {
       const cases = readInput(u.shape, input)
       if (!cases[0]) return
-      board.current?.show(cases[0], u.shape)
+      board.current?.show(cases[0], u.shape, how)
       if (cases.length > 1) notify(`Showing case 1 of ${cases.length}.`)
     } catch (e) { notify(message(e)) }
   }
@@ -645,7 +645,7 @@ function Workspace({ id, tools, problems, notify, remove, converted }: OpenProps
           <section className="bottom" aria-label="Statement and tests">
             <Divider label="Resize code and statement" share={share} normal={SHARE} box={right} resize={resize} />
             <Tests tests={p.tests} results={results} selected={selected} select={t => { setSelected(t); setView('test') }} save={saveTest} add={() => void newTest({ input: '', output: '' })} remove={t => void removeTest(t)}
-              show={t => showInput(t.input)} fill={t => void fill(t)} presets={gens} onPreset={g => void usePreset(g)} canFill={!!code('brute').trim()} busy={!!busy} custom={p.checker === 'custom'} onCustom={() => setChecker('custom')}
+              show={(t, keep) => showInput(t.input, { keep, label: `Test ${p.tests.indexOf(t) + 1}` })} fill={t => void fill(t)} presets={gens} onPreset={g => void usePreset(g)} canFill={!!code('brute').trim()} busy={!!busy} custom={p.checker === 'custom'} onCustom={() => setChecker('custom')}
               onStep={canStep ? stepThrough : undefined} onDebug={debuggable && langFor(slot === 'brute' ? 'brute' : 'solution') === 'cpp' ? t => void debugRun(t) : undefined} ownGenerator={p.inputs === 'custom'} onOwnGenerator={() => setInputs('custom')} onMake={n => void makeTest(n)}
               lead={<>
                 <button className={`tab${pane === 'statement' ? ' on' : ''}`} aria-pressed={pane === 'statement'} onClick={() => setView('statement')}>Statement</button>
@@ -654,7 +654,7 @@ function Workspace({ id, tools, problems, notify, remove, converted }: OpenProps
               summary={ran > 0 && <span className="quiet" role="status">{solutions(p).length > 1 && `${nameOf(ranWith)}: `}{passed} of {p.tests.filter(t => t.output.trim()).length} passed{peak && <span title="The slowest test, and the most memory any test used"> · {peak}</span>}</span>}>
               {pane === 'statement' ? <StatementView text={p.statement} onPaste={(h, t) => void pasteStatement(h, t)} />
                 : pane === 'result' && log ? <div className="log"><div className="row"><strong className={log.fine ? 'good' : 'bad'}>{log.title}</strong><span className="grow" /><button onClick={() => { setLog(null); setView('test') }}>Close</button></div><pre>{log.text}</pre></div>
-                : pane === 'result' && stressing ? <StressView s={stressing} custom={p.checker === 'custom'} onClose={() => { setStressing(null); setView('test') }} onShow={() => showInput(stressing.failure!.input)}
+                : pane === 'result' && stressing ? <StressView s={stressing} custom={p.checker === 'custom'} onClose={() => { setStressing(null); setView('test') }} onShow={() => showInput(stressing.failure!.input, { label: 'Failing input' })}
                   onSave={() => { const f = stressing.failure!; setStressing(null); void newTest({ input: f.input, output: f.expected, note: 'From stress testing' }) }} />
                 : null}
             </Tests>
