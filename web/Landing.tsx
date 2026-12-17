@@ -21,7 +21,35 @@ function Shot({ name, alt, wide }: { name: string; alt: string; wide?: boolean }
   )
 }
 
-type Feature = { id: string; kicker: string; title: string; text: React.ReactNode; points?: string[]; shot: string; alt: string }
+type Picture = { name: string; label: string; alt: string }
+/**
+ * Several pictures in one frame, one at a time, with a tab for each below. It moves on by itself until you pick one,
+ * and waits while the pointer or focus is on it. Not at all for people who ask for less motion.
+ */
+function Carousel({ shots }: { shots: Picture[] }) {
+  const dark = useDark()
+  const [at, setAt] = useState(0)
+  const [chosen, setChosen] = useState(false)
+  const [held, setHeld] = useState(false)
+  const still = useMemo(() => matchMedia('(prefers-reduced-motion: reduce)').matches, [])
+  useEffect(() => {
+    if (chosen || held || still) return
+    const t = setTimeout(() => setAt(i => (i + 1) % shots.length), 5000)
+    return () => clearTimeout(t)
+  }, [at, chosen, held, still, shots.length])
+  return (
+    <div className="l-carousel" onPointerEnter={() => setHeld(true)} onPointerLeave={() => setHeld(false)} onFocus={() => setHeld(true)} onBlur={() => setHeld(false)}>
+      <figure className="l-shot l-slides">
+        {shots.map((s, i) => <img key={s.name} id={`slide-${s.name}`} role="tabpanel" className={i === at ? 'on' : ''} aria-hidden={i !== at} src={`/landing/${s.name}-${dark ? 'dark' : 'light'}.webp`} alt={s.alt} loading="lazy" decoding="async" />)}
+      </figure>
+      <div className="l-tabs" role="tablist" aria-label="Language">
+        {shots.map((s, i) => <button key={s.name} role="tab" aria-selected={i === at} aria-controls={`slide-${s.name}`} className={i === at ? 'on' : ''} onClick={() => { setAt(i); setChosen(true) }}>{s.label}{i === at && !chosen && !held && !still && <i key={at} />}</button>)}
+      </div>
+    </div>
+  )
+}
+
+type Feature = { id: string; kicker: string; title: string; text: React.ReactNode; points?: string[] } & ({ shot: string; alt: string; shots?: never } | { shots: Picture[]; shot?: never; alt?: never })
 const FEATURES: Feature[] = [
   {
     id: 'read', kicker: 'Read', title: 'Paste a problem. Get everything in it.',
@@ -43,9 +71,13 @@ const FEATURES: Feature[] = [
   },
   {
     id: 'trace', kicker: 'Trace', title: 'Watch your code run, line by line.',
-    text: <>Write C++ or Python in a block on the board and use your drawing as its input. <b>Step through</b> records the run and draws every variable after each line: arrays with their indexes, maps, queues, structs, graphs and the calls in progress.</>,
-    points: ['Two pointers and sliding windows, with the window’s size and sum', 'Sets with their iterators, or as GCC’s red-black tree; heaps as trees, union-find as its forest, bitmasks as bits', 'A wrong guess is fixed with a comment, like // heapstr: p union-find', 'Drag the slider to go back in time', 'The same works on a failing test of your solution'],
-    shot: 'step', alt: 'A Python block on the board, stopped on line 6, with the array p and the variables hold, sold, rest and x drawn beside the code',
+    text: <>Write C++, Python or C# in a block on the board and use your drawing as its input. <b>Step through</b> records the run and draws every variable after each line: arrays with their indexes, maps, queues, structs, graphs and the calls in progress.</>,
+    points: ['Two pointers and sliding windows, with the window’s size and sum', 'Sets with their iterators, or as the red-black tree GCC or .NET keeps; heaps as trees, union-find as its forest, bitmasks as bits', 'A wrong guess is fixed with a comment, like // heapstr: p union-find', 'Drag the slider to go back in time', 'The same works on a failing test of your solution'],
+    shots: [
+      { name: 'step-python', label: 'Python', alt: 'A Python block on the board, stopped on line 6, with the array p and the variables hold, sold, rest and x drawn beside the code' },
+      { name: 'step-cpp', label: 'C++', alt: 'A C++ block stopped on lower_bound: the set drawn as the red-black tree GCC built, with the iterator it on 27, and the same values in order underneath' },
+      { name: 'step-csharp', label: 'C#', alt: 'A C# Dijkstra stopped on pq.Enqueue: the graph with u and v marked, the distances, and the PriorityQueue as the heap with four children to a place that .NET keeps' },
+    ],
   },
   {
     id: 'reuse', kicker: 'Reuse', title: 'A library you can trust in a contest.',
@@ -167,7 +199,7 @@ export function Landing({ items }: { items: Item[] | null }) {
                 <p>{f.text}</p>
                 {f.points && <ul>{f.points.map(p => <li key={p}><Icon name="check" size={16} />{p}</li>)}</ul>}
               </div>
-              <Shot name={f.shot} alt={f.alt} />
+              {f.shots ? <Carousel shots={f.shots} /> : <Shot name={f.shot!} alt={f.alt!} />}
             </div>
           </section>
         ))}

@@ -25,7 +25,7 @@ const ROOM = { w: 780, h: 480 }
 const PLAIN = (error: string): ScratchResult => ({ ok: true, output: '', error, ms: null })
 
 /** Languages whose runs can be recorded. */
-export const RECORDS = (lang: string): lang is RunLang => lang === 'python' || lang === 'cpp'
+export const RECORDS = (lang: string): lang is RunLang => lang === 'python' || lang === 'cpp' || lang === 'csharp'
 
 export function CodeBlock({ o, objs, picked, put, tools, tool, zoom, change, commit, remove, select, start, started }: {
   o: CodeObj; /** everything on the board */ objs: Obj[]; /** id of what is selected */ picked: string | null; put: (made: Obj[]) => void; tools: Toolchain[] | null; tool: Tool; zoom: number; change: (o: CodeObj, transient?: boolean) => void; commit: () => void; remove: () => void; select: () => void; /** record at once; a new number asks again */ start?: number; started?: () => void
@@ -62,7 +62,7 @@ export function CodeBlock({ o, objs, picked, put, tools, tool, zoom, change, com
   const shown = live ? { w: Math.max(o.w, room.w), h: Math.max(o.h, room.h) } : { w: o.w, h: o.h }
   const record = async () => {
     if (busy) return
-    if (!RECORDS(lang)) return setResult(PLAIN('Stepping through works for C++ and Python. Pick one of them in the list above to use it.'))
+    if (!RECORDS(lang)) return setResult(PLAIN('Stepping through works for C++, Python and C#. Pick one of them in the list above to use it.'))
     const job = { lang, toolchain: tc?.id, code: typed.current, input: now.current.input }
     if (!job.code.trim()) return setResult(PLAIN('Write some code first.'))
     setBusy('trace'); setResult(null)
@@ -91,7 +91,7 @@ export function CodeBlock({ o, objs, picked, put, tools, tool, zoom, change, com
         </select>
         <span className="grow" />
         {live ? <button onPointerDown={still} onClick={edit} title="Escape">Edit code</button> : <>
-        <button disabled={!tc || !!busy} aria-disabled={!RECORDS(lang)} title={RECORDS(lang) ? 'Record a run and watch the variables change' : 'Works for C++ and Python'} onPointerDown={still} onClick={() => void record()}>{busy === 'trace' ? 'Recording' : 'Step through'}</button>
+        <button disabled={!tc || !!busy} aria-disabled={!RECORDS(lang)} title={RECORDS(lang) ? 'Record a run and watch the variables change' : 'Works for C++, Python and C#'} onPointerDown={still} onClick={() => void record()}>{busy === 'trace' ? 'Recording' : 'Step through'}</button>
         <button className="primary" disabled={!tc || !!busy} title="Ctrl+Enter" onPointerDown={e => e.stopPropagation()} onClick={() => void run()}><Icon name="play" size={14} />{busy === 'run' ? 'Running' : 'Run'}</button></>}
         <button className="plain" aria-label="Delete code" title="Delete" onPointerDown={e => e.stopPropagation()} onClick={remove}><Icon name="trash" size={15} /></button>
       </div>

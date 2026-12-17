@@ -7,7 +7,7 @@ import type { Lang, Slot } from '../shared/types.ts'
 import { generateOne, runScratch, runTests, stress } from './judge.ts'
 import { openInEditor } from './open.ts'
 import { readCompile, readLibrary, readTemplates, removeSnippet, saveSnippet, setCompile, setFolder, setTemplate } from './library.ts'
-import { traceCpp, warmUp } from './record.ts'
+import { traceCpp, traceCsharp, warmUp } from './record.ts'
 import * as store from './store.ts'
 import { canDebug, cleanup, debugCpp, langOf, listToolchains, tracePython } from './toolchains.ts'
 
@@ -98,7 +98,7 @@ async function api(req: IncomingMessage, res: ServerResponse, path: string) {
   if (a === 'trace' && is('POST')) {
     const b = await body(req)
     if (typeof b.code !== 'string' || typeof b.input !== 'string') throw new Bad(400, 'Bad code')
-    return json(res, await (b.lang === 'cpp' ? traceCpp(b.code, b.input, typeof b.toolchain === 'string' ? b.toolchain : undefined) : tracePython(b.code, b.input)))
+    return json(res, await (b.lang === 'cpp' ? traceCpp(b.code, b.input, typeof b.toolchain === 'string' ? b.toolchain : undefined) : b.lang === 'csharp' ? traceCsharp(b.code, b.input) : tracePython(b.code, b.input)))
   }
   if (a === 'scratch' && is('POST')) {
     const b = await body(req)

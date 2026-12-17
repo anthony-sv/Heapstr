@@ -2,6 +2,8 @@ import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { RbTree } from '../board/RbTree.tsx'
 import { depths } from '../../shared/rbtree.ts'
 import { cppLanguage } from '@codemirror/lang-cpp'
+import { StreamLanguage } from '@codemirror/language'
+import { csharp } from '@codemirror/legacy-modes/mode/clike'
 import { pythonLanguage } from '@codemirror/lang-python'
 import { classHighlighter, highlightCode } from '@lezer/highlight'
 import type { Frame, RbShape, RunLang, Trace, Val, Vars } from '../../shared/lesson.ts'
@@ -10,6 +12,8 @@ import type { Node } from '../board/model.ts'
 import { renderNote } from '../markdown.ts'
 import { asForest, asGraph, forestPlaces, heapPlaces, maskWidth, placeGraphs, pointersInto, windowOf } from './draw.ts'
 import type { Places } from './draw.ts'
+
+const csharpLanguage = StreamLanguage.define(csharp)
 
 type Changed = Frame['changed']
 const hot = (c: Changed, k: string, i: number) => c[k] === true || (Array.isArray(c[k]) && (c[k] as number[]).includes(i))
@@ -41,15 +45,17 @@ function Cells({ t, vars, name, v, changed, kind, sorted }: { t: Trace; vars: Va
 }
 
 /** A priority queue as the binary heap it is kept as: a tree, with the array it lives in underneath. */
-function HeapPic({ t, vars, name, v, kind, changed }: { t: Trace; vars: Vars; name: string; v: string[]; kind: string; changed: Changed }) {
-  const { at, w, h } = heapPlaces(v.length)
+function HeapPic({ t, vars, name, v, kind, changed, ary = 2 }: { t: Trace; vars: Vars; name: string; v: string[]; kind: string; changed: Changed; ary?: number }) {
+  // Pairs like (1, 3) don't fit in a circle: long values get a pill as wide as they need, and the levels spread out.
+  const longest = Math.max(0, ...v.map(x => x.length)), wide = longest > 3 ? Math.min(96, Math.round(longest * 7.5 + 14)) : R * 2
+  const { at, w, h } = heapPlaces(v.length, Math.max(46, wide + 8), ary)
   return (
     <div className="run-col">
       <span className="run-kind">{kind}{v.length ? `, top ${v[0]}` : ''}</span>
       {v.length > 0 && (
-        <div className="graph-pic heap-pic" style={{ width: Math.max(w, R * 2 + 4), height: h }}>
-          <svg overflow="visible" width={1} height={1}>{at.slice(1).map((p, i) => { const up = at[Math.floor(i / 2)]!; return <line key={i} x1={up.x} y1={up.y} x2={p.x} y2={p.y} className="edge" /> })}</svg>
-          {at.map((p, i) => <div key={i} className={`node${i === 0 ? ' root' : ''}${hot(changed, name, i) ? ' fresh' : ''}`} style={{ left: p.x - R, top: p.y - R, width: R * 2, height: R * 2 }} title={`Place ${i}`}>{v[i]}</div>)}
+        <div className="graph-pic heap-pic" style={{ width: Math.max(w, wide + 4), height: h }}>
+          <svg overflow="visible" width={1} height={1}>{at.slice(1).map((p, i) => { const up = at[Math.floor(i / ary)]!; return <line key={i} x1={up.x} y1={up.y} x2={p.x} y2={p.y} className="edge" /> })}</svg>
+          {at.map((p, i) => <div key={i} className={`node${i === 0 ? ' root' : ''}${hot(changed, name, i) ? ' fresh' : ''}`} style={{ left: p.x - wide / 2, top: p.y - R, width: wide, height: R * 2, borderRadius: R }} data-long={longest > 3 || undefined} title={`Place ${i}`}>{v[i]}</div>)}
         </div>
       )}
       <Cells t={t} vars={vars} name={name} v={v} changed={changed} kind="list" />
@@ -185,7 +191,7 @@ export function Drawing({ t, vars, changed, at }: { t: Trace; vars: Vars; change
           : v.t === 'rows' ? (places[k] && asGraph(k, v, t.hints) ? <GraphPic t={t} vars={vars} name={k} v={v} at={places[k]!} changed={changed} /> : <Grid t={t} vars={vars} name={k} v={v.v} changed={changed} />)
           : v.t === 'dict' ? <div className="cells">{v.v.map(([a, b], i) => <div key={a} className="slot"><span className="idx key">{a}</span><div className={`cell${hot(changed, k, i) ? ' marked' : ''}`} data-long={b.length > 4 || undefined}>{b}</div></div>)}{!v.v.length && <span className="none">empty</span>}</div>
           : v.t === 'scalar' ? (v.chars && isList.has(k) ? <Cells t={t} vars={vars} name={k} v={v.chars} changed={changed} kind="list" /> : null)
-          : v.t === 'heap' && said(k) !== 'plain' ? <HeapPic t={t} vars={vars} name={k} v={v.v} kind={v.min ? 'min-heap' : 'max-heap'} changed={changed} />
+          : v.t === 'heap' && said(k) !== 'plain' ? <HeapPic t={t} vars={vars} name={k} v={v.v} ary={v.ary} kind={`${v.min ? 'min-heap' : v.ary ? 'heap' : 'max-heap'}${v.ary && v.ary > 2 ? `, ${v.ary} children each` : ''}`} changed={changed} />
           : v.t === 'list' && /heap/.test(said(k) ?? '') ? <HeapPic t={t} vars={vars} name={k} v={v.v} kind={heapKind(v.v, said(k)!)} changed={changed} />
           : v.t === 'set' && v.sorted ? <SetPic t={t} vars={vars} name={k} v={v.v} rb={said(k) === 'plain' ? undefined : v.rb} tree={trees[k] ?? said(k) === 'tree'} flip={() => setTrees(s => ({ ...s, [k]: !(s[k] ?? said(k) === 'tree') }))} changed={changed} />
           : v.t === 'list' && asForest(t, k, v) ? <ForestPic t={t} vars={vars} name={k} v={v.v} f={asForest(t, k, v)!} changed={changed} />
@@ -222,7 +228,7 @@ export function Fit({ max, reset, children }: { max: number; reset: string; chil
 export function CodeLines({ code, line, lang }: { code: string; line: number | null; lang?: RunLang }) {
   const lines = useMemo(() => {
     const out: React.ReactNode[][] = [[]]
-    highlightCode(code, (lang === 'cpp' ? cppLanguage : pythonLanguage).parser.parse(code), classHighlighter, (text, cls) => { out.at(-1)!.push(<span key={out.at(-1)!.length} className={cls}>{text}</span>) }, () => { out.push([]) })
+    highlightCode(code, (lang === 'cpp' ? cppLanguage : lang === 'csharp' ? csharpLanguage : pythonLanguage).parser.parse(code), classHighlighter, (text, cls) => { out.at(-1)!.push(<span key={out.at(-1)!.length} className={cls}>{text}</span>) }, () => { out.push([]) })
     while (out.length > 1 && !out.at(-1)!.length) out.pop()
     return out
   }, [code, lang])

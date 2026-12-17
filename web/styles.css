@@ -475,6 +475,7 @@ textarea.note { font-family: var(--ui); background: none; border: 1px dashed var
 .run-kind { padding-top: 10px; font: 13px var(--mono); color: var(--faint); }
 .run-col > .graph-pic { margin-top: 0; }
 .heap-pic .node, .forest-pic .node { font-size: 14px; }
+.heap-pic .node[data-long] { font-size: 12px; white-space: nowrap; }
 .heap-pic .node.fresh { background: var(--mark); border-color: var(--mark); color: var(--on-mark); }
 .run-window { position: absolute; top: -24px; height: 18px; border: 1.5px solid var(--accent); border-bottom: 0; border-radius: 6px 6px 0 0; transition: left .28s, width .28s; }
 .run-window span { position: absolute; left: 50%; top: -9px; translate: -50% 0; padding: 0 6px; background: var(--board); font: 12px var(--mono); color: var(--accent); white-space: nowrap; }

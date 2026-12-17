@@ -165,10 +165,16 @@ export function maskWidth(t: Trace, name: string, v: Val): number {
 }
 
 /** Where each place of a binary heap goes in its tree: the top, then each level twice as wide. */
-export function heapPlaces(n: number, gap = 46): { at: { x: number; y: number }[]; w: number; h: number } {
-  const levels = Math.max(1, Math.ceil(Math.log2(n + 1))), w = 2 ** (levels - 1) * gap
+export function heapPlaces(n: number, gap = 46, ary = 2): { at: { x: number; y: number }[]; w: number; h: number } {
+  // Level L starts at place (ary^L - 1) / (ary - 1) and has ary^L places.
+  const start = (l: number) => (ary ** l - 1) / (ary - 1)
+  let levels = 1
+  while (start(levels) < n) levels++
+  const w = ary ** (levels - 1) * gap
   const at = Array.from({ length: n }, (_, i) => {
-    const level = Math.floor(Math.log2(i + 1)), k = i + 1 - 2 ** level, span = w / 2 ** level
+    let level = 0
+    while (start(level + 1) <= i) level++
+    const k = i - start(level), span = w / ary ** level
     return { x: span * (k + 0.5), y: level * 56 + 22 }
   })
   return { at, w, h: levels * 56 }

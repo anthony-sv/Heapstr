@@ -21,6 +21,8 @@ import type { Run } from './useRuns.ts'
 
 const STARTER = 'a = [3, 1, 4, 1, 5]\nbest = a[0]\nfor i in range(len(a)):\n    if a[i] > best:\n        best = a[i]\nprint(best)\n'
 const STARTER_CPP = '#include <bits/stdc++.h>\nusing namespace std;\n\nint main() {\n    vector<int> a = {3, 1, 4, 1, 5};\n    int best = a[0];\n    for (int i = 0; i < (int)a.size(); i++) {\n        if (a[i] > best)\n            best = a[i];\n    }\n    cout << best << "\\n";\n}\n'
+const STARTER_CS = 'int[] a = [3, 1, 4, 1, 5];\nint best = a[0];\nfor (int i = 0; i < a.Length; i++) {\n    if (a[i] > best)\n        best = a[i];\n}\nConsole.WriteLine(best);\n'
+const STARTERS: Record<RunLang, string> = { python: STARTER, cpp: STARTER_CPP, csharp: STARTER_CS }
 const nameOf = (p: Page, i: number) => p.title.trim() || (p.type === 'run' ? 'Code' : `Page ${i + 1}`)
 
 export function LessonView({ initial, tools, problems, onLeave, remove, onError }: {
@@ -147,7 +149,7 @@ export function LessonView({ initial, tools, problems, onLeave, remove, onError 
 }
 
 function RunEditor({ page, trusted, run, step, setStep, patch }: { page: RunPage; trusted: boolean; run: Run | undefined; step: number; setStep: (n: number) => void; patch: (p: Partial<RunPage>) => void }) {
-  const [editing, setEditing] = useState(page.code === STARTER || page.code === STARTER_CPP)
+  const [editing, setEditing] = useState(Object.values(STARTERS).includes(page.code))
   const asked = useRef(false)
   const [preview, setPreview] = useState(false)
   const frames = useMemo(() => framesOf(page, run), [page, run])
@@ -178,9 +180,9 @@ function RunEditor({ page, trusted, run, step, setStep, patch }: { page: RunPage
         <label>Language <select value={page.lang ?? 'python'} onChange={e => {
           const lang = e.target.value as RunLang
           // Swaps the example too, as long as nothing else was written.
-          patch({ lang, ...(page.code === STARTER || page.code === STARTER_CPP || !page.code.trim() ? { code: lang === 'cpp' ? STARTER_CPP : STARTER } : {}) })
+          patch({ lang, ...(Object.values(STARTERS).includes(page.code) || !page.code.trim() ? { code: STARTERS[lang] } : {}) })
           setEditing(true)
-        }}><option value="python">Python</option><option value="cpp">C++</option></select></label>
+        }}><option value="python">Python</option><option value="cpp">C++</option><option value="csharp">C#</option></select></label>
         <button className="link" onClick={() => openHelp('drawn', page.code)}>What gets drawn</button>
         {problem && <span className="bad">{problem}</span>}
       </div>

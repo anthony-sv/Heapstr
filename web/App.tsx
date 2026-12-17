@@ -393,7 +393,7 @@ function Workspace({ id, tools, problems, notify, remove, converted }: OpenProps
     } catch (e) { notify(message(e)) } finally { setBusy(null) }
   }
   const stepSlot = slot === 'brute' ? 'brute' : current
-  const canStep = ['cpp', 'python'].includes(langFor(stepSlot)) && !!code(stepSlot).trim()
+  const canStep = ['cpp', 'python', 'csharp'].includes(langFor(stepSlot)) && !!code(stepSlot).trim()
   const stepThrough = (t: Test) => {
     setSetup(false)
     // After the panel has closed, so the recording gets the space it leaves.

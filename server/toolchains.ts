@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import type { Trace } from '../shared/lesson.ts'
@@ -204,7 +204,10 @@ export async function tracePython(src: string, input: string): Promise<Trace> {
   try { return JSON.parse(r.stdout) } catch { throw new Error(r.stderr.trim().split('\n').at(-1) || 'The recording failed.') }
 }
 
-async function csharp(): Promise<Impl | null> {
+type Dotnet = { dotnet: string; sdk: string; rt: string; major: string; refs: string[] }
+let dotnetFound: Promise<Dotnet | null> | null = null
+/** The newest .NET SDK that has the C# compiler, the runtime that goes with it, and the libraries to compile against. */
+const dotnetHere = () => (dotnetFound ??= (async (): Promise<Dotnet | null> => {
   const dotnet = await which('dotnet')
   if (!dotnet) return null
   const sdks = (await quick(dotnet, ['--list-sdks'])).stdout.trim().split(/\r?\n/).flatMap(l => { const m = /^(\S+) \[(.+)\]$/.exec(l); return m ? [{ v: m[1]!, dir: join(m[2]!, m[1]!) }] : [] })
@@ -212,24 +215,55 @@ async function csharp(): Promise<Impl | null> {
   const sdk = sdks.filter(s => existsSync(join(s.dir, 'Roslyn', 'bincore', 'csc.dll'))).at(-1)
   const rt = sdk && (runtimes.filter(r => r.v.split('.')[0] === sdk.v.split('.')[0]).at(-1) ?? runtimes.at(-1))
   if (!sdk || !rt) return null
-  const major = rt.v.split('.')[0]
-  // Calling csc directly avoids MSBuild and restore, which add seconds to every run.
+  const major = rt.v.split('.')[0]!
   const refsIn = join(dirname(dirname(sdk.dir)), 'packs', 'Microsoft.NETCore.App.Ref')
   const pack = existsSync(refsIn) ? readdirSync(refsIn).filter(d => d.split('.')[0] === major).at(-1) : undefined
   const refDir = pack ? join(refsIn, pack, 'ref', `net${major}.0`) : rt.dir
-  const refs = readdirSync(refDir).filter(f => /^(System|Microsoft|mscorlib|netstandard).*\.dll$/.test(f) && !/Native/.test(f)).map(f => `/r:"${join(refDir, f)}"`)
+  const refs = readdirSync(refDir).filter(f => /^(System|Microsoft|mscorlib|netstandard).*\.dll$/.test(f) && !/Native/.test(f)).map(f => join(refDir, f))
+  return { dotnet, sdk: sdk.dir, rt: rt.v, major, refs }
+})())
+const USINGS = ['System', 'System.Collections.Generic', 'System.IO', 'System.Linq', 'System.Text'].map(n => `global using global::${n};`).join('\n')
+const runtimeConfig = (d: Dotnet) => JSON.stringify({ runtimeOptions: { tfm: `net${d.major}.0`, framework: { name: 'Microsoft.NETCore.App', version: d.rt }, configProperties: { 'System.Globalization.Invariant': true } } })
+
+async function csharp(): Promise<Impl | null> {
+  const d = await dotnetHere()
+  if (!d) return null
+  const refs = d.refs.map(f => `/r:"${f}"`)
   return {
-    id: 'dotnet', lang: 'csharp', label: `C# · .NET ${major}`,
+    id: 'dotnet', lang: 'csharp', label: `C# · .NET ${d.major}`,
     async build(source, dir) {
       writeFileSync(join(dir, 'main.cs'), source)
-      writeFileSync(join(dir, 'usings.cs'), ['System', 'System.Collections.Generic', 'System.IO', 'System.Linq', 'System.Text'].map(n => `global using global::${n};`).join('\n'))
+      writeFileSync(join(dir, 'usings.cs'), USINGS)
       writeFileSync(join(dir, 'refs.rsp'), refs.join('\n'))
-      writeFileSync(join(dir, 'main.runtimeconfig.json'), JSON.stringify({ runtimeOptions: { tfm: `net${major}.0`, framework: { name: 'Microsoft.NETCore.App', version: rt.v }, configProperties: { 'System.Globalization.Invariant': true } } }))
-      const c = await exec(dotnet, [join(sdk.dir, 'Roslyn', 'bincore', 'csc.dll'), '/nologo', '/noconfig', '/o+', '/unsafe+', '/nullable-', '/langversion:latest', '/out:main.dll', '@refs.rsp', 'main.cs', 'usings.cs'], { cwd: dir, timeout: COMPILE_MS })
-      return c.exit === 0 ? { ok: true, program: native(dotnet, () => ['main.dll'], dir) } : fail(c)
+      writeFileSync(join(dir, 'main.runtimeconfig.json'), runtimeConfig(d))
+      // Calling csc directly avoids MSBuild and restore, which add seconds to every run.
+      const c = await exec(d.dotnet, [join(d.sdk, 'Roslyn', 'bincore', 'csc.dll'), '/nologo', '/noconfig', '/o+', '/unsafe+', '/nullable-', '/langversion:latest', '/out:main.dll', '@refs.rsp', 'main.cs', 'usings.cs'], { cwd: dir, timeout: COMPILE_MS })
+      return c.exit === 0 ? { ok: true, program: native(d.dotnet, () => ['main.dll'], dir) } : fail(c)
     },
   }
 }
+
+export type CsRecorder = { dotnet: string; tool: string; refs: string[]; usings: string; config: string; scratch(): string }
+let csTool: Promise<CsRecorder | null> | null = null
+/**
+ * The C# recorder's first half, server/cstrace/Instrument.cs, built once with the compiler in the SDK. It uses that
+ * compiler's own parser and analysis to add the recording calls, then compiles the copy itself.
+ */
+export const csharpRecorder = () => (csTool ??= (async (): Promise<CsRecorder | null> => {
+  const d = await dotnetHere()
+  if (!d) return null
+  const dir = join(work, 'cstrace')
+  mkdirSync(dir, { recursive: true })
+  const roslyn = join(d.sdk, 'Roslyn', 'bincore')
+  const own = ['Microsoft.CodeAnalysis.dll', 'Microsoft.CodeAnalysis.CSharp.dll']
+  for (const f of own) copyFileSync(join(roslyn, f), join(dir, f))
+  writeFileSync(join(dir, 'usings.cs'), USINGS)
+  writeFileSync(join(dir, 'refs.rsp'), [...d.refs, ...own.map(f => join(dir, f))].map(f => `/r:"${f}"`).join('\n'))
+  writeFileSync(join(dir, 'cstrace.runtimeconfig.json'), runtimeConfig(d))
+  const c = await exec(d.dotnet, [join(roslyn, 'csc.dll'), '/nologo', '/noconfig', '/o+', '/nullable-', '/langversion:latest', '/out:cstrace.dll', '@refs.rsp', join(import.meta.dirname, 'cstrace', 'Instrument.cs'), 'usings.cs'], { cwd: dir, timeout: COMPILE_MS })
+  if (c.exit !== 0) throw new Error(`The C# recorder didn't build.\n${(c.stdout + c.stderr).trim().slice(0, 1500)}`)
+  return { dotnet: d.dotnet, tool: join(dir, 'cstrace.dll'), refs: d.refs, usings: USINGS, config: runtimeConfig(d), scratch: () => mkdtempSync(join(work, 'cs-')) }
+})().catch(e => { csTool = null; throw e }))
 
 async function java(): Promise<Impl | null> {
   const shim = await which('java')
