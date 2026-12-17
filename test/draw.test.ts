@@ -3,7 +3,11 @@ import assert from 'node:assert/strict'
 import type { Trace, Vars } from '../shared/lesson.ts'
 import { cleanObjs } from '../shared/preview.ts'
 import { asForest, forestPlaces, heapPlaces, maskWidth, pointersInto, windowOf } from '../web/learn/draw.ts'
-import { toObjs } from '../web/board/fromTrace.ts'
+import { historyOf, toObjs } from '../web/board/fromTrace.ts'
+import { readHints, withHints } from '../shared/hints.ts'
+import { erase, insert, setFacts, sortedOf, treeOf } from '../web/board/sets.ts'
+import type { SetObj } from '../web/board/sets.ts'
+import { build } from '../shared/rbtree.ts'
 
 const trace = (steps: Vars[], pointers: Trace['pointers'] = []): Trace => ({ pointers, steps: steps.map((vars, i) => ({ line: i + 1, vars, stack: [], out: 0 })), out: '', error: null, cut: false, reads: [] })
 const num = (v: string | number) => ({ t: 'scalar' as const, v: String(v) })
@@ -71,4 +75,58 @@ test('a[l++] and a[++r] still make l and r pointers into a', async () => {
   const { instrument } = await import('../shared/instrument.ts')
   const p = instrument('int main() { int a[5]; int l = 0, r = 0; while (r < 4) { a[++r] = 1; l += a[l++]; } }').pointers
   assert.deepEqual(p.map(x => x.join()).sort(), ['a,l,0', 'a,r,0'])
+})
+
+test('heapstr: comments name what a variable is, and say which ones made no sense', () => {
+  const h = readHints(`int p[9]; // heapstr: p is a union-find
+# heapstr: l r window over a; i into b
+/* heapstr: mask has 12 bits */
+// heapstr: a heap
+// heapstr: g plain
+// heapstr: just words`)
+  assert.deepEqual(h.as, { p: 'forest', mask: 'bits', a: 'heap', g: 'plain' })
+  assert.deepEqual(h.bits, { mask: 12 })
+  assert.deepEqual(h.windows, [['l', 'r', 'a']])
+  assert.deepEqual(h.into, [['l', 'a'], ['r', 'a'], ['i', 'b']])
+  assert.deepEqual(h.bad, ['just words'])
+})
+
+test('a hint overrides the guesses: any name for union-find, bits and windows, and plain turns them off', () => {
+  const code = '// heapstr: boss2 union-find; flags bits 6; x y window over a; p plain'
+  const t = withHints(trace([{ boss2: list(1, 1, 2), flags: num(5), a: list(4, 5, 6), x: num(0), y: num(1), p: list(0, 1, 2) }, { p: list(0, 0, 0) }]), code)
+  assert.deepEqual(asForest(t, 'boss2', list(1, 1, 2))?.parent, [1, 1, 2])
+  assert.equal(maskWidth(t, 'flags', num(5)), 6)
+  assert.equal(asForest(t, 'p', list(0, 0, 0)), null)
+  const p = pointersInto(t, t.steps[0]!.vars, 'a', 0, 3)
+  assert.deepEqual(p, [{ name: 'x', i: 0 }, { name: 'y', i: 1 }])
+  assert.deepEqual(windowOf(p, ['4', '5', '6'], [['x', 'y']]), { from: 0, to: 1, size: 2, sum: '9' })
+})
+
+test("a board set's tree follows its inserts and erases, as GCC's would", () => {
+  const less = (a: string, b: string) => +a < +b
+  let o: SetObj = { id: 's', x: 0, y: 0, type: 'set', name: 's', items: [], tree: true }
+  o = insert(o, '5 1 9 3 7 2 8')
+  o = erase(o, '5')
+  o = insert(o, '6')
+  assert.deepEqual(o.log, ['+5', '+1', '+9', '+3', '+7', '+2', '+8', '*5', '+6'])
+  assert.deepEqual(treeOf(o).shape, build(o.log!, less, false).shape)
+  assert.deepEqual(treeOf(o).values, sortedOf(o))
+  // Erasing reshapes the tree: it is not the tree of inserting what is left.
+  assert.notDeepEqual(treeOf(o).shape, build(o.items.map(v => `+${v}`), less, false).shape)
+  // A set from before the log, or one whose log doesn't add up, is built from its values.
+  const old = treeOf({ ...o, log: undefined })
+  assert.deepEqual(old.values, sortedOf(o))
+  assert.deepEqual(treeOf({ ...o, log: ['+1'] }).values, sortedOf(o))
+  assert.ok(setFacts({ ...o, q: '4' }).some(f => /^lower_bound looks at \d nodes$/.test(f)))
+  assert.deepEqual(cleanObjs({ objs: [o] }).length, 1)
+})
+
+test('Put on board gives a set the history it was built with', () => {
+  const set = (...v: number[]) => ({ t: 'set' as const, v: v.map(String), sorted: true })
+  const t = trace([{}, { s: set(5) }, { s: set(1, 5) }, { s: set(1, 5, 9) }, { s: set(1, 9) }, { s: set(1, 2, 9) }])
+  assert.deepEqual(historyOf(t, 's', ['1', '9']), ['+5', '+1', '+9', '-5'])
+  const objs = toObjs(withHints(t, '// heapstr: s tree'), t.steps[5]!.vars, {}, {}, { x: 0, y: 0 }).objs
+  const s = objs.find(o => o.type === 'set') as SetObj
+  assert.equal(s.tree, true)
+  assert.deepEqual(s.log, ['+5', '+1', '+9', '-5', '+2'])
 })

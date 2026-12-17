@@ -1,8 +1,10 @@
 import { useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { RbTree } from '../board/RbTree.tsx'
+import { depths } from '../../shared/rbtree.ts'
 import { cppLanguage } from '@codemirror/lang-cpp'
 import { pythonLanguage } from '@codemirror/lang-python'
 import { classHighlighter, highlightCode } from '@lezer/highlight'
-import type { Frame, RunLang, Trace, Val, Vars } from '../../shared/lesson.ts'
+import type { Frame, RbShape, RunLang, Trace, Val, Vars } from '../../shared/lesson.ts'
 import { CELL, R } from '../board/model.ts'
 import type { Node } from '../board/model.ts'
 import { renderNote } from '../markdown.ts'
@@ -18,10 +20,11 @@ function Cells({ t, vars, name, v, changed, kind, sorted }: { t: Trace; vars: Va
   // Positions mean something in a list, and in a sorted set, where iterators point.
   const indexed = kind === 'list' || (kind === 'set' && !!sorted)
   const ptrs = indexed ? pointersInto(t, vars, name, 0, v.length, true) : []
-  const span = kind === 'list' ? windowOf(ptrs, v) : null
+  const said = (t.hints?.windows ?? []).filter(w => w[2] === name).map(w => [w[0], w[1]] as const)
+  const span = kind === 'list' ? windowOf(ptrs, v, said) : null
   const end = ptrs.some(p => p.i === v.length)
   // Room for the window's size is kept whenever this list has a pair of pointers, so nothing jumps.
-  const windowed = kind === 'list' && t.pointers.filter(p => p[0] === name && PAIRED.has(p[1])).length > 1
+  const windowed = kind === 'list' && (said.length > 0 || t.pointers.filter(p => p[0] === name && PAIRED.has(p[1])).length > 1)
   return (
     <div className={`arr${kind === 'set' ? ' run-set' : ''}`} style={{ width: (Math.max(1, v.length) + (end ? 1 : 0)) * CELL, marginTop: windowed ? 24 : 0 }}>
       {span && <div className="run-window" style={{ left: span.from * CELL, width: (span.to - span.from + 1) * CELL - 1 }}><span>size {span.size}{span.sum !== null && span.size > 1 ? ` · sum ${span.sum}` : ''}</span></div>}
@@ -38,11 +41,11 @@ function Cells({ t, vars, name, v, changed, kind, sorted }: { t: Trace; vars: Va
 }
 
 /** A priority queue as the binary heap it is kept as: a tree, with the array it lives in underneath. */
-function HeapPic({ t, vars, name, v, min, changed }: { t: Trace; vars: Vars; name: string; v: string[]; min?: boolean; changed: Changed }) {
+function HeapPic({ t, vars, name, v, kind, changed }: { t: Trace; vars: Vars; name: string; v: string[]; kind: string; changed: Changed }) {
   const { at, w, h } = heapPlaces(v.length)
   return (
     <div className="run-col">
-      <span className="run-kind">{min ? 'min-heap' : 'max-heap'}{v.length ? `, top ${v[0]}` : ''}</span>
+      <span className="run-kind">{kind}{v.length ? `, top ${v[0]}` : ''}</span>
       {v.length > 0 && (
         <div className="graph-pic heap-pic" style={{ width: Math.max(w, R * 2 + 4), height: h }}>
           <svg overflow="visible" width={1} height={1}>{at.slice(1).map((p, i) => { const up = at[Math.floor(i / 2)]!; return <line key={i} x1={up.x} y1={up.y} x2={p.x} y2={p.y} className="edge" /> })}</svg>
@@ -78,6 +81,30 @@ function ForestPic({ t, vars, name, v, f, changed }: { t: Trace; vars: Vars; nam
   )
 }
 
+/** What a list a hint calls a heap keeps on top, going by its values. */
+function heapKind(v: string[], said: string): string {
+  if (said !== 'heap') return said
+  if (!v.length || !v.every(x => /^-?\d{1,15}$/.test(x))) return 'heap'
+  const top = +v[0]!
+  return v.every(x => +x >= top) ? 'min-heap' : v.every(x => +x <= top) ? 'max-heap' : 'heap'
+}
+
+/** A std::set as the red-black tree GCC keeps it in, values in order underneath; or as just the row. */
+function SetPic({ t, vars, name, v, rb, tree, flip, changed }: { t: Trace; vars: Vars; name: string; v: string[]; rb?: RbShape; tree: boolean; flip: () => void; changed: Changed }) {
+  const row = <Cells t={t} vars={vars} name={name} v={v} changed={changed} kind="set" sorted />
+  if (!rb) return row
+  const tags = new Map<number, string>()
+  for (const p of pointersInto(t, vars, name, 0, v.length)) tags.set(p.i, [tags.get(p.i), p.name].filter(Boolean).join(', '))
+  const height = v.length ? Math.max(...depths(rb)) + 1 : 0
+  return (
+    <div className="run-col">
+      <span className="run-kind">{tree ? `red-black tree, height ${height}` : 'set'}<button className="run-view" onPointerDown={e => e.stopPropagation()} onClick={flip} title={tree ? 'Show only the values in order' : 'Show the red-black tree GCC keeps it in'}>{tree ? 'As a row' : 'As a tree'}</button></span>
+      {tree && v.length > 0 && <RbTree v={v} s={rb} tags={tags} cls={i => (hot(changed, name, i) ? 'seen' : '')} />}
+      {row}
+    </div>
+  )
+}
+
 /** A whole number as the bits of a mask, ones lit, the lowest bit on the right. */
 function Bits({ value, width }: { value: string; width: number }) {
   const b = Number(value).toString(2).padStart(width, '0')
@@ -103,7 +130,7 @@ function Grid({ t, vars, name, v, changed }: { t: Trace; vars: Vars; name: strin
 }
 
 function GraphPic({ t, vars, name, v, at, changed }: { t: Trace; vars: Vars; name: string; v: Val; at: Map<number, Node>; changed: Changed }) {
-  const g = asGraph(name, v)
+  const g = asGraph(name, v, t.hints)
   if (!g) return null
   const size = v.t === 'rows' ? v.v.length : 0
   // A list with one entry per node (dist, color...) belongs next to the nodes.
@@ -147,17 +174,22 @@ export function Drawing({ t, vars, changed, at }: { t: Trace; vars: Vars; change
   const names = Object.keys(vars).filter(k => k !== '_')
   // An iterator is drawn as a pointer into its container, so it gets no chip of its own.
   const chips = names.filter(k => { const v = vars[k]!; return v.t === 'scalar' && !v.iter && !(v.chars && isList.has(k)) })
+  // Sets drawn as trees: a hint decides at first, a click after that.
+  const [trees, setTrees] = useState<Record<string, boolean>>({})
+  const said = (k: string) => t.hints?.as[k]
   return (
     <div className="run-draw">
       {names.map(k => {
         const v = vars[k]!
         const body = v.t === 'big' ? <span className="none">{v.n.toLocaleString('en')} items, too many to draw</span>
-          : v.t === 'rows' ? (places[k] && asGraph(k, v) ? <GraphPic t={t} vars={vars} name={k} v={v} at={places[k]!} changed={changed} /> : <Grid t={t} vars={vars} name={k} v={v.v} changed={changed} />)
+          : v.t === 'rows' ? (places[k] && asGraph(k, v, t.hints) ? <GraphPic t={t} vars={vars} name={k} v={v} at={places[k]!} changed={changed} /> : <Grid t={t} vars={vars} name={k} v={v.v} changed={changed} />)
           : v.t === 'dict' ? <div className="cells">{v.v.map(([a, b], i) => <div key={a} className="slot"><span className="idx key">{a}</span><div className={`cell${hot(changed, k, i) ? ' marked' : ''}`} data-long={b.length > 4 || undefined}>{b}</div></div>)}{!v.v.length && <span className="none">empty</span>}</div>
           : v.t === 'scalar' ? (v.chars && isList.has(k) ? <Cells t={t} vars={vars} name={k} v={v.chars} changed={changed} kind="list" /> : null)
-          : v.t === 'heap' ? <HeapPic t={t} vars={vars} name={k} v={v.v} min={v.min} changed={changed} />
+          : v.t === 'heap' && said(k) !== 'plain' ? <HeapPic t={t} vars={vars} name={k} v={v.v} kind={v.min ? 'min-heap' : 'max-heap'} changed={changed} />
+          : v.t === 'list' && /heap/.test(said(k) ?? '') ? <HeapPic t={t} vars={vars} name={k} v={v.v} kind={heapKind(v.v, said(k)!)} changed={changed} />
+          : v.t === 'set' && v.sorted ? <SetPic t={t} vars={vars} name={k} v={v.v} rb={said(k) === 'plain' ? undefined : v.rb} tree={trees[k] ?? said(k) === 'tree'} flip={() => setTrees(s => ({ ...s, [k]: !(s[k] ?? said(k) === 'tree') }))} changed={changed} />
           : v.t === 'list' && asForest(t, k, v) ? <ForestPic t={t} vars={vars} name={k} v={v.v} f={asForest(t, k, v)!} changed={changed} />
-          : <Cells t={t} vars={vars} name={k} v={v.v} changed={changed} kind={v.t} sorted={v.t === 'set' && v.sorted} />
+          : <Cells t={t} vars={vars} name={k} v={v.v} changed={changed} kind={v.t === 'heap' ? 'list' : v.t} />
         return body && <div key={k} className="run-row"><span className="run-name">{k}</span>{body}</div>
       })}
       {chips.length > 0 && <div className="run-chips">{chips.map(k => <span key={k} className={`${changed[k] ? 'fresh' : ''}${isPointer.has(k) ? ' point' : ''}`}>{k} <b>{(vars[k] as { v: string }).v}</b>{maskWidth(t, k, vars[k]!) > 0 && <Bits value={(vars[k] as { v: string }).v} width={maskWidth(t, k, vars[k]!)} />}</span>)}</div>}

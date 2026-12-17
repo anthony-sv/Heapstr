@@ -1,0 +1,45 @@
+# What step-through draws
+
+**Step through** records a C++ or Python program on a small input and draws its variables after every line. It goes by each variable's type, and for some drawings by its name too. This page lists every rule. The same list is in the app under Help → **What step-through draws**. The **?** button next to **Put on board** opens it, together with what the hints in your code say.
+
+## Hints
+
+When a guess is wrong, or a name gives nothing away, a comment anywhere in the code settles it:
+
+```cpp
+vector<int> boss(n);   // heapstr: boss union-find
+int flags = 0;         // heapstr: flags bits 10
+// heapstr: x y window over a; k into b
+```
+
+```python
+heap = []  # heapstr: heap min-heap
+```
+
+Write the names first, then what they are. Words like *is*, *a*, *has* and *over* can go in between, so `heapstr: p is a union-find` reads as well as `heapstr: p union-find`. Put several hints in one comment with `;` between them. `plain` stops every guess for a variable: `// heapstr: g plain`. Help shows any hint it couldn't read.
+
+## The drawings
+
+| Drawn as | When | Hint that forces it |
+| --- | --- | --- |
+| Array | `vector`, array, `deque`, Python list; a string once an index points into it | always |
+| Pointer into an array | an `int` used as its index (`a[i]`, `a[l++]`), an iterator, or what `lower_bound`, `upper_bound` or `bisect` returns | `i j into a` |
+| Window, with size and sum | two pointers into one array named `l`/`r`, `lo`/`hi`, `left`/`right`, `i`/`j`, `L`/`R`, `s`/`e`, `start`/`end` or `from`/`to`; a right end one past the last value is a half-open window | `x y window over a` |
+| Grid | a vector of vectors, a 2D array, a list of lists | always |
+| Graph | neighbour lists named `g`, `adj`, `graph`, `tree`, `children` or `nei`, or rows of different lengths | `e graph` |
+| Sorted set, with iterators | `set` and `multiset` in C++; iterators point at their value, `end()` included | always |
+| Red-black tree | the same sets, as GCC keeps them: press **As a tree** above the set | `s tree` |
+| Heap, as a tree | `priority_queue`; a Python list given to `heapq` | `h min-heap`, `h max-heap` or `h heap` |
+| Union-find, as its forest | a list named `p`, `par`, `parent`, `fa`, `link`, `leader`, `root`, `uf`, `dsu` or `rep` that held `p[i] = i` at some step, as union-find starts | `p union-find` |
+| Bitmask, as bits | a whole number named `mask`, `msk`, `bits`, `subset`, `sub`, `state`, `used`, `vis`, `taken` or `chosen`, or ending in `mask`; as many bits as its largest value needs, or `n` | `mask bits 12` |
+| Map | `map`, `unordered_map`, Python `dict`: keys above their values | always |
+| Value | anything else that prints as a value: numbers, strings, pairs, structs | always |
+
+The red-black tree is read from the program itself, so its shape and colours are exactly GCC's. A board set's **Tree** replays its inserts and erases through the same algorithm as GCC's `std::set`, checked against GCC 14.
+
+## Not drawn
+
+- `unordered_set` and Python sets are plain rows, in the order they go through their values.
+- Iterators into a `map` are not drawn.
+- Raw pointers, functions and lambdas are left out.
+- A container too big to draw shows only how many values it holds.

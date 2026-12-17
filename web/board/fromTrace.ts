@@ -61,13 +61,14 @@ export function toObjs(t: Trace, vars: Vars, changed: Frame['changed'], places: 
       if (keys.every(x => x.length <= 4)) grid(k, [values], keys)
       else grid(k, [keys, values])
     } else if (v.t === 'rows') {
-      const g = asGraph(k, v), spots = places[k]
+      const g = asGraph(k, v, t.hints), spots = places[k]
       if (g && spots) push(b => ({ ...b, type: 'graph', name: k, directed: g.directed, edges: g.edges, nodes: [...spots.values()].filter(n => n.id < g.n).map(n => ({ ...n })) }))
       else grid(k, v.v)
     } else if (v.t === 'set' && v.sorted && v.v.length <= SET.most && v.v.every(okValue)) {
       // A std::set becomes the board's set, with its iterators.
       const its = pointersInto(t, vars, k, 0, v.v.length, true).filter(p => p.name.length <= 8).slice(0, 4)
-      push(b => ({ ...b, type: 'set', name: k, items: v.v, ...(new Set(v.v).size < v.v.length ? { multi: true } : {}), ...(its.length ? { its } : {}) }))
+      const log = historyOf(t, k, v.v)
+      push(b => ({ ...b, type: 'set', name: k, items: v.v, ...(log ? { log } : {}), ...(t.hints?.as[k] === 'tree' ? { tree: true } : {}), ...(new Set(v.v).size < v.v.length ? { multi: true } : {}), ...(its.length ? { its } : {}) }))
     } else if (v.t === 'list' && asForest(t, k, v)) {
       // Union-find: the board's own, numbered from 1 as it counts.
       const f = asForest(t, k, v)!, ids = f.parent.map((_, i) => i).slice(f.first)
@@ -83,6 +84,27 @@ export function toObjs(t: Trace, vars: Vars, changed: Frame['changed'], places: 
     }
   }
   return { objs, skipped }
+}
+
+/**
+ * The inserts and erases that led to a set holding `now`, read from one step to the next, so the
+ * board builds the same red-black tree. When one step both adds and takes out, the adds go first.
+ */
+export function historyOf(t: Trace, name: string, now: string[]): string[] | null {
+  const log: string[] = []
+  let was: string[] = []
+  const key = (v: string[]) => v.join('\0')
+  for (const s of t.steps) {
+    const x = s.vars[name]
+    const v = x?.t === 'set' ? x.v : []
+    const left = new Map<string, number>()
+    for (const a of was) left.set(a, (left.get(a) ?? 0) + 1)
+    for (const a of v) { const n = left.get(a) ?? 0; if (n) left.set(a, n - 1); else log.push(`+${a}`) }
+    for (const [a, n] of left) for (let i = 0; i < n; i++) log.push(`-${a}`)
+    was = v
+    if (key(v) === key(now)) return log.length <= 400 ? log : null
+  }
+  return null
 }
 
 /** Moves a group right until it covers nothing. */

@@ -5,7 +5,7 @@ import { BOX, maskLayout } from './masks.ts'
 import type { MaskObj } from './masks.ts'
 import { buildTrie, trieLayout } from './tries.ts'
 import type { TrieObj } from './tries.ts'
-import { ROWH, setLayout, sortedOf, hashTable } from './sets.ts'
+import { above, ROWH, setLayout, sortedOf, hashTable } from './sets.ts'
 import type { SetObj } from './sets.ts'
 
 // The parts of segment trees, union-find and points that need no screen: what they hold, and where it goes.
@@ -62,7 +62,7 @@ export function partsOf(o: Structure): Part[] {
     case 'flow': return o.nodes.map(n => dot(n.id, n, R))
     case 'set': {
       // Text keys, so an arrow stays on its value when others come and go.
-      if (!o.hash) return sortedOf(o).map((v, i): Part => ({ key: `v${v}${o.multi ? `#${i}` : ''}`, x: i * CELL, y: 22, w: CELL, h: CELL }))
+      if (!o.hash) { const top = 22 + above(o); return sortedOf(o).map((v, i): Part => ({ key: `v${v}${o.multi ? `#${i}` : ''}`, x: i * CELL, y: top, w: CELL, h: CELL })) }
       const t = hashTable(o), rows = setLayout(o).rows
       return rows.flatMap((b, r) => (t.chains.get(b) ?? []).map((v, k): Part => ({ key: `v${v}`, x: 44 + k * (CELL + 18), y: 22 + r * ROWH, w: CELL, h: CELL })))
     }

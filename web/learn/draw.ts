@@ -1,16 +1,18 @@
 import { layout, R } from '../board/model.ts'
 import type { GEdge, Node } from '../board/model.ts'
 import type { Trace, Val, Vars } from '../../shared/lesson.ts'
+import type { Hints } from '../../shared/hints.ts'
 
 export type Graph = { first: number; n: number; edges: GEdge[]; directed: boolean }
 const GRAPH_NAME = /^(g|gr|graph|adj|adjacency|tree|children|neighbou?rs|nei)$/i
 
-/** Reads a list of neighbour lists as a graph, when it plausibly is one. */
-export function asGraph(name: string, v: Val): Graph | null {
-  if (v.t !== 'rows' || v.v.length < 2 || v.v.length > 40) return null
+/** Reads a list of neighbour lists as a graph, when it plausibly is one, or when a hint says it is. */
+export function asGraph(name: string, v: Val, h?: Hints): Graph | null {
+  const said = h?.as[name]
+  if (v.t !== 'rows' || v.v.length < 2 || v.v.length > 40 || said === 'plain') return null
   const n = v.v.length
   const jagged = new Set(v.v.map(r => r.length)).size > 1
-  if (!GRAPH_NAME.test(name) && !jagged) return null
+  if (!GRAPH_NAME.test(name) && !jagged && said !== 'graph') return null
   const all: GEdge[] = []
   for (const [a, row] of v.v.entries()) for (const cell of row) {
     const m = /^(\d+)$/.exec(cell) ?? /^\((\d+), (-?[\w.]+)\)$/.exec(cell)
@@ -40,7 +42,7 @@ export function placeGraphs(t: Trace, drawn: Sketch[] = []): Places {
   const out: Places = {}
   const most: Record<string, Graph> = {}, like: Record<string, Sketch> = {}
   for (const s of t.steps) for (const [k, v] of Object.entries(s.vars)) {
-    const g = asGraph(k, v)
+    const g = asGraph(k, v, t.hints)
     if (g && g.edges.length >= (most[k]?.edges.length ?? 0)) most[k] = g
     // While both directions are being filled in, a graph briefly looks directed, so any moment may be the one that matches.
     if (g && !like[k]) { const d = drawn.find(x => matches(g, x)); if (d) like[k] = d }
@@ -72,8 +74,8 @@ export function pointersInto(t: Trace, vars: Vars, list: string, axis: number, l
 const PAIRS = [['l', 'r'], ['left', 'right'], ['lo', 'hi'], ['low', 'high'], ['L', 'R'], ['i', 'j'], ['start', 'end'], ['begin', 'end'], ['s', 'e'], ['st', 'en'], ['from', 'to']] as const
 export type Window = { from: number; to: number; size: number; sum: string | null }
 /** The stretch between a left and a right pointer, for two pointers and sliding windows, with its size and sum. */
-export function windowOf(p: Pointer[], cells: string[] = []): Window | null {
-  for (const [a, b] of PAIRS) {
+export function windowOf(p: Pointer[], cells: string[] = [], also: readonly (readonly [string, string])[] = []): Window | null {
+  for (const [a, b] of [...also, ...PAIRS]) {
     const x = p.find(q => q.name === a), y = p.find(q => q.name === b)
     if (!x || !y || x.i > y.i) continue
     // A right end past the last value is a half-open range: [l, r).
@@ -103,8 +105,9 @@ const identity = (v: Val | undefined) => v?.t === 'list' && v.v.length > 1 && v.
  * union-find always starts, so that prefix sums or a permutation are never taken for one.
  */
 export function asForest(t: Trace, name: string, v: Val): { first: number; parent: number[] } | null {
-  if (v.t !== 'list' || !PARENT.test(name) || v.v.length < 2 || v.v.length > 40 || !v.v.every(x => /^\d+$/.test(x))) return null
-  if (!once(t, `dsu ${name}`, () => t.steps.some(s => identity(s.vars[name])))) return null
+  const said = t.hints?.as[name]
+  if (v.t !== 'list' || said === 'plain' || (!PARENT.test(name) && said !== 'forest') || v.v.length < 2 || v.v.length > 40 || !v.v.every(x => /^\d+$/.test(x))) return null
+  if (said !== 'forest' && !once(t, `dsu ${name}`, () => t.steps.some(s => identity(s.vars[name])))) return null
   const parent = v.v.map(Number), n = parent.length
   if (parent.some(x => x >= n)) return null
   // Counting from 1 leaves place 0 to itself.
@@ -136,7 +139,10 @@ export function forestPlaces(f: { first: number; parent: number[] }): { at: Map<
 const MASK = /^(mask|msk|bitmask|bm|bits|subset|sub|submask|state|used|vis|taken|chosen)$|mask$/i
 /** For a whole number named like a bitmask, how many bits to show: enough for the largest it ever holds. */
 export function maskWidth(t: Trace, name: string, v: Val): number {
-  if (v.t !== 'scalar' || v.iter || !MASK.test(name) || !/^\d{1,8}$/.test(v.v) || +v.v >= 2 ** 24) return 0
+  const said = t.hints?.as[name]
+  if (v.t !== 'scalar' || v.iter || said === 'plain' || (!MASK.test(name) && said !== 'bits') || !/^\d{1,9}$/.test(v.v) || +v.v >= 2 ** 30) return 0
+  const wide = t.hints?.bits[name]
+  if (wide) return Math.max(wide, (+v.v).toString(2).length)
   return once(t, `mask ${name}`, () => {
     let most = 1
     for (const s of t.steps) { const x = s.vars[name]; if (x?.t === 'scalar' && /^\d{1,8}$/.test(x.v)) most = Math.max(most, +x.v) }

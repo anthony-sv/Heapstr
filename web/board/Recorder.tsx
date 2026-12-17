@@ -4,6 +4,7 @@ import type { Frame, RunLang, Trace } from '../../shared/lesson.ts'
 import { CodeLines, Drawing, Fit } from '../learn/Stage.tsx'
 import type { Places } from '../learn/draw.ts'
 import { problemOf } from './fromTrace.ts'
+import { openHelp } from '../Help.tsx'
 import './recorder.css'
 
 /** Steps with a change in them, or every line when nothing ever changes. */
@@ -49,6 +50,7 @@ export function Recorder({ trace, places, code, lang, input, onPut, onClose }: {
           </div>
           <span className="quiet rec-count" role="status">{said ?? `${at + 1} of ${frames.length}`}</span>
           <button disabled={at === frames.length - 1} onPointerDown={still} onClick={() => go(at + 1)}>Next</button>
+          <button title="What gets drawn, and the comments that change it" aria-label="What gets drawn" onPointerDown={still} onClick={() => openHelp('drawn', code)}>?</button>
           <button title="Add this step to the board as drawings you can edit" onPointerDown={still} onClick={() => { setSaid(onPut(frame)); focus() }}>Put on board</button>
         </div>
       )}

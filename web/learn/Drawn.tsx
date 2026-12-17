@@ -1,0 +1,53 @@
+import { readHints } from '../../shared/hints.ts'
+
+/** What step-through draws, when, and the comment that makes it draw that. Mirrored in docs/step-through.md. */
+const DRAWN: { what: string; when: string; hint?: string }[] = [
+  { what: 'Array', when: 'vector, array, deque, Python list; a string once an index points into it.' },
+  { what: 'Pointer into an array', when: 'An int used as its index, as in a[i] or a[l++]; an iterator; the result of lower_bound, upper_bound or bisect.', hint: 'i j into a' },
+  { what: 'Window, with size and sum', when: 'Two pointers into one array named l and r, lo and hi, left and right, i and j, L and R, s and e, start and end, or from and to. A right end one past the last value is a half-open window.', hint: 'x y window over a' },
+  { what: 'Grid', when: 'A vector of vectors, a 2D array, a list of lists.' },
+  { what: 'Graph', when: 'Neighbour lists named g, adj, graph, tree, children or nei, or rows of different lengths.', hint: 'e graph' },
+  { what: 'Sorted set, with iterators', when: 'set and multiset in C++. Iterators into it point at their value, end() included.' },
+  { what: 'Red-black tree', when: 'The same sets in C++, as GCC keeps them. Press As a tree above the set.', hint: 's tree' },
+  { what: 'Heap, as a tree', when: 'priority_queue; a Python list given to heapq.', hint: 'h min-heap' },
+  { what: 'Union-find, as its forest', when: 'A list named p, par, parent, fa, link, leader, root, uf, dsu or rep that held p[i] = i at some step, as union-find starts.', hint: 'p union-find' },
+  { what: 'Bitmask, as bits', when: 'A whole number named mask, msk, bits, subset, sub, state, used, vis, taken or chosen, or ending in mask. It gets as many bits as its largest value needs, or n.', hint: 'mask bits 12' },
+  { what: 'Map', when: 'map, unordered_map, Python dict: keys above their values.' },
+  { what: 'Value', when: 'Anything else that prints as a value: numbers, strings, pairs, structs.' },
+]
+const NOT = [
+  'unordered_set and Python sets are plain rows, in the order they go through their values.',
+  'Iterators into a map are not drawn.',
+  'Raw pointers, functions and lambdas are left out.',
+  'A container too big to draw shows only how many values it holds.',
+]
+
+/** The reference, and what the hints in `code` say, when there is code. */
+export function DrawnHelp({ code }: { code?: string }) {
+  const h = code === undefined ? null : readHints(code)
+  return (
+    <div className="drawn">
+      <p>
+        Step-through draws each variable by its type, and some by their name too. When a guess is wrong, or a name gives nothing away,
+        a comment anywhere in the code settles it: <code>// heapstr: p union-find</code> in C++, <code># heapstr: p union-find</code> in Python.
+        Put several in one comment with <code>;</code> between them, and use <code>plain</code> to stop every guess for a variable: <code>// heapstr: g plain</code>.
+      </p>
+      {h && (h.read.length > 0 || h.bad.length > 0) && (
+        <section className="drawn-now">
+          <h3>In this code</h3>
+          <ul>
+            {h.read.map(r => <li key={r}>{r}</li>)}
+            {h.bad.map(b => <li key={b} className="bad">Not understood: <code>heapstr: {b}</code>. Write the names first, then what they are.</li>)}
+          </ul>
+        </section>
+      )}
+      <table>
+        <thead><tr><th>Drawn as</th><th>When</th><th>Comment that forces it</th></tr></thead>
+        <tbody>{DRAWN.map(d => <tr key={d.what}><th scope="row">{d.what}</th><td>{d.when}</td><td>{d.hint ? <code>heapstr: {d.hint}</code> : <span className="quiet">always</span>}</td></tr>)}</tbody>
+      </table>
+      <p className="drawn-also">Heaps also take <code>heap</code> and <code>max-heap</code>. Bits take a count or none.</p>
+      <h3>Not drawn</h3>
+      <ul>{NOT.map(n => <li key={n}>{n}</li>)}</ul>
+    </div>
+  )
+}

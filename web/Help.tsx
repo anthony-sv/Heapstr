@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'reac
 import { api } from './api.ts'
 import { Editor } from './Editor.tsx'
 import { Icon } from './icons.tsx'
+import { DrawnHelp } from './learn/Drawn.tsx'
 import { ownTemplate, saveTemplate, useTemplates } from './templates.ts'
 import type { CompileSettings, Lang, Toolchain } from '../shared/types.ts'
 import { setEditorPrefs, SIZES, useEditorPrefs } from './editorSettings.ts'
@@ -10,9 +11,10 @@ import type { Choice } from './theme.ts'
 
 const OPEN = 'heapstr-help'
 /** Opens the help from anywhere, such as the commands. */
-export const openHelp = (tab: Tab = 'keys') => window.dispatchEvent(new CustomEvent(OPEN, { detail: tab }))
+export const openHelp = (tab: Tab = 'keys', code?: string) => window.dispatchEvent(new CustomEvent(OPEN, { detail: { tab, code } }))
 
-type Tab = 'keys' | 'settings'
+type Tab = 'keys' | 'settings' | 'drawn'
+type Opened = { tab: Tab; /** the code being stepped through, for what its hints say */ code?: string }
 const MAC = /Mac|iPhone|iPad/.test(navigator.platform)
 const MOD = MAC ? '⌘' : 'Ctrl', ALT = MAC ? '⌥' : 'Alt'
 
@@ -190,7 +192,7 @@ function StartingCode() {
 const savedTheme = (): Choice => { const v = localStorage.getItem('theme'); return v === 'light' || v === 'dark' ? v : 'system' }
 const THEME_NAMES: [Choice, string][] = [['light', 'Light'], ['dark', 'Dark'], ['system', 'Same as the system']]
 
-function Panel({ first, onClose }: { first: Tab; onClose: () => void }) {
+function Panel({ first, code, onClose }: { first: Tab; code?: string; onClose: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null)
   const [tab, setTab] = useState(first)
   const [q, setQ] = useState('')
@@ -207,11 +209,12 @@ function Panel({ first, onClose }: { first: Tab; onClose: () => void }) {
       <header className="help-head">
         <div className="help-tabs" role="tablist">
           <button role="tab" aria-selected={tab === 'keys'} className={tab === 'keys' ? 'on' : ''} onClick={() => setTab('keys')}><Icon name="keyboard" size={16} />Keyboard shortcuts</button>
+          <button role="tab" aria-selected={tab === 'drawn'} className={tab === 'drawn' ? 'on' : ''} onClick={() => setTab('drawn')}><Icon name="braces" size={16} />What step-through draws</button>
           <button role="tab" aria-selected={tab === 'settings'} className={tab === 'settings' ? 'on' : ''} onClick={() => setTab('settings')}><Icon name="sliders" size={16} />Settings</button>
         </div>
         <button className="help-close" aria-label="Close" title="Close (Esc)" onClick={onClose}>×</button>
       </header>
-      {tab === 'keys' ? (
+      {tab === 'drawn' ? <div className="help-body"><DrawnHelp code={code} /></div> : tab === 'keys' ? (
         <div className="help-body">
           <input className="help-find" value={q} onChange={e => setQ(e.target.value)} placeholder="Find a shortcut, such as undo or zoom" aria-label="Find a shortcut" spellCheck={false} />
           <div className="help-groups">
@@ -268,18 +271,18 @@ const typing = (t: EventTarget | null) => !!(t as HTMLElement | null)?.closest?.
 
 /** A small round button in the corner, and the panel it opens. */
 export function Help() {
-  const [open, setOpen] = useState<Tab | null>(null)
+  const [open, setOpen] = useState<Opened | null>(null)
   useEffect(() => {
-    const show = (e: Event) => setOpen((e as CustomEvent<Tab>).detail ?? 'keys')
-    const key = (e: KeyboardEvent) => { if (e.key === '?' && !e.ctrlKey && !e.metaKey && !e.altKey && !typing(e.target) && !document.querySelector('dialog[open]')) { e.preventDefault(); setOpen('keys') } }
+    const show = (e: Event) => setOpen((e as CustomEvent<Opened>).detail ?? { tab: 'keys' })
+    const key = (e: KeyboardEvent) => { if (e.key === '?' && !e.ctrlKey && !e.metaKey && !e.altKey && !typing(e.target) && !document.querySelector('dialog[open]')) { e.preventDefault(); setOpen({ tab: 'keys' }) } }
     window.addEventListener(OPEN, show)
     window.addEventListener('keydown', key)
     return () => { window.removeEventListener(OPEN, show); window.removeEventListener('keydown', key) }
   }, [])
   return (
     <>
-      <button type="button" className="help-button" aria-label="Help and settings" title="Help and settings (?)" onClick={() => setOpen('keys')}><Icon name="help" size={19} /></button>
-      {open && <Panel first={open} onClose={() => setOpen(null)} />}
+      <button type="button" className="help-button" aria-label="Help and settings" title="Help and settings (?)" onClick={() => setOpen({ tab: 'keys' })}><Icon name="help" size={19} /></button>
+      {open && <Panel first={open.tab} code={open.code} onClose={() => setOpen(null)} />}
     </>
   )
 }

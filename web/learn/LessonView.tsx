@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { openHelp } from '../Help.tsx'
 import { carryPictures } from '../board/images.ts'
 import { emptyLesson, lessonToFile } from '../../shared/lesson.ts'
 import type { Lesson, Note, Page, RunLang, RunPage } from '../../shared/lesson.ts'
@@ -180,6 +181,7 @@ function RunEditor({ page, trusted, run, step, setStep, patch }: { page: RunPage
           patch({ lang, ...(page.code === STARTER || page.code === STARTER_CPP || !page.code.trim() ? { code: lang === 'cpp' ? STARTER_CPP : STARTER } : {}) })
           setEditing(true)
         }}><option value="python">Python</option><option value="cpp">C++</option></select></label>
+        <button className="link" onClick={() => openHelp('drawn', page.code)}>What gets drawn</button>
         {problem && <span className="bad">{problem}</span>}
       </div>
       {t && frame ? <Stage t={t} frame={frame} code={page.code} lang={page.lang} id={page.id} hidden={preview && !!note.ask} ask={note.ask} say={note.say} side={editing ? editor : undefined} />

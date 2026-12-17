@@ -24,3 +24,17 @@
 .set-ptr { color: var(--accent); }
 .set-ptr::before { border-bottom-color: var(--accent); }
 .set-it { cursor: ew-resize; }
+.set-tree { position: absolute; left: 0; }
+
+/* A red-black tree: black nodes filled dark, red ones ringed in red. Shared with step-through. */
+.rb-tree { position: relative; }
+.rb-tree .edge { stroke: var(--edge); stroke-width: 2; }
+.rb-tree .edge.on { stroke: var(--amber); stroke-width: 2.6; }
+.rb-node { cursor: default; font-size: 14px; transition: background .2s, border-color .2s; }
+.rb-node[data-long] { font-size: 11px; }
+.rb-node.black { background: light-dark(#262b3d, #05070f); border-color: light-dark(#262b3d, #8a93b5); color: #fff; }
+.rb-node.red { background: color-mix(in srgb, var(--bad) 22%, var(--ink)); border-color: var(--bad); color: var(--text); }
+.rb-node.seen { box-shadow: 0 0 0 3px color-mix(in srgb, var(--amber) 55%, transparent); }
+.rb-node.hit { box-shadow: 0 0 0 3px var(--amber); }
+.rb-node.marked { outline: 2px dashed var(--accent); outline-offset: 3px; }
+.rb-node .tag { position: absolute; top: -17px; left: 50%; transform: translateX(-50%); font: 600 11px var(--mono); color: var(--accent); white-space: nowrap; }

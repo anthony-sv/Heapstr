@@ -37,14 +37,14 @@ const FEATURES: Feature[] = [
   },
   {
     id: 'draw', kicker: 'Draw', title: 'A whiteboard that knows data structures.',
-    text: <>Any test becomes an array, a graph, a tree or a grid that you can edit and draw over. The bigger structures work like the real thing: segment and Fenwick trees show which nodes a range uses, tries grow suffix links, flow networks push one path at a time, and union-find joins as you click. An array becomes a sorted set that shows where <code>lower_bound</code> lands, or a hash set with the buckets GCC really uses.</>,
+    text: <>Any test becomes an array, a graph, a tree or a grid that you can edit and draw over. The bigger structures work like the real thing: segment and Fenwick trees show which nodes a range uses, tries grow suffix links, flow networks push one path at a time, and union-find joins as you click. An array becomes a sorted set that shows where <code>lower_bound</code> lands, on its red-black tree if you like, or a hash set with the buckets GCC really uses.</>,
     points: ['Several tests side by side, each with its number', 'Arrows hold on to nodes, cells and figures, and follow them', 'Notes take Markdown and LaTeX', 'Pictures and GIFs, box selection, resizing and turning'],
     shot: 'structures', alt: 'A board with a segment tree answering a range sum with three nodes, a trie with suffix links, a flow network and a union-find',
   },
   {
     id: 'trace', kicker: 'Trace', title: 'Watch your code run, line by line.',
     text: <>Write C++ or Python in a block on the board and use your drawing as its input. <b>Step through</b> records the run and draws every variable after each line: arrays with their indexes, maps, queues, structs, graphs and the calls in progress.</>,
-    points: ['Two pointers and sliding windows, with the window’s size and sum', 'Sets with their iterators, heaps as trees, union-find as its forest, bitmasks as bits', 'Drag the slider to go back in time', 'The same works on a failing test of your solution'],
+    points: ['Two pointers and sliding windows, with the window’s size and sum', 'Sets with their iterators, or as GCC’s red-black tree; heaps as trees, union-find as its forest, bitmasks as bits', 'A wrong guess is fixed with a comment, like // heapstr: p union-find', 'Drag the slider to go back in time', 'The same works on a failing test of your solution'],
     shot: 'step', alt: 'A Python block on the board, stopped on line 6, with the array p and the variables hold, sold, rest and x drawn beside the code',
   },
   {

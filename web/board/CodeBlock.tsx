@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { settle } from '../../shared/lesson.ts'
+import { withHints } from '../../shared/hints.ts'
 import type { RunLang, Trace } from '../../shared/lesson.ts'
 import type { ScratchResult, Toolchain } from '../../shared/types.ts'
 import { api } from '../api.ts'
@@ -66,7 +67,7 @@ export function CodeBlock({ o, objs, picked, put, tools, tool, zoom, change, com
     if (!job.code.trim()) return setResult(PLAIN('Write some code first.'))
     setBusy('trace'); setResult(null)
     try {
-      const trace = settle(await api<Trace>('POST', 'trace', job))
+      const trace = settle(withHints(await api<Trace>('POST', 'trace', job), job.code))
       if (job.code !== typed.current || job.input !== now.current.input) setResult(PLAIN('The code changed while it was being recorded. Press Step through again.'))
       else { commit(); setRoom(ROOM); back.current = false; setRec({ trace, places: placeGraphs(trace, around.current.filter(q => q.type === 'graph')), ...job }) }
     } catch (e) { setResult({ ok: false, output: '', error: (e as Error).message, ms: null }) } finally { setBusy(null) }

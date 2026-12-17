@@ -974,3 +974,20 @@ sup { font-size: .68em; line-height: 0; vertical-align: .5em; margin-left: .04em
 .st-list span { color: var(--muted); font-size: 13px; text-align: right; }
 @media (max-width: 860px) { .st-tiles { grid-template-columns: repeat(2, 1fr); } .st-tiles > div + div { border-left: 0; } .st-two { grid-template-columns: 1fr; } }
 .help-check b { font-weight: 500; }
+
+/* What step-through draws: the reference in Help */
+.drawn { max-width: 74ch; line-height: 1.5; }
+.drawn > p:first-child { margin-top: 0; }
+.drawn code { font: 12.5px var(--mono); padding: 1px 5px; border-radius: 5px; background: var(--raised); white-space: nowrap; }
+.drawn table { width: 100%; border-collapse: collapse; margin: 10px 0 6px; font-size: 13.5px; }
+.drawn th, .drawn td { text-align: left; vertical-align: top; padding: 7px 10px 7px 0; border-bottom: 1px solid color-mix(in srgb, var(--line) 55%, transparent); }
+.drawn thead th { font-size: 12px; font-weight: 650; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
+.drawn tbody th { font-weight: 600; width: 22%; }
+.drawn td:last-child { width: 28%; }
+.drawn h3 { margin: 16px 0 4px; font-size: 12px; font-weight: 650; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
+.drawn ul { margin: 4px 0; padding-left: 20px; }
+.drawn-now { padding: 4px 14px 8px; border: 1px solid var(--line); border-radius: 10px; background: var(--raised); }
+.drawn-now h3 { margin-top: 8px; }
+.drawn-now .bad { color: var(--bad); }
+.drawn-also { margin: 0; font-size: 13px; color: var(--muted); }
+.run-view { margin-left: 10px; padding: 1px 8px; font: 600 11.5px var(--ui); border-radius: 6px; }

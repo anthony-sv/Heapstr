@@ -1,10 +1,10 @@
-import type { Trace, TraceStep, Val, Vars } from './lesson.ts'
+import type { RbShape, Trace, TraceStep, Val, Vars } from './lesson.ts'
 import type { Instrumented } from './instrument.ts'
 
 /** A value as recorder.h writes it. Long arrays stop after the last value that differs from what they're filled with. */
 type Raw =
   | Exclude<Val, { t: 'list' | 'rows' | 'queue' | 'set' }>
-  | { t: 'list' | 'queue' | 'set'; v: string[]; n?: number; fill?: string; sorted?: boolean }
+  | { t: 'list' | 'queue' | 'set'; v: string[]; n?: number; fill?: string; sorted?: boolean; rb?: RbShape }
   | { t: 'rows'; v: string[][]; n?: number; row?: string[]; wide?: number; fill?: string }
 type RawStep = { line: number; vars: Record<string, Raw>; stack: string[]; out: number; main?: boolean }
 type End = { end: true; cut: boolean; dry: boolean; line: number; error: string | null; out: string }

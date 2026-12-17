@@ -268,6 +268,10 @@ export const Board = forwardRef<BoardHandle, { tools: Toolchain[] | null; initia
     }
     const ring = useRef<HTMLDivElement>(null)
     const root = useRef<HTMLDivElement>(null)
+    /** How tall a structure's tools are, facts included, so they go where they cover nothing. */
+    const barBox = useRef<HTMLDivElement>(null)
+    const [barTall, setBarTall] = useState(0)
+    useLayoutEffect(() => { const h = barBox.current?.offsetHeight ?? 0; if (h && Math.abs(h - barTall) > 4) setBarTall(h) })
     const cur = useRef(data)
     const past = useRef<Obj[][]>([]), future = useRef<Obj[][]>([])
     const gesture = useRef<Obj[] | null>(null)
@@ -805,7 +809,7 @@ export const Board = forwardRef<BoardHandle, { tools: Toolchain[] | null; initia
       if (!bar || !selected || !isStructure(selected)) return null
       const W = root.current?.clientWidth ?? 900, H = root.current?.clientHeight ?? 600
       const l = bar.x * view.z + view.x, r = l + bar.w * view.z, t = bar.y * view.z + view.y, b = t + bar.h * view.z
-      const left = Math.max(12, Math.min(l, W - 620)), tall = W < 900 ? 130 : 100
+      const left = Math.max(12, Math.min(l, W - 620)), tall = Math.max(W < 900 ? 130 : 100, barTall)
       if (b + 60 + tall <= H - 92) return { left, top: Math.max(62, b + 60) }
       if (t - 12 - tall >= 62) return { left, top: t - 12 - tall }
       if (W - r >= 300) return { left: r + 16, top: Math.max(62, t), maxWidth: W - r - 28 }
@@ -923,7 +927,7 @@ export const Board = forwardRef<BoardHandle, { tools: Toolchain[] | null; initia
         </div>
 
         {tool === 'select' && selected && bar && selected.type !== 'text' && selected.type !== 'code' && selected.type !== 'image' && (
-          <div className="objbar-at" style={spot ? { left: spot.left, top: spot.top, ...(spot.maxWidth ? { maxWidth: spot.maxWidth } : {}) } : { left: Math.max(12, bar.x * view.z + view.x), top: selected.type === 'graph' || sagging ? barBelow(bar)
+          <div ref={barBox} className="objbar-at" style={spot ? { left: spot.left, top: spot.top, ...(spot.maxWidth ? { maxWidth: spot.maxWidth } : {}) } : { left: Math.max(12, bar.x * view.z + view.x), top: selected.type === 'graph' || sagging ? barBelow(bar)
               : Math.max(62, bar.y * view.z + view.y - (isInk(selected) || selected.type === 'vars' ? 46 : 96)),
           }}>
             {isStructure(selected) ? <StructureBar key={selected.id} o={selected} change={change} commit={() => { if (gesture.current) commit() }} remove={() => remove(selected.id)} short={spot?.short} />

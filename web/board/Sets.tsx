@@ -4,7 +4,8 @@ import type { Obj } from './model.ts'
 import { drag, Name } from './objects.tsx'
 import { Field } from './MoreStructures.tsx'
 import type { ViewProps } from './Structures.tsx'
-import { bounds, bucketOf, erase, hashTable, insert, ITERATORS, itersOf, numeric, ROWH, setFacts, setLayout, sortedOf } from './sets.ts'
+import { above, bounds, bucketOf, erase, hashTable, insert, ITERATORS, itersOf, lookup, numeric, ROWH, setFacts, setLayout, sortedOf, treeOf } from './sets.ts'
+import { RbTree } from './RbTree.tsx'
 import type { SetObj } from './sets.ts'
 import './sets.css'
 
@@ -51,10 +52,12 @@ export function SetView({ o, tool, zoom, change, commit }: ViewProps<SetObj>) {
   const near = at && numeric(v) && v.length ? closest(v, at.lo, o.q!) : -1
   const its = itersOf(o, v.length), end = at || its.some(p => p.i === v.length)
   const ptrs = at ? (at.lo === at.hi ? [{ name: 'lb ub', i: at.lo }] : [{ name: 'lb', i: at.lo }, { name: 'ub', i: at.hi }]) : []
+  const tree = o.tree ? treeOf(o) : null, path = tree && at ? lookup(tree, o.q!) : null
   return (
     <div className="set" style={{ width: w, height: h }}>
-      <div className="set-kind">{kind}<span>{v.length === 1 ? '1 value' : `${v.length} values`}</span></div>
-      <div className="set-body" style={{ top: CAPTION }}>
+      <div className="set-kind">{kind}<span>{v.length === 1 ? '1 value' : `${v.length} values`}{tree && v.length > 0 ? ', red-black tree' : ''}</span></div>
+      {tree && <div className="set-tree" style={{ top: CAPTION }}><RbTree v={tree.values} s={tree.shape} cls={i => `${o.pick === tree.values[i] ? 'marked' : ''}${path?.seen.includes(i) ? (i === path.at ? ' hit seen' : ' seen') : ''}`} /></div>}
+      <div className="set-body" style={{ top: CAPTION + above(o) }}>
         <Name value={o.name} onCommit={name => change({ ...o, name })} />
         <div className="cells set-cells">
           {v.map((x, i) => (
@@ -101,11 +104,13 @@ export function setTools(o: SetObj, change: (o: Obj, transient?: boolean) => voi
       {o.pick !== undefined && b(`Erase ${o.pick}`, () => change(erase(o, o.pick!)))}
       {!o.hash && b('Repeats', () => change({ ...o, multi: !o.multi || undefined, pick: undefined }), o.multi ? 'On: every copy stays, as in a multiset' : 'Off: each value once, as in a set', !!o.multi)}
       {(o.hash || canHash) && b(o.hash ? 'Sorted set' : 'Hash set', () => change({ ...o, hash: !o.hash || undefined, multi: undefined, most: undefined, pick: undefined }), o.hash ? 'Draw it as std::set' : "Draw it as GCC's unordered_set: buckets and chains")}
-      {o.items.length > 0 && b('Clear', () => change({ ...o, items: [], pick: undefined, most: undefined }))}
+      {!o.hash && b('Tree', () => change({ ...o, tree: !o.tree || undefined }), o.tree ? 'On: the red-black tree GCC keeps it in, above the values' : 'Show the red-black tree GCC keeps a std::set in', !!o.tree)}
+      {o.items.length > 0 && b('Clear', () => change({ ...o, items: [], log: [], pick: undefined, most: undefined }))}
     </>,
     facts: setFacts(o),
     hint: o.hash
       ? 'Each number goes in bucket x mod the bucket count, newest first, as GCC does it. Type in Find to follow a lookup.'
+      : o.tree ? 'Type a value in Find to follow lower_bound down the tree. Each value sits above its place in the row.'
       : o.its?.length ? 'Drag an iterator along the values, as far as end(). Double-click it to remove it.' : 'Type a value in Find to see lower_bound (lb) and upper_bound (ub). Click a value to erase it.',
   }
 }

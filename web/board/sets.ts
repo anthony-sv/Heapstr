@@ -1,5 +1,7 @@
 import { CELL, uid } from './model.ts'
 import type { ArrayObj, Base } from './model.ts'
+import { build, depths, lowerBoundPath } from '../../shared/rbtree.ts'
+import type { Built } from '../../shared/rbtree.ts'
 
 // std::set / std::multiset and GCC's std::unordered_set, drawn from the values put in them.
 
@@ -15,6 +17,8 @@ export type SetObj = Base & {
   /** the clicked value */ pick?: string
   /** the most values the hash set has held: a hash table never gives buckets back */ most?: number
   /** iterators into the sorted values; `i` equal to the size is end() */ its?: { name: string; i: number }[]
+  /** draw the red-black tree GCC would keep it in, above the values */ tree?: boolean
+  /** every insert and erase, in order ('+v', '-v' one copy, '*v' all), for the tree's shape */ log?: string[]
 }
 
 export const SET = { most: 64, value: 30 }
@@ -96,15 +100,38 @@ export function erase(o: SetObj, v: string): SetObj {
   const num = numeric(o.items), eq = same(num)
   const items = o.multi ? o.items.filter((_, i, all) => i !== all.findLastIndex(x => eq(x, v))) : o.items.filter(x => !eq(x, v))
   const size = o.hash ? hashTable(o).list.length : 0
-  return { ...o, items, pick: undefined, ...(o.hash ? { most: Math.max(o.most ?? 0, size) } : {}) }
+  return { ...o, items, pick: undefined, log: logged(o, [`${o.multi ? '-' : '*'}${v}`]), ...(o.hash ? { most: Math.max(o.most ?? 0, size) } : {}) }
 }
+
+/** The log so far, or the values in the order they went in for a set made before there was one. */
+const logOf = (o: SetObj) => o.log ?? o.items.map(v => `+${v}`)
+const LOG = 400
+/** Adds to the log; a long one starts again from what is in the set now. */
+function logged(o: SetObj, more: string[]): string[] {
+  const log = [...logOf(o), ...more]
+  return log.length <= LOG ? log : o.items.map(v => `+${v}`)
+}
+
+/**
+ * The tree GCC would have built from the same inserts and erases. A log that no longer adds up
+ * to the values (an older board, say) gives way to inserting them in the order they went in.
+ */
+export function treeOf(o: SetObj): Built {
+  const num = numeric(o.items), less = (a: string, b: string) => order(num)(a, b) < 0
+  const want = sortedOf(o), b = build(logOf(o), less, !!o.multi)
+  return b.values.length === want.length && b.values.every((v, i) => v === want[i]) ? b : build(o.items.map(v => `+${v}`), less, !!o.multi)
+}
+/** Room for the tree: a level per depth. */
+export const LEVEL = 50
+export const treeHeight = (b: Built) => (b.values.length ? (Math.max(...depths(b.shape)) + 1) * LEVEL : 0)
+export const lookup = (b: Built, q: string) => lowerBoundPath(b, q)
 
 export function insert(o: SetObj, text: string): SetObj {
   const more = text.split(/[\s,]+/).filter(okValue)
   const items = [...o.items, ...more].slice(0, SET.most)
   // Text can't go in a set of numbers that is drawn as a hash table.
   if (o.hash && !numeric(items)) return o
-  return items.length === o.items.length ? o : { ...o, items }
+  return items.length === o.items.length ? o : { ...o, items, log: logged(o, items.slice(o.items.length).map(v => `+${v}`)) }
 }
 
 // ---- layout ----
@@ -117,7 +144,7 @@ export function setLayout(o: SetObj): { w: number; h: number; rows: number[] } {
   if (!o.hash) {
     const v = sortedOf(o), its = itersOf(o, v.length), end = o.q !== undefined || its.some(p => p.i === v.length)
     const n = Math.max(1, v.length) + (end ? 1 : 0), below = (its.length ? 1 : 0) + (o.q !== undefined ? 1 : 0)
-    return { w: n * CELL, h: 22 + CELL + (below ? 8 + below * 28 : 8), rows: [] }
+    return { w: n * CELL, h: 22 + above(o) + CELL + (below ? 8 + below * 28 : 8), rows: [] }
   }
   const t = hashTable(o)
   const rows = t.buckets <= ALL_BUCKETS ? Array.from({ length: t.buckets }, (_, i) => i) : [...t.chains.keys()].sort((a, b) => a - b)
@@ -125,6 +152,9 @@ export function setLayout(o: SetObj): { w: number; h: number; rows: number[] } {
   // Wide enough for its caption too.
   return { w: Math.max(210, 44 + longest * (CELL + 18)), h: 22 + Math.max(1, rows.length) * ROWH, rows }
 }
+
+/** How far the values sit below the caption: the tree's height when it is drawn. */
+export const above = (o: SetObj) => (o.tree && !o.hash ? treeHeight(treeOf(o)) : 0)
 
 export function setFacts(o: SetObj): string[] {
   const num = numeric(o.items)
@@ -144,6 +174,11 @@ export function setFacts(o: SetObj): string[] {
   if (dropped > 0) out.push(`${dropped} ${dropped === 1 ? 'repeat' : 'repeats'} left out`)
   if (v.length) out.push(`smallest ${v[0]}`, `largest ${v.at(-1)}`)
   const at = o.q === undefined ? null : bounds(v, o.q)
+  if (o.tree && v.length) {
+    const b = treeOf(o), height = Math.max(...depths(b.shape)) + 1, red = [...b.shape.red].filter(c => c === '1').length
+    out.push(`height ${height}`, `${red} red, ${v.length - red} black`)
+    if (at) { const n = lookup(b, o.q!).seen.length; out.push(`lower_bound looks at ${n} ${n === 1 ? 'node' : 'nodes'}`) }
+  }
   if (at) {
     const show = (i: number) => (i < v.length ? v[i]! : 'end()')
     out.push(`lower_bound(${o.q}) = ${show(at.lo)}`, `upper_bound(${o.q}) = ${show(at.hi)}`)

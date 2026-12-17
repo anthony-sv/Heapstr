@@ -60,6 +60,7 @@ const setOk = (o: Loose) => str(o.name) && all(o.items, v => str(v) && /^\S{1,30
   && (!o.hash || (o.items as string[]).every(v => /^-?\d{1,30}$/.test(v)))
   && [o.q, o.pick].every(v => v === undefined || (str(v) && (v as string).length <= 30)) && (o.most === undefined || upTo(o.most, 64))
   && (o.its === undefined || (all(o.its, p => rec(p) && str(p.name) && (p.name as string).length <= 8 && upTo(p.i, 64)) && (o.its as unknown[]).length <= 4))
+  && (o.tree === undefined || o.tree === true) && (o.log === undefined || (all(o.log, v => str(v) && /^[-+*]\S{1,30}$/.test(v as string)) && (o.log as unknown[]).length <= 400))
 export function cleanObjs(board: unknown): Loose[] {
   const objs = rec(board) ? board.objs : null
   if (!Array.isArray(objs)) return []

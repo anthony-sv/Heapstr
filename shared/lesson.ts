@@ -1,13 +1,16 @@
 import { cleanObjs } from './preview.ts'
+import type { Hints } from './hints.ts'
 
 export type Val =
   | { t: 'scalar'; v: string; chars?: string[]; /** where an iterator points in its container */ iter?: boolean }
   | { t: 'list' | 'queue'; v: string[] }
-  | { t: 'set'; v: string[]; /** a std::set or multiset, kept in order */ sorted?: boolean }
+  | { t: 'set'; v: string[]; /** a std::set or multiset, kept in order */ sorted?: boolean; /** the red-black tree it is kept in, with GCC */ rb?: RbShape }
   | { t: 'heap'; v: string[]; /** the smallest on top */ min?: boolean }
   | { t: 'rows'; v: string[][] }
   | { t: 'dict'; v: [string, string][] }
   | { t: 'big'; n: number }
+/** A binary search tree over values in order: by position, each one's children (-1 for none), and which are red ('1'). */
+export type RbShape = { root: number; l: number[]; r: number[]; red: string }
 export type Vars = Record<string, Val>
 /** What every variable held just before a line ran. Line 0 marks the end of the program. */
 export type TraceStep = { line: number; vars: Vars; stack: string[]; out: number }
@@ -19,6 +22,8 @@ export type Trace = {
   cut: boolean
   /** lines that read input */
   reads: number[]
+  /** what the code's heapstr: comments say */
+  hints?: Hints
 }
 
 /** Words for one step, kept by line and visit ("7#2") so they survive a change of input. */

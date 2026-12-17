@@ -5,6 +5,7 @@ import { expandMacros } from '../shared/macros.ts'
 import { settle, toFrames } from '../shared/lesson.ts'
 import type { Trace, Val } from '../shared/lesson.ts'
 import { traceCpp } from '../server/record.ts'
+import { build as rbBuild } from '../shared/rbtree.ts'
 import { build, cleanup, listToolchains } from '../server/toolchains.ts'
 
 after(cleanup)
@@ -221,8 +222,9 @@ for (auto j = s.begin(); j != s.end(); ++j) mask ^= *j;
 int done = 1;`))
   assert.equal(t.error, null, JSON.stringify(t.error))
   const at = (k: string) => t.steps.findLast(s => s.vars[k])?.vars[k]
-  assert.deepEqual(at('s'), { t: 'set', v: ['1', '5'], sorted: true })
-  assert.deepEqual(at('ms'), { t: 'set', v: ['2', '2'], sorted: true })
+  // With GCC a sorted set also comes with the red-black tree it is kept in.
+  assert.deepEqual(at('s'), { t: 'set', v: ['1', '5'], sorted: true, rb: { root: 1, l: [-1, 0], r: [-1, -1], red: '10' } })
+  assert.deepEqual(at('ms'), { t: 'set', v: ['2', '2'], sorted: true, rb: { root: 0, l: [-1, -1], r: [1, -1], red: '01' } })
   assert.deepEqual(at('us'), { t: 'set', v: ['4'] })
   assert.deepEqual(at('big'), { t: 'heap', v: ['9', '1', '4'] })
   assert.deepEqual(at('small'), { t: 'heap', v: ['2', '5'], min: true })
@@ -236,4 +238,26 @@ int done = 1;`))
   assert.deepEqual(at('pos'), { t: 'scalar', v: '1' })
   for (const p of [['s', 'it'], ['s', 'last'], ['a', 'pos'], ['a', 'at'], ['s', 'j']]) assert.ok(t.pointers.some(q => q[0] === p[0] && q[1] === p[1]), p.join(' '))
   assert.equal(last(t, 'mask'), String(5 ^ 1 ^ 5))
+})
+
+test("a std::set's red-black tree is read from GCC, and the board's copy of GCC's algorithm builds the same one", opt, async () => {
+  let seed = 7
+  const rand = (n: number) => { seed = (seed * 1103515245 + 12345) % 2 ** 31; return seed % n }
+  const less = (a: string, b: string) => +a < +b
+  for (const multi of [false, true]) {
+    for (let round = 0; round < 3; round++) {
+      const ops: string[] = []
+      for (let i = 0; i < 70; i++) {
+        const v = String(rand(multi ? 12 : 40))
+        ops.push(rand(10) < 7 ? `+${v}` : multi && rand(2) ? `-${v}` : `*${v}`)
+      }
+      const cpp = ops.map(o => o[0] === '+' ? `s.insert(${o.slice(1)});` : o[0] === '*' ? `s.erase(${o.slice(1)});` : `{ auto f = s.find(${o.slice(1)}); if (f != s.end()) s.erase(f); }`).join(' ')
+      const t = await rec(main(`${multi ? 'multiset' : 'set'}<int> s;\n${cpp}\nint done = 1;`))
+      assert.equal(t.error, null, JSON.stringify(t.error))
+      const got = t.steps.findLast(s => s.vars.done)!.vars.s as Extract<Val, { t: 'set' }>
+      const want = rbBuild(ops, less, multi)
+      assert.deepEqual(got.v, want.values, `${multi} ${round} values`)
+      assert.deepEqual(got.rb, want.shape, `${multi} ${round} shape`)
+    }
+  }
 })

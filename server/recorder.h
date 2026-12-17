@@ -219,6 +219,26 @@ template <class R> void plain(const char* kind, const R& r, Str& out, const char
     for (size_t i = 0; i < v.size(); i++) { if (i) out += ','; quote(out, v[i]); }
     out += ']', out += more, out += '}';
 }
+/**
+ * The red-black tree GCC keeps a std::set in, read through its iterators: for each value in order,
+ * the places of its left and right children, and whether it is red. Other libraries add nothing.
+ */
+template <class T> void shape(const T& x, Str& out) {
+    if constexpr (requires { x.end()._M_node->_M_left; x.end()._M_node->_M_parent; x.end()._M_node->_M_color; }) {
+        using P = decltype(x.end()._M_node);
+        std::vector<P> at;
+        for (auto it = x.begin(); it != x.end(); ++it) at.push_back(it._M_node);
+        auto place = [&](P p) { auto i = std::find(at.begin(), at.end(), p); return i == at.end() ? Str("-1") : std::to_string(i - at.begin()); };
+        out += ",\"rb\":{\"root\":" + place(x.end()._M_node->_M_parent) + ",\"l\":[";
+        for (size_t i = 0; i < at.size(); i++) { if (i) out += ','; out += place(at[i]->_M_left); }
+        out += "],\"r\":[";
+        for (size_t i = 0; i < at.size(); i++) { if (i) out += ','; out += place(at[i]->_M_right); }
+        out += "],\"red\":\"";
+        // Red is GCC's _S_red, the colour enum's zero; written so other libraries never see the name.
+        for (auto p : at) out += p->_M_color == decltype(p->_M_color)(0) ? '1' : '0';
+        out += "\"}";
+    }
+}
 template <class R> void indexed(const char* kind, const R& r, Str& out) {
     size_t n = size_of(r);
     Str fill;
@@ -294,7 +314,11 @@ template <class T> bool show(const T& x, Str& out) {
         bool first = true;
         for (const auto& [k, v] : x) { out += first ? "[" : ",["; first = false; quote(out, cell(k)); out += ','; Str s; if (!brief(v, s)) s = "…"; quote(out, cut(s)); out += ']'; }
         out += "]}";
-    } else if constexpr (Set<T>) plain("set", x, out, requires { typename T::key_compare; } ? ",\"sorted\":true" : "");
+    } else if constexpr (Set<T>) {
+        Str more = requires { typename T::key_compare; } ? ",\"sorted\":true" : "";
+        if constexpr (requires { typename T::key_compare; }) if (x.size() <= MAX_CELLS) shape(x, more);
+        plain("set", x, out, more.c_str());
+    }
     else if constexpr (Range<T>) plain("queue", x, out); // a linked list, say
     else if constexpr (Is<T>::stack) return show(std::deque<typename T::value_type>(inner(x).begin(), inner(x).end()), out);
     else if constexpr (Is<T>::heap) {
