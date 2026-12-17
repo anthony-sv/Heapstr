@@ -110,14 +110,26 @@ export function asForest(t: Trace, name: string, v: Val): { first: number; paren
   if (said !== 'forest' && !once(t, `dsu ${name}`, () => t.steps.some(s => identity(s.vars[name])))) return null
   const parent = v.v.map(Number), n = parent.length
   if (parent.some(x => x >= n)) return null
-  // Counting from 1 leaves place 0 to itself.
-  const first = parent[0] === 0 && n > 2 && !parent.slice(1).includes(0) ? 1 : 0
+  const first = parent[0] === 0 && n > 2 && fromOne(t, name, n) ? 1 : 0
   for (let i = first; i < n; i++) {
     let x = i, steps = 0
     while (parent[x] !== x && steps++ <= n) x = parent[x]!
     if (parent[x] !== x || x < first) return null
   }
   return { first, parent }
+}
+/**
+ * Counting from 1 leaves place 0 to itself: nothing ever joins 0, and n is one less than the
+ * size. Decided once for the whole run, so the drawing doesn't change shape midway. Without
+ * that n, 0 is shown: a spare element alone is better than a real one missing.
+ */
+function fromOne(t: Trace, name: string, n: number): boolean {
+  return once(t, `dsu from ${name}`, () => {
+    const lists = t.steps.map(s => s.vars[name]).filter((x): x is Val & { t: 'list' } => x?.t === 'list' && x.v.length === n)
+    if (lists.some(x => x.v[0] !== '0' || x.v.slice(1).includes('0'))) return false
+    const size = t.steps.findLast(s => s.vars.n?.t === 'scalar')?.vars.n as { v: string } | undefined
+    return !!size && +size.v === n - 1
+  })
 }
 /** Where each element goes: roots side by side, children under their parent. */
 export function forestPlaces(f: { first: number; parent: number[] }): { at: Map<number, { x: number; y: number }>; w: number; h: number } {

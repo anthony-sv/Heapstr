@@ -50,13 +50,15 @@ New solutions start from your own starting code if you set one in **Settings**, 
 
 A board doesn't need a problem. Use one to work out an idea or explain it to someone. Arrows hold on to nodes, cells and figures, and follow them when you move things. Notes and labels take Markdown and LaTeX, and code blocks run where they stand.
 
+![A board about trading with a rest day: three states joined by labelled arrows, a highlighted price array, and a Python block that has been run](docs/board.png)
+
 Arrays can become segment trees or Fenwick trees that show which nodes a range uses. An array can also become a sorted set or multiset that shows where `lower_bound` and `upper_bound` land and which value is closest, with the red-black tree GCC would build from the same inserts and erases, or a hash set laid out bucket by bucket the way GCC's `unordered_set` builds it, which shows how inputs made to collide land in one bucket. There is also union-find, tries with suffix links, flow networks that find one path at a time, subsets of a bitmask, and a grid for points, lines and convex hulls.
 
 The calculator (press **=**) does everyday and scientific sums with exact integers of any size, and has forms for the contest ones: modular powers and inverses, binomials, CRT, factors, discrete logs. Answers can go on the board.
 
 Write an algorithm in a C++ or Python block, use your drawing as its input, and **Step through** draws its variables after every line: arrays, graphs, queues, maps, structs and the calls in progress. Index variables point into their arrays, and a pair like `l` and `r` shades the window between them with its size and sum. A `set` is drawn in order with its iterators (`lower_bound` results included, `end()` too), or as the red-black tree GCC really keeps it in, a `priority_queue` or `heapq` list as the binary heap it really is, a union-find parent array as its trees, and a variable named like a bitmask with its bits. **Put on board** turns sets and union-find into the board's own. Some of this goes by names, so when a guess is wrong a comment such as `// heapstr: p union-find` or `# heapstr: l r window over a` settles it. [What step-through draws](docs/step-through.md) lists every rule and comment, and so does Help in the app.
 
-![A board about trading with a rest day: three states joined by labelled arrows, a highlighted price array, and a Python block that has been run](docs/board.png)
+![Stepping through a C++ solution: the set it keeps drawn as the red-black tree GCC built, with lower_bound's iterator on 27, the same values in order underneath, and the line being run highlighted](docs/step-through.png)
 
 ## Lessons
 

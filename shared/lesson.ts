@@ -58,10 +58,19 @@ export function diff(a: Vars, b: Vars): Frame['changed'] {
   return out
 }
 
-/** Where the interesting part starts: reading the input is rarely the point. */
-function startOf(t: Trace): number {
-  let first = 0
-  t.steps.forEach((s, i) => { if (t.reads.includes(s.line)) first = i + 1 })
+/**
+ * Where the interesting part starts: reading the input is rarely the point. Reading ends where
+ * something is printed, or more than four other lines run, between two reads, so a program
+ * that reads inside its main loop (queries, test cases) still shows that loop.
+ */
+export function startOf(t: Trace): number {
+  let first = 0, out = 0, gap: Set<number> | null = null
+  for (let i = 0; i < t.steps.length; i++) {
+    const s = t.steps[i]!
+    if (!t.reads.includes(s.line)) { gap?.add(s.line); continue }
+    if (gap && (gap.size > 4 || s.out > out)) break
+    first = i + 1; gap = new Set(); out = s.out
+  }
   return first >= t.steps.length - 1 ? 0 : first
 }
 

@@ -46,6 +46,8 @@ export function DrawnHelp({ code }: { code?: string }) {
         <tbody>{DRAWN.map(d => <tr key={d.what}><th scope="row">{d.what}</th><td>{d.when}</td><td>{d.hint ? <code>heapstr: {d.hint}</code> : <span className="quiet">always</span>}</td></tr>)}</tbody>
       </table>
       <p className="drawn-also">Heaps also take <code>heap</code> and <code>max-heap</code>. Bits take a count or none.</p>
+      <p className="drawn-also">A union-find array that never joins anything to 0, and has one more place than <code>n</code>, is taken to count from 1, and place 0 is left out.</p>
+      <p className="drawn-also">The steps that only read the input are skipped. A loop that reads a query and answers it is shown from the first query.</p>
       <h3>Not drawn</h3>
       <ul>{NOT.map(n => <li key={n}>{n}</li>)}</ul>
     </div>

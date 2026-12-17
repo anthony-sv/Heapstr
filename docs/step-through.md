@@ -37,6 +37,10 @@ Write the names first, then what they are. Words like *is*, *a*, *has* and *over
 
 The red-black tree is read from the program itself, so its shape and colours are exactly GCC's. A board set's **Tree** replays its inserts and erases through the same algorithm as GCC's `std::set`, checked against GCC 14.
 
+A union-find array that never joins anything to 0, and has one more place than `n`, is taken to count from 1, and place 0 is left out.
+
+The steps that only read the input are skipped. Reading stops counting as reading once something is printed, or more than four other lines run, between two reads, so a loop that reads a query and answers it is shown from the first query.
+
 ## Not drawn
 
 - `unordered_set` and Python sets are plain rows, in the order they go through their values.

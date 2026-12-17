@@ -35,8 +35,14 @@ test('union-find is recognised only once it was p[i] = i', () => {
   // Prefix sums can look like parents, but never started as p[i] = i.
   assert.equal(asForest(trace([{ p: list(0, 0, 1, 1) }]), 'p', list(0, 0, 1, 1)), null)
   // Counting from 1 leaves place 0 out.
-  const one = trace([{ par: list(0, 1, 2, 3) }, { par: list(0, 1, 1, 1) }])
+  const one = trace([{ par: list(0, 1, 2, 3), n: num(3) }, { par: list(0, 1, 1, 1), n: num(3) }])
   assert.equal(asForest(one, 'par', list(0, 1, 1, 1))!.first, 1)
+  // But not when n says there are four, when there is no n, or when anything ever joined 0.
+  assert.equal(asForest(trace([{ par: list(0, 1, 2, 3) }, { par: list(0, 1, 1, 1) }]), 'par', list(0, 1, 1, 1))!.first, 0)
+  const four = trace([{ par: list(0, 1, 2, 3), n: num(4) }, { par: list(0, 1, 1, 1), n: num(4) }])
+  assert.equal(asForest(four, 'par', list(0, 1, 1, 1))!.first, 0)
+  const joined = trace([{ par: list(0, 1, 2, 3), n: num(3) }, { par: list(0, 0, 2, 3), n: num(3) }, { par: list(0, 1, 1, 1), n: num(3) }])
+  assert.equal(asForest(joined, 'par', list(0, 1, 1, 1))!.first, 0)
   // A cycle is not a forest.
   assert.equal(asForest(trace([{ p: start }]), 'p', list(1, 0, 2, 3)), null)
   const f = forestPlaces({ first: 0, parent: [0, 0, 0, 2] })

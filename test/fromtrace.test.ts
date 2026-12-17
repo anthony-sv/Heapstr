@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { diff, settle } from '../shared/lesson.ts'
+import { diff, settle, startOf } from '../shared/lesson.ts'
 import type { Trace, Vars } from '../shared/lesson.ts'
 import { cleanObjs } from '../shared/preview.ts'
 import { bounds, box } from '../web/board/model.ts'
@@ -76,4 +76,15 @@ test('what went wrong is said plainly', async t => {
   assert.match((await run('a = [1]\nprint(a[3])', ''))!, /^Line 2: IndexError/)
   assert.match((await run('while True:\n    x = 1', ''))!, /^The recording was full after 3,000 steps/)
   assert.match((await run('def (', ''))!, /^Line 1: SyntaxError/)
+})
+
+test('reading the input is skipped, but not a main loop that also reads', () => {
+  const at = (lines: number[], reads: number[]) => startOf(trace({ reads, steps: lines.map(line => ({ line, vars: {}, stack: [], out: 0 })) }))
+  // n, then a loop that only reads: the drawing starts after it.
+  assert.equal(at([1, 2, 3, 2, 3, 2, 3, 5, 6, 7], [1, 3]), 7)
+  // Each query is read and then answered: the drawing starts with the first answer.
+  assert.equal(at([1, 2, 3, 4, 5, 6, 7, 2, 3, 4, 5, 6, 7, 2, 3], [1, 3]), 3)
+  // Or prints its answer at once.
+  const printed = trace({ reads: [1, 3], steps: [1, 2, 3, 4, 2, 3, 4].map((line, i) => ({ line, vars: {}, stack: [], out: i > 3 ? 2 : 0 })) })
+  assert.equal(startOf(printed), 3)
 })
