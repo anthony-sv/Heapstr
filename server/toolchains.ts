@@ -61,6 +61,8 @@ const meterHere = () => (meter ??= (async () => {
   const b = await tc.build(readFileSync(join(import.meta.dirname, win ? 'memrun-win.cpp' : 'memrun.cpp'), 'utf8'), dir, undefined, true)
   return b.ok ? join(dir, win ? 'main.exe' : 'main') : null
 })().catch(() => null))
+/** What a failed command said, for the server's own output. */
+const describe = (r: ExecResult) => `exit ${r.exit}${r.timedOut ? ', out of time' : ''} after ${Math.round(r.ms)} ms\n${(r.stderr + r.stdout).trim().slice(-2000) || '(no output)'}`
 const fail = (r: ExecResult): Built => ({ ok: false, log: (r.timedOut ? 'The compiler took too long.\n' : '') + (r.stderr + r.stdout).trim() })
 /** Warnings only come with your own settings, so tools and recordings stay quiet. */
 const warned = (text: string, mine: boolean) => (mine && readCompile().warnings && text.trim() ? { warnings: text.trim().slice(0, 20_000) } : {})
@@ -103,7 +105,13 @@ async function wslGcc(): Promise<Impl | null> {
       if (header) {
         // The standard library takes longer to compile than the program, so that part is done once.
         prepare(header)
-        if ((await prepared!).exit !== 0) { const r = await prepared!; prepared = null; return fail(r) }
+        if ((await prepared!).exit !== 0) {
+          // A wsl.exe of its own has been seen to fail where the long-lived shell works, so the shell tries once more.
+          console.error(`Getting the C++ recorder ready failed in its own WSL process, trying the shell instead:\n${describe(await prepared!)}`)
+          prepared = wsl.run('recorder', `${gpp} ${RECORD.join(' ')} -x c++-header -o recorder.h.gch recorder.h`, { timeout: COMPILE_MS, files: [['recorder.h', `#include <bits/stdc++.h>\n${header}`]] })
+          const r = await prepared
+          if (r.exit !== 0) { prepared = null; console.error(`Getting the C++ recorder ready failed:\n${describe(r)}`); return fail(r) }
+        }
       }
       const r = await wsl.run(id, `${gpp} ${flags} -fdiagnostics-color=never -o main main.cpp`, { timeout: COMPILE_MS, files: [['main.cpp', source]] })
       if (r.exit !== 0) return fail(r)

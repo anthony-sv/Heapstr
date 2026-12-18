@@ -23,6 +23,7 @@ export async function traceCpp(code: string, input: string, toolchain?: string):
 
   // Where the compiler objects to something that was added, that line goes without.
   const skip = new Set<number>()
+  let log = ''
   for (let round = 0; round < 4; round++) {
     const made = instrument(code, skip)
     const b = await build(tc.id, made.code, HEADER)
@@ -36,6 +37,7 @@ export async function traceCpp(code: string, input: string, toolchain?: string):
       if (why) t.error = { line: why.line ?? t.error!.line, text: why.title }
       return t
     }
+    log = b.log
     const bad = [...b.log.matchAll(/main\.cpp(?::|\()(\d+)(?::\d+)?\)?:? (?:fatal )?error/g)].map(m => Number(m[1])).filter(l => !skip.has(l))
     if (!round) {
       // Is it the program itself that doesn't compile?
@@ -48,6 +50,8 @@ export async function traceCpp(code: string, input: string, toolchain?: string):
     if (!bad.length) break
     for (const l of bad) skip.add(l)
   }
+  // The compiler's own words go to the server's output, where they help find what the recorder got wrong.
+  console.error(`The C++ recorder could not compile its copy of the program:\n${log.trim().slice(-3000)}`)
   throw new Error("This program uses something the C++ recorder can't follow yet. Running it still works.")
 }
 
