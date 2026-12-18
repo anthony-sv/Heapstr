@@ -1,10 +1,11 @@
 import { useState } from 'react'
+import { Glide } from './Glide.tsx'
 import { Icon } from './icons.tsx'
 import type { Preset } from '../shared/generate.ts'
 import type { Check, RunResult, StressEvent, Test } from '../shared/types.ts'
 
 export type Failure = Extract<StressEvent, { type: 'failure' }>
-export type StressState = { status: string; share?: number; failure?: Failure; clean?: number } | null
+export type StressState = { status: string; share?: number; /** a failure was found, and a smaller one is being looked for */ shrinking?: boolean; failure?: Failure; clean?: number } | null
 const checkTitle = (c: Check) => `${c.line ? `Line ${c.line}: ` : ''}${c.title}`
 
 /** What the run with sanitizers found on this test. */
@@ -40,19 +41,19 @@ export function StressView({ s, custom, onShow, onSave, onClose }: { s: NonNulla
   return (
     <div className="stress">
       <div className="row">
-        <strong className={f ? 'bad' : s.clean ? 'good' : ''}>{f ? `${VERDICT[f.verdict]}, found on round ${f.foundAt}` : s.clean ? `No difference in ${s.clean} rounds` : s.status}</strong>
+        <strong key={f ? 'failure' : s.clean ? 'clean' : 'status'} className={f ? 'bad' : s.clean ? 'good' : ''}>{f ? `${VERDICT[f.verdict]}, found on round ${f.foundAt}` : s.clean ? `No difference in ${s.clean} rounds` : s.status}</strong>
         <span className="grow" />
         {f && <><button className="primary" onClick={onShow}>Show on board</button><button onClick={onSave}>Save as test</button></>}
         {(f || s.clean) && <button onClick={onClose}>Close</button>}
       </div>
-      {s.share !== undefined && !f && !s.clean && <progress value={s.share} max={1} aria-label="Stress test progress" />}
+      {s.share !== undefined && !f && !s.clean && <div className={`meter${s.shrinking ? ' shrink' : ''}`} role="progressbar" aria-label="Stress test progress" aria-valuenow={Math.round(s.share * 100)} aria-valuemin={0} aria-valuemax={100}><i key={s.shrinking ? 'shrink' : 'run'} style={{ width: `${s.share * 100}%` }} /></div>}
       {f && <div className="io"><Field label="Input"><pre>{f.input}</pre></Field><Diff got={f.actual} want={f.expected} plain={custom} />{f.note && <Field label="Checker"><pre>{f.note}</pre></Field>}{f.stderr && <Field label="Error"><pre className="bad">{f.stderr}</pre></Field>}</div>}
     </div>
   )
 }
 
-export function Tests({ tests, results, selected, select, save, add, remove, show, cases, fill, presets, onPreset, canFill, busy, custom, onCustom, onStep, onDebug, onLine, ownGenerator, onOwnGenerator, onMake, lead, summary, children }: {
-  tests: Test[]; results: Record<string, RunResult>; selected: string | null; select: (id: string) => void; save: (t: Test) => void; add: () => void
+export function Tests({ tests, results, now, selected, select, save, add, remove, show, cases, fill, presets, onPreset, canFill, busy, custom, onCustom, onStep, onDebug, onLine, ownGenerator, onOwnGenerator, onMake, lead, summary, children }: {
+  tests: Test[]; results: Record<string, RunResult>; /** the test running, or being checked */ now: { id: string; checking: boolean } | null; selected: string | null; select: (id: string) => void; save: (t: Test) => void; add: () => void
   remove: (id: string) => void; show: (t: Test, keep?: boolean, at?: number) => void; /** how many test cases a test holds, when it has several */ cases: (t: Test) => number; fill: (t: Test) => void; presets: Preset[] | null; onPreset: (p: Preset) => void; canFill: boolean; busy: boolean; custom: boolean; onCustom: () => void
   /** runs a test with every check on; absent when the language or the computer can't */
   onDebug?: (t: Test) => void; /** opens the code at this line */ onLine: (line: number) => void; /** steps through the solution on the board */ onStep?: (t: Test) => void; ownGenerator: boolean; onOwnGenerator: () => void; /** one test of this size from your generator */ onMake: (size: number) => void
@@ -69,10 +70,11 @@ export function Tests({ tests, results, selected, select, save, add, remove, sho
   return (
     <div className="tests">
       <div className="tabs">
+        <Glide on=".tab.on" />
         {lead}
         {tests.map(x => {
           const v = results[x.id], ub = v?.check?.found
-          return <button key={x.id} className={`tab${!children && x === t ? ' on' : ''}`} aria-pressed={!children && x === t} data-v={ub ? 'UB' : v?.verdict} title={[x.note, v && `${VERDICT[v.verdict]}, ${cost(v)}`, ub && checkTitle(v.check!)].filter(Boolean).join(' · ')} onClick={() => select(x.id)}>{x.id.replace(/^0/, '')}{v && <i>{ub ? 'UB' : v.verdict === 'RAN' ? `${v.ms} ms` : v.verdict}</i>}</button>
+          return <button key={x.id} className={`tab${!children && x === t ? ' on' : ''}`} aria-pressed={!children && x === t} data-v={ub ? 'UB' : v?.verdict} data-now={now?.id === x.id ? (now.checking ? 'check' : 'run') : undefined} title={[x.note, v && `${VERDICT[v.verdict]}, ${cost(v)}`, ub && checkTitle(v.check!)].filter(Boolean).join(' · ')} onClick={() => select(x.id)}>{x.id.replace(/^0/, '')}{v && <i key={ub ? 'UB' : v.verdict}>{ub ? 'UB' : v.verdict === 'RAN' ? `${v.ms} ms` : v.verdict}</i>}</button>
         })}
         <button className="tab" onClick={add}>+ Test</button>
         <div className="pop-anchor">

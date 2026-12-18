@@ -1,0 +1,100 @@
+/*
+ * Motion that shows what changed, and nothing that only decorates. Short and easing out, and none of it
+ * holds anything up: input works while it plays. Nothing here plays when the system asks for reduced motion.
+ * motion.ts explains the -a and -b names: they take turns, so the same change on the next step plays again.
+ */
+:root {
+  --quick: 160ms;
+  --step: 280ms;
+  --ease: cubic-bezier(.2, .8, .2, 1);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  /* Step-through: a value that changed pulses once. */
+  @keyframes beat-a { from { scale: 1.16; box-shadow: 0 0 0 6px color-mix(in srgb, var(--amber) 40%, transparent); } }
+  @keyframes beat-b { from { scale: 1.16; box-shadow: 0 0 0 6px color-mix(in srgb, var(--amber) 40%, transparent); } }
+  .beat-a { animation: beat-a var(--step) var(--ease); }
+  .beat-b { animation: beat-b var(--step) var(--ease); }
+
+  /* A value that moved slides from where it was: a swap, a sift in a heap, a rotation in a tree. */
+  @keyframes moved-a { from { translate: var(--dx, 0) var(--dy, 0); } }
+  @keyframes moved-b { from { translate: var(--dx, 0) var(--dy, 0); } }
+  .moved-a, .moved-b { position: relative; z-index: 2; }
+  .moved-a { animation: moved-a var(--step) var(--ease); }
+  .moved-b { animation: moved-b var(--step) var(--ease); }
+  .node.moved-a, .node.moved-b { position: absolute; }
+
+  /* A value that is new grows in where it lands. */
+  @keyframes born-a { from { scale: .35; opacity: 0; } }
+  @keyframes born-b { from { scale: .35; opacity: 0; } }
+  .born-a { animation: born-a var(--step) var(--ease); }
+  .born-b { animation: born-b var(--step) var(--ease); }
+
+  /* Links in a tree draw again once the values have moved. */
+  @keyframes edge-in { 0%, 55% { opacity: 0; } }
+  .rb-tree line, .forest-pic line { animation: edge-in calc(var(--step) * 1.4) linear; }
+  .forest-pic .node { transition: left var(--step) var(--ease), top var(--step) var(--ease), background .2s; }
+
+  /* A call that starts slides onto the stack. */
+  @keyframes stack-in { from { translate: -10px 0; opacity: 0; } }
+  .run-stack span { animation: stack-in var(--quick) var(--ease); }
+}
+
+/* Test runs: which test is running, and verdicts as they arrive. */
+.tab[data-now] { position: relative; }
+.meter { height: 6px; border-radius: 3px; background: var(--raised); overflow: hidden; }
+.meter i { display: block; height: 100%; border-radius: 3px; background: var(--accent); }
+.meter.shrink i { background: var(--amber); }
+
+@media (prefers-reduced-motion: no-preference) {
+  /* A thin line runs along the bottom of the tab whose test is running: blue for the run, amber for the checks. */
+  @keyframes working { from { background-position: 100% 0; } to { background-position: -100% 0; } }
+  .tab[data-now]::after {
+    content: ''; position: absolute; left: 8px; right: 8px; bottom: 2px; height: 2px; border-radius: 1px;
+    background: linear-gradient(90deg, transparent 0 30%, var(--accent) 50%, transparent 70% 100%) 0 0 / 200% 100%;
+    animation: working 1s linear infinite;
+  }
+  .tab[data-now='check']::after { background-image: linear-gradient(90deg, transparent 0 30%, var(--amber) 50%, transparent 70% 100%); }
+
+  @keyframes verdict-in { from { scale: .6; opacity: 0; } }
+  .tab i { display: inline-block; animation: verdict-in var(--step) var(--ease); }
+  .stress > .row strong { animation: verdict-in var(--step) var(--ease); transform-origin: left center; }
+  .meter i { transition: width .3s var(--ease); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tab[data-now]::after { content: ''; position: absolute; left: 8px; right: 8px; bottom: 2px; height: 2px; background: var(--accent); }
+  .tab[data-now='check']::after { background: var(--amber); }
+}
+
+/* The board: what was added grows in, a new arrow draws itself from its start, and what was removed fades out. */
+.ghost { pointer-events: none; }
+@media (prefers-reduced-motion: no-preference) {
+  @keyframes fade-in { from { opacity: 0; } }
+  @keyframes fade-out { to { opacity: 0; } }
+  @keyframes obj-in { from { opacity: 0; scale: .94; } }
+  @keyframes draw-line { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+  .obj.born { animation: obj-in var(--step) var(--ease); }
+  .ink-born { animation: fade-in var(--quick) var(--ease); }
+  .arrow-line.draws { stroke-dasharray: 1; animation: draw-line .36s var(--ease) both; }
+  .ink-born .arrow-head { animation: fade-in var(--quick) .26s both; }
+  .ghost { animation: fade-out .2s ease-in forwards; }
+}
+
+/* The highlight behind the chosen tab is one piece that slides (see Glide.tsx). */
+.glides, .glides-line { position: relative; isolation: isolate; }
+.glide { position: absolute; z-index: -1; pointer-events: none; opacity: 0; border-radius: 7px; background: var(--raised); }
+.glide.line { border-radius: 1px; background: var(--accent); }
+.glides .tab.on { background: none; }
+.glides-line button.on { border-bottom-color: transparent; }
+
+/* Windows, menus and messages open with a short fade, and from where they come. */
+@media (prefers-reduced-motion: no-preference) {
+  .glide { transition: left .22s var(--ease), top .22s var(--ease), width .22s var(--ease), height .22s var(--ease); }
+  @keyframes pop-in { from { opacity: 0; translate: 0 8px; scale: .985; } }
+  @keyframes menu-in { from { opacity: 0; translate: 0 -4px; scale: .98; } }
+  @keyframes rise-in { from { opacity: 0; translate: 0 10px; } }
+  dialog[open].help, dialog[open].palette, dialog[open].library { animation: pop-in .18s var(--ease); }
+  dialog[open]::backdrop { animation: fade-in .18s ease-out; }
+  .menu, .new-menu { animation: menu-in var(--quick) var(--ease); transform-origin: top left; }
+  .toast { animation: rise-in .2s var(--ease); }
+}

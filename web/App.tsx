@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Glide } from './Glide.tsx'
 import { generate, presets } from '../shared/generate.ts'
 import type { Preset } from '../shared/generate.ts'
 import { cleanUrl, judgeOf } from '../shared/links.ts'
@@ -172,6 +173,8 @@ function Workspace({ id, tools, problems, notify, remove, converted }: OpenProps
   const [selected, setSelected] = useState<string | null>(null)
   const [busy, setBusy] = useState<string | null>(null)
   /** what the compiler warned about in the last run */
+  /** the test running now, or being checked */
+  const [now, setNow] = useState<{ id: string; checking: boolean } | null>(null)
   const [warnings, setWarnings] = useState<{ slot: Slot; text: string } | null>(null)
   const [log, setLog] = useState<{ title: string; text: string; /** nothing is wrong */ fine?: boolean } | null>(null)
   const [stressing, setStressing] = useState<StressState>(null)
@@ -286,14 +289,15 @@ function Workspace({ id, tools, problems, notify, remove, converted }: OpenProps
           if (!firstBad && e.result.verdict !== 'AC' && e.result.verdict !== 'RAN') { firstBad = e.result.testId; setSelected(firstBad) }
         }
         else if (e.type === 'warnings') setWarnings({ slot: e.slot, text: e.log })
-        else if (e.type === 'checking') setBusy('Checking')
+        else if (e.type === 'running') { setBusy('Running'); setNow({ id: e.testId, checking: false }) }
+        else if (e.type === 'checking') { setBusy('Checking'); setNow(e.testId ? { id: e.testId, checking: true } : null) }
         else if (e.type === 'check') {
           const { testId, check } = e
           setResults(r => (r[testId] ? { ...r, [testId]: { ...r[testId], check } } : r))
           if (!firstBad && check.found) { firstBad = testId; setSelected(testId) }
         }
       }, ctl.signal)
-    } catch (e) { if (!ctl.signal.aborted) notify(message(e)) } finally { setBusy(null) }
+    } catch (e) { if (!ctl.signal.aborted) notify(message(e)) } finally { setBusy(null); setNow(null) }
   }
 
   const startStress = async () => {
@@ -309,7 +313,7 @@ function Workspace({ id, tools, problems, notify, remove, converted }: OpenProps
       await stream<StressEvent>(`${path}/stress`, { total: 300, solution: current }, e => {
         if (e.type === 'compile-error') { ended = true; setStressing(null); setSlot(e.slot); setLog({ title: `${nameOf(e.slot)} doesn't compile`, text: e.log }) }
         else if (e.type === 'error') { ended = true; setStressing(null); setLog({ title: "Couldn't stress test", text: e.message }) }
-        else if (e.type === 'progress') setStressing({ status: e.shrinking ? 'Found a failure, looking for a smaller one' : `Round ${e.done} of ${e.total}`, share: e.done / e.total })
+        else if (e.type === 'progress') setStressing({ status: e.shrinking ? 'Found a failure, looking for a smaller one' : `Round ${e.done} of ${e.total}`, share: e.done / e.total, shrinking: e.shrinking })
         else if (e.type === 'failure') { ended = true; setStressing({ status: '', failure: e }) }
         else if (e.type === 'clean') { ended = true; setStressing({ status: '', clean: e.total }) }
       }, ctl.signal)
@@ -654,6 +658,7 @@ function Workspace({ id, tools, problems, notify, remove, converted }: OpenProps
           <Divider upright label="Resize the board" share={boardShare} normal={BOARD_SHARE} box={split} resize={resizeBoard} />
           <section className="code" aria-label="Code">
             <div className="tabs">
+              <Glide on=".tab.on" />
               <SolutionTabs list={solutions(p)} slot={slot} current={current} pick={s => { setJump(null); picked.current = ''; setSlot(s) }} add={addSolution} rename={renameSolution} remove={s => void removeSolution(s)} />
               <i className="tabs-gap" />
               {slots.map(s => <button key={s} className={`tab${slot === s ? ' on' : ''}`} aria-pressed={slot === s} onClick={() => { setJump(null); picked.current = ''; setSlot(s) }}>{NAMES[s]}</button>)}
@@ -666,7 +671,7 @@ function Workspace({ id, tools, problems, notify, remove, converted }: OpenProps
           </section>
           <section className="bottom" aria-label="Statement and tests">
             <Divider label="Resize code and statement" share={share} normal={SHARE} box={right} resize={resize} />
-            <Tests tests={p.tests} results={results} selected={selected} select={t => { setSelected(t); setView('test') }} save={saveTest} add={() => void newTest({ input: '', output: '' })} remove={t => void removeTest(t)}
+            <Tests tests={p.tests} results={results} now={busy ? now : null} selected={selected} select={t => { setSelected(t); setView('test') }} save={saveTest} add={() => void newTest({ input: '', output: '' })} remove={t => void removeTest(t)}
               show={(t, keep, at) => showInput(t.input, { keep, at, label: `Test ${p.tests.indexOf(t) + 1}` })} cases={t => caseCounts.get(t.id) ?? 1} fill={t => void fill(t)} presets={gens} onPreset={g => void usePreset(g)} canFill={!!code('brute').trim()} busy={!!busy} custom={p.checker === 'custom'} onCustom={() => setChecker('custom')}
               onStep={canStep ? stepThrough : undefined} onDebug={debuggable && langFor(slot === 'brute' ? 'brute' : 'solution') === 'cpp' ? t => void debugRun(t) : undefined} onLine={line => { setSlot(ranWith); setJump({ line, slot: ranWith }) }} ownGenerator={p.inputs === 'custom'} onOwnGenerator={() => setInputs('custom')} onMake={n => void makeTest(n)}
               lead={<>

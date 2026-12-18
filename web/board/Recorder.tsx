@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { toFrames } from '../../shared/lesson.ts'
 import type { Frame, RunLang, Trace } from '../../shared/lesson.ts'
-import { CodeLines, Drawing, Fit } from '../learn/Stage.tsx'
+import { CodeLines, Drawing, Fit, Stack } from '../learn/Stage.tsx'
 import type { Places } from '../learn/draw.ts'
 import { problemOf } from './fromTrace.ts'
 import { openHelp } from '../Help.tsx'
@@ -35,7 +35,7 @@ export function Recorder({ trace, places, code, lang, input, onPut, onClose }: {
       <div className="rec-main">
         <div className="stage-draw">
           {frame && !Object.keys(frame.after).length ? <p className="quiet">No variables at this step.</p> : frame ? <Fit max={1.15} reset=""><Drawing t={trace} vars={frame.after} changed={frame.changed} at={places} /></Fit> : <p className="quiet">{trace.error ? 'It stopped before the first step.' : 'There is nothing to step through yet.'}</p>}
-          {frame && frame.stack.length > 0 && <div className="run-stack">{frame.stack.slice(-4).map((s, i) => <span key={i}>{s}</span>)}</div>}
+          {frame && frame.stack.length > 0 && <Stack calls={frame.stack} most={4} />}
         </div>
         <div className="rec-code">
           <CodeLines code={code} lang={lang} line={frame?.line ?? trace.error?.line ?? null} />

@@ -123,12 +123,13 @@ function LabelEditor({ o, done }: { o: ArrowObj | ShapeObj; done: (text: string)
     onBlur={e => done(e.target.value.trim())} />
 }
 
-const Arrow = memo(function Arrow({ o, selected, typing, onDown }: { o: ArrowObj; selected: boolean; /** its text is being edited */ typing: boolean; onDown: (e: RPointer, s: InkObj) => void }) {
+const Arrow = memo(function Arrow({ o, selected, typing, onDown, born }: { o: ArrowObj; selected: boolean; /** its text is being edited */ typing: boolean; onDown: (e: RPointer, s: InkObj) => void; /** just added: a solid line draws itself from its start */ born?: boolean }) {
   const c = useMemo(() => curveOf(o), [o])
+  const draws = born && !o.line
   return (
     <g data-id={o.id} transform={`translate(${o.x} ${o.y})`} className={`arrow-ink${selected ? ' sel' : ''}${o.locked ? ' locked' : ''}`} style={{ '--c': penColor(o.color) } as React.CSSProperties} onPointerDown={e => onDown(e, o)}>
       <path d={c.line} className="arrow-hit" />
-      <path d={c.line} className="arrow-line" style={strokeOf(o, 3.2)} />
+      <path d={c.line} className={`arrow-line${draws ? ' draws' : ''}`} style={strokeOf(o, 3.2)} pathLength={draws ? 1 : undefined} />
       {c.heads.map((h, i) => <path key={i} d={h} className={`arrow-head${o.tip === 'open' ? ' open' : ''}`} style={o.tip === 'open' ? { strokeWidth: strokeOf(o, 3.2).strokeWidth } : undefined} />)}
       {o.text && !typing && <foreignObject x={c.mid[0] - 130} y={c.mid[1] - 100} width={260} height={200}><Label text={o.text} /></foreignObject>}
     </g>
@@ -199,6 +200,11 @@ export const Board = forwardRef<BoardHandle, { tools: Toolchain[] | null; initia
     // Picking one thing on its own ends a group.
     useEffect(() => { if (sel) setGroup([]) }, [sel])
     const [live, setLive] = useState<InkObj | null>(null)
+    // What was just added grows in and what was just removed fades out, so a change can be followed. Opening a board shows it still.
+    const [born, setBorn] = useState<ReadonlySet<string>>(() => new Set())
+    const [ghosts, setGhosts] = useState<Obj[]>([])
+    const drawing = useRef<string | undefined>(undefined)
+    drawing.current = live?.id
     const [inserting, setInserting] = useState(false)
     const [calculating, setCalculating] = useState(false)
     const lastAnswer = useRef('')
@@ -277,7 +283,22 @@ export const Board = forwardRef<BoardHandle, { tools: Toolchain[] | null; initia
     const gesture = useRef<Obj[] | null>(null)
     const space = useRef(false)
 
-    const put = useCallback((next: BoardData) => { cur.current = next; setData(next); onSave(next) }, [onSave])
+    const moved = useCallback((before: Obj[], after: Obj[]) => {
+      if (before === after || matchMedia('(prefers-reduced-motion: reduce)').matches) return
+      const had = new Set(before.map(o => o.id)), has = new Set(after.map(o => o.id))
+      // Something drawn by hand already appeared as it was drawn.
+      const added = after.filter(o => !had.has(o.id) && o.id !== drawing.current).map(o => o.id)
+      const gone = before.filter(o => !has.has(o.id) && o.type !== 'code' && !(o.type === 'text' && !o.text.trim()))
+      if (added.length) {
+        setBorn(b => new Set([...b, ...added]))
+        setTimeout(() => setBorn(b => new Set([...b].filter(id => !added.includes(id)))), 450)
+      }
+      if (gone.length && gone.length <= 200) {
+        setGhosts(g => [...g, ...gone])
+        setTimeout(() => setGhosts(g => g.filter(o => !gone.includes(o))), 220)
+      }
+    }, [])
+    const put = useCallback((next: BoardData) => { moved(cur.current.objs, next.objs); cur.current = next; setData(next); onSave(next) }, [onSave, moved])
     /** A transient change belongs to a gesture that becomes one undo step on commit. */
     const setObjs = useCallback((objs: Obj[], transient = false) => {
       if (transient) gesture.current ??= cur.current.objs
@@ -883,26 +904,46 @@ export const Board = forwardRef<BoardHandle, { tools: Toolchain[] | null; initia
           {layers.map(o => {
             if (Array.isArray(o)) return (
               <svg key={`ink-${o[0]!.id}`} className={`ink${isMark(o[0]!) ? ' marks' : ''}`} width={1} height={1} overflow="visible">
-                {o.map(s => { const t = turnOf(s); const el = (s.type === 'shape' ? <Figure key={s.id} o={s} selected={picked(s.id)} typing={typing === s.id} onDown={inkDown} /> : s.type === 'arrow' ? <Arrow key={s.id} o={s} selected={picked(s.id)} typing={typing === s.id} onDown={inkDown} /> : <Ink key={s.id} s={s} selected={picked(s.id)} live={s === live} onDown={inkDown} />); return t ? <g key={s.id} transform={turnSvg(t)}>{el}</g> : el })}
+                {o.map(s => { const t = turnOf(s), b = born.has(s.id); const el = (s.type === 'shape' ? <Figure key={s.id} o={s} selected={picked(s.id)} typing={typing === s.id} onDown={inkDown} /> : s.type === 'arrow' ? <Arrow key={s.id} o={s} selected={picked(s.id)} typing={typing === s.id} onDown={inkDown} born={b} /> : <Ink key={s.id} s={s} selected={picked(s.id)} live={s === live} onDown={inkDown} />); return t || b ? <g key={s.id} className={b ? 'ink-born' : undefined} transform={t ? turnSvg(t) : undefined}>{el}</g> : el })}
               </svg>
             )
             const t = o.type === 'code' ? null : turnOf(o, measured)
             const where = { left: o.x, top: o.y, ...(t ? { transform: `rotate(${t.rot}deg) scale(${t.s})`, transformOrigin: `${t.c[0] - o.x}px ${t.c[1] - o.y}px` } : {}) }
             if (o.type === 'code') return (
-              <div key={o.id} data-id={o.id} className={`obj${picked(o.id) ? ' sel' : ''}${o.locked ? ' locked' : ''}`} style={{ left: o.x, top: o.y }} onPointerDown={e => onObject(e, o)}>
+              <div key={o.id} data-id={o.id} className={`obj${picked(o.id) ? ' sel' : ''}${o.locked ? ' locked' : ''}${born.has(o.id) ? ' born' : ''}`} style={{ left: o.x, top: o.y }} onPointerDown={e => onObject(e, o)}>
                 <CodeBlock o={o} objs={objs} picked={sel} put={putAll} tools={tools} tool={tool} zoom={view.z} change={change} commit={() => { if (gesture.current) commit() }} remove={() => remove(o.id)} select={() => setSel(o.id)} start={stepping.id === o.id ? stepping.n : undefined} started={() => setStepping(s => ({ ...s, id: '' }))} />
               </div>
             )
             if (o.type === 'image') return (
-              <div key={o.id} data-id={o.id} className={`obj picture${picked(o.id) ? ' sel' : ''}${o.locked ? ' locked' : ''}`} style={{ ...where, width: o.w, height: o.h }} onPointerDown={e => onObject(e, o)}>
+              <div key={o.id} data-id={o.id} className={`obj picture${picked(o.id) ? ' sel' : ''}${o.locked ? ' locked' : ''}${born.has(o.id) ? ' born' : ''}`} style={{ ...where, width: o.w, height: o.h }} onPointerDown={e => onObject(e, o)}>
                 {o.src ? <img src={o.src} alt="" draggable={false} /> : <span className="picture-gone">Picture</span>}
               </div>
             )
             const p = { tool, zoom: view.z * (o.scale ?? 1), change, commit, remove: () => remove(o.id), select: () => { setSel(o.id); root.current!.focus({ preventScroll: true }) } }
             return (
-              <div key={o.id} data-id={o.id} className={`obj${picked(o.id) ? ' sel' : ''}${o.locked ? ' locked' : ''}`} style={where} onPointerDownCapture={() => pressing(o.rot ?? 0)} onPointerDown={e => onObject(e, o)}>
+              <div key={o.id} data-id={o.id} className={`obj${picked(o.id) ? ' sel' : ''}${o.locked ? ' locked' : ''}${born.has(o.id) ? ' born' : ''}`} style={where} onPointerDownCapture={() => pressing(o.rot ?? 0)} onPointerDown={e => onObject(e, o)}>
                 {o.type === 'array' ? <ArrayView o={o} {...p} /> : o.type === 'grid' ? <GridView o={o} {...p} /> : o.type === 'graph' ? <GraphView o={o} {...p} /> :
                   isStructure(o) ? <StructureView o={o} {...p} selected={sel === o.id} /> : o.type === 'vars' ? <VarsView o={o} {...p} /> : <TextView o={o} {...p} />}
+              </div>
+            )
+          })}
+          {/* Just removed: drawn once more, fading, and out of the way of the pointer. */}
+          {ghosts.map(o => {
+            const none = () => {}
+            if (isInk(o)) {
+              const t = turnOf(o)
+              const el = o.type === 'shape' ? <Figure o={o} selected={false} typing={false} onDown={none} /> : o.type === 'arrow' ? <Arrow o={o} selected={false} typing={false} onDown={none} /> : <Ink s={o} selected={false} live={false} onDown={none} />
+              return <svg key={`ghost-${o.id}`} className={`ink ghost${isMark(o) ? ' marks' : ''}`} width={1} height={1} overflow="visible" aria-hidden="true">{t ? <g transform={turnSvg(t)}>{el}</g> : el}</svg>
+            }
+            const t = turnOf(o, measured)
+            const where = { left: o.x, top: o.y, ...(t ? { transform: `rotate(${t.rot}deg) scale(${t.s})`, transformOrigin: `${t.c[0] - o.x}px ${t.c[1] - o.y}px` } : {}) }
+            if (o.type === 'image') return <div key={`ghost-${o.id}`} className="obj picture ghost" style={{ ...where, width: o.w, height: o.h }} aria-hidden="true">{o.src && <img src={o.src} alt="" draggable={false} />}</div>
+            if (o.type === 'code') return null
+            const p = { tool, zoom: view.z * (o.scale ?? 1), change: none, commit: none, remove: none, select: none }
+            return (
+              <div key={`ghost-${o.id}`} className="obj ghost" style={where} aria-hidden="true">
+                {o.type === 'array' ? <ArrayView o={o} {...p} /> : o.type === 'grid' ? <GridView o={o} {...p} /> : o.type === 'graph' ? <GraphView o={o} {...p} /> :
+                  isStructure(o) ? <StructureView o={o} {...p} selected={false} /> : o.type === 'vars' ? <VarsView o={o} {...p} /> : <TextView o={o} {...p} />}
               </div>
             )
           })}

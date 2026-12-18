@@ -11,6 +11,8 @@ import './landing.css'
 const MOD = /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘' : 'Ctrl'
 const ALT = /Mac|iPhone|iPad/.test(navigator.platform) ? '⌥' : 'Alt'
 
+const stillWanted = () => matchMedia('(prefers-reduced-motion: reduce)').matches
+
 /** A picture of the app, taken in the theme you are looking at. */
 function Shot({ name, alt, wide }: { name: string; alt: string; wide?: boolean }) {
   const dark = useDark()
@@ -21,35 +23,112 @@ function Shot({ name, alt, wide }: { name: string; alt: string; wide?: boolean }
   )
 }
 
-type Picture = { name: string; label: string; alt: string }
 /**
- * Several pictures in one frame, one at a time, with a tab for each below. It moves on by itself until you pick one,
- * and waits while the pointer or focus is on it. Not at all for people who ask for less motion.
+ * A short recording of the app in the theme you are looking at. It plays only while you can see it and while `playing`,
+ * and loops unless `onEnd` is given. For people who ask for less motion it stays a picture: its last moment.
  */
-function Carousel({ shots }: { shots: Picture[] }) {
+function Clip({ name, alt, size, playing = true, onEnd, eager }: { name: string; alt: string; /** in pixels, so the page doesn't move as it loads */ size: [number, number]; playing?: boolean; onEnd?: (v: HTMLVideoElement) => void; eager?: boolean }) {
+  const dark = useDark(), still = useMemo(stillWanted, [])
+  const video = useRef<HTMLVideoElement>(null)
+  const src = `/landing/${name}-${dark ? 'dark' : 'light'}`
+  useEffect(() => {
+    const v = video.current
+    if (!v) return
+    let seen = false
+    const sync = () => { if (seen && playing) void v.play().catch(() => { /* stays on its first picture */ }); else v.pause() }
+    const watch = new IntersectionObserver(([e]) => { seen = !!e?.isIntersecting; sync() }, { threshold: 0.25 })
+    watch.observe(v)
+    sync()
+    return () => watch.disconnect()
+  }, [playing, src])
+  // From the start each time it is shown again in a carousel.
+  useEffect(() => { const v = video.current; if (v && !playing) v.currentTime = 0 }, [playing])
+  if (still) return <img src={`${src}.webp`} alt={alt} width={size[0]} height={size[1]} loading={eager ? 'eager' : 'lazy'} decoding="async" />
+  return <video ref={video} key={src} width={size[0]} height={size[1]} muted playsInline loop={!onEnd} preload={eager ? 'auto' : 'metadata'} poster={`${src}.webp`} aria-label={alt} onEnded={e => onEnd?.(e.currentTarget)}><source src={`${src}.webm`} type="video/webm" /></video>
+}
+
+type Picture = { name: string; label: string; alt: string; /** a recording, not a still picture: how many seconds it lasts in the dark and the light theme, and its size */ clip?: [number, number]; size?: [number, number] }
+/**
+ * Several pictures in one frame, one at a time, with a tab for each below. It moves on by itself until you pick one:
+ * a recording when it has played to the end, a picture after five seconds. It waits while the pointer or focus is on it.
+ * Not at all for people who ask for less motion.
+ */
+function Carousel({ shots, label }: { shots: Picture[]; label: string }) {
   const dark = useDark()
   const [at, setAt] = useState(0)
   const [chosen, setChosen] = useState(false)
   const [held, setHeld] = useState(false)
-  const still = useMemo(() => matchMedia('(prefers-reduced-motion: reduce)').matches, [])
+  const still = useMemo(stillWanted, [])
+  const next = () => setAt(i => (i + 1) % shots.length)
   useEffect(() => {
-    if (chosen || held || still) return
-    const t = setTimeout(() => setAt(i => (i + 1) % shots.length), 5000)
+    if (chosen || held || still || shots[at]!.clip) return
+    const t = setTimeout(next, 5000)
     return () => clearTimeout(t)
   }, [at, chosen, held, still, shots.length])
+  // A recording that was chosen, or is being looked at, plays again instead of moving on.
+  const ended = (v: HTMLVideoElement) => { if (chosen || held) void v.play(); else next() }
   return (
     <div className="l-carousel" onPointerEnter={() => setHeld(true)} onPointerLeave={() => setHeld(false)} onFocus={() => setHeld(true)} onBlur={() => setHeld(false)}>
       <figure className="l-shot l-slides">
-        {shots.map((s, i) => <img key={s.name} id={`slide-${s.name}`} role="tabpanel" className={i === at ? 'on' : ''} aria-hidden={i !== at} src={`/landing/${s.name}-${dark ? 'dark' : 'light'}.webp`} alt={s.alt} loading="lazy" decoding="async" />)}
+        {shots.map((s, i) => (
+          <div key={s.name} id={`slide-${s.name}`} role="tabpanel" className={i === at ? 'on' : ''} aria-hidden={i !== at}>
+            {s.clip ? <Clip name={s.name} alt={s.alt} size={s.size!} playing={i === at} onEnd={ended} />
+              : <img src={`/landing/${s.name}-${dark ? 'dark' : 'light'}.webp`} alt={s.alt} loading="lazy" decoding="async" />}
+          </div>
+        ))}
       </figure>
-      <div className="l-tabs" role="tablist" aria-label="Language">
-        {shots.map((s, i) => <button key={s.name} role="tab" aria-selected={i === at} aria-controls={`slide-${s.name}`} className={i === at ? 'on' : ''} onClick={() => { setAt(i); setChosen(true) }}>{s.label}{i === at && !chosen && !held && !still && <i key={at} />}</button>)}
+      <div className="l-tabs" role="tablist" aria-label={label}>
+        {shots.map((s, i) => <button key={s.name} role="tab" aria-selected={i === at} aria-controls={`slide-${s.name}`} className={i === at ? 'on' : ''} onClick={() => { setAt(i); setChosen(true) }}>{s.label}{i === at && !chosen && !held && !still && <i key={`${at}${dark}`} style={{ animationDuration: `${s.clip ? s.clip[dark ? 0 : 1] : 5}s` }} />}</button>)}
       </div>
     </div>
   )
 }
 
-type Feature = { id: string; kicker: string; title: string; text: React.ReactNode; points?: string[] } & ({ shot: string; alt: string; shots?: never } | { shots: Picture[]; shot?: never; alt?: never })
+/** Two pointers you can drag along an array, with the window between them drawn the way step-through draws it. */
+function WindowToy() {
+  const values = [3, 1, 4, 1, 5, 9, 2, 6]
+  const [l, setL] = useState(1), [r, setR] = useState(4)
+  const row = useRef<HTMLDivElement>(null)
+  const C = 42
+  const drag = (which: 'l' | 'r') => (e: React.PointerEvent) => {
+    e.preventDefault()
+    const el = e.currentTarget as HTMLElement
+    el.setPointerCapture(e.pointerId)
+    const move = (ev: PointerEvent) => {
+      const x = ev.clientX - row.current!.getBoundingClientRect().left
+      const i = Math.max(0, Math.min(values.length - 1, Math.floor(x / C)))
+      if (which === 'l') setL(Math.min(i, r)); else setR(Math.max(i, l))
+    }
+    const up = () => { el.removeEventListener('pointermove', move); el.removeEventListener('pointerup', up) }
+    el.addEventListener('pointermove', move)
+    el.addEventListener('pointerup', up)
+  }
+  const key = (which: 'l' | 'r') => (e: React.KeyboardEvent) => {
+    const d = e.key === 'ArrowLeft' ? -1 : e.key === 'ArrowRight' ? 1 : 0
+    if (!d) return
+    e.preventDefault()
+    if (which === 'l') setL(v => Math.max(0, Math.min(r, v + d))); else setR(v => Math.min(values.length - 1, Math.max(l, v + d)))
+  }
+  const sum = values.slice(l, r + 1).reduce((a, b) => a + b, 0)
+  return (
+    <div className="l-toy" aria-label="Two pointers to drag">
+      <p className="l-toy-say">Drag <b>l</b> and <b>r</b></p>
+      <div className="arr l-toy-arr" style={{ width: values.length * C }}>
+        <div className="run-window" style={{ left: l * C, width: (r - l + 1) * C - 1 }}><span>size {r - l + 1} · sum {sum}</span></div>
+        <div className="cells" ref={row}>
+          {values.map((v, i) => <div key={i} className="slot"><div className={`cell${i >= l && i <= r ? ' within' : ''}`}>{v}</div><span className="idx">{i}</span></div>)}
+        </div>
+        {(['l', 'r'] as const).map(p => {
+          const i = p === 'l' ? l : r
+          return <button key={p} type="button" className="ptr l-toy-ptr" style={{ left: i * C + C / 2 + (l === r && p === 'r' ? 18 : 0), top: C + 22 }}
+            aria-label={`${p}, at ${i}. Arrow keys move it.`} onPointerDown={drag(p)} onKeyDown={key(p)}>{p}</button>
+        })}
+      </div>
+    </div>
+  )
+}
+
+type Feature = { id: string; kicker: string; title: string; text: React.ReactNode; points?: string[]; /** something to try, under the points */ toy?: React.ReactNode } & ({ shot: string; alt: string; shots?: never } | { shots: Picture[]; shot?: never; alt?: never })
 const FEATURES: Feature[] = [
   {
     id: 'read', kicker: 'Read', title: 'Paste a problem. Get everything in it.',
@@ -61,22 +140,29 @@ const FEATURES: Feature[] = [
     id: 'test', kicker: 'Test', title: 'Find the failing test before the judge does.',
     text: <>Stress testing runs your solution against a slow brute force on inputs built from the constraints. When they disagree, Heapstr shrinks the input to the smallest one that still fails, and puts it on the board so you can see why.</>,
     points: ['Time and memory for every test, and a verdict when it uses too much', 'One-click tests: the largest case, a long path, a star, all values equal', 'Your own generator or checker, in any of the four languages; testlib.h works too', 'C++ tests run again with sanitizers, which find overflow and bad indexes even when the answer is right'],
-    shot: 'stress', alt: 'A stress test result: wrong answer on a single node worth 2, with the input, the expected answer and the output side by side',
+    shots: [
+      { name: 'stress', label: 'Stress test', clip: [7.44, 7.67], size: [1004, 1140], alt: 'Stress test is pressed; it finds a failure on the first round, shrinks it to a single node, shows the input, the expected answer and the output side by side, and saves it as test 3' },
+      { name: 'checks', label: 'Checks', clip: [11.18, 9.23], size: [1004, 1140], alt: 'Run on a range-sum solution: both tests are accepted, then the checks mark both UB for reading a[5] in an array of 5, and Go to line 10 highlights the loop that runs to i <= n' },
+    ],
   },
   {
     id: 'draw', kicker: 'Draw', title: 'A whiteboard that knows data structures.',
     text: <>Any test becomes an array, a graph, a tree or a grid that you can edit and draw over. The bigger structures work like the real thing: segment and Fenwick trees show which nodes a range uses, tries grow suffix links, flow networks push one path at a time, and union-find joins as you click. An array becomes a sorted set that shows where <code>lower_bound</code> lands, on its red-black tree if you like, or a hash set with the buckets GCC really uses.</>,
     points: ['Several tests side by side, each with its number', 'Arrows hold on to nodes, cells and figures, and follow them', 'Notes take Markdown and LaTeX', 'Pictures and GIFs, box selection, resizing and turning'],
-    shot: 'structures', alt: 'A board with a segment tree answering a range sum with three nodes, a trie with suffix links, a flow network and a union-find',
+    shots: [
+      { name: 'board', label: 'Your tests', clip: [10.09, 10.26], size: [1177, 1050], alt: 'Show on board draws test 3 as N, M and the arrays A and B; then A gets a sorted copy and a sorted set, each growing in under it' },
+      { name: 'structures', label: 'Structures', alt: 'A board with a segment tree answering a range sum with three nodes, a trie with suffix links, a flow network and a union-find' },
+    ],
   },
   {
     id: 'trace', kicker: 'Trace', title: 'Watch your code run, line by line.',
     text: <>Write C++, Python or C# in a block on the board and use your drawing as its input. <b>Step through</b> records the run and draws every variable after each line: arrays with their indexes, maps, queues, structs, graphs and the calls in progress.</>,
+    toy: <WindowToy />,
     points: ['Two pointers and sliding windows, with the window’s size and sum', 'Sets with their iterators, or as the red-black tree GCC or .NET keeps; heaps as trees, union-find as its forest, bitmasks as bits', 'A wrong guess is fixed with a comment, like // heapstr: p union-find', 'Drag the slider to go back in time', 'The same works on a failing test of your solution'],
     shots: [
-      { name: 'step-python', label: 'Python', alt: 'A Python block on the board, stopped on line 6, with the array p and the variables hold, sold, rest and x drawn beside the code' },
-      { name: 'step-cpp', label: 'C++', alt: 'A C++ block stopped on lower_bound: the set drawn as the red-black tree GCC built, with the iterator it on 27, and the same values in order underneath' },
-      { name: 'step-csharp', label: 'C#', alt: 'A C# Dijkstra stopped on pq.Enqueue: the graph with u and v marked, the distances, and the PriorityQueue as the heap with four children to a place that .NET keeps' },
+      { name: 'step-python', label: 'Python', clip: [9.9, 9.89], size: [1650, 900], alt: 'A Python block on the board stepping through a DP over stock prices, line by line, with the array p and the variables hold, sold, rest and x changing beside the code' },
+      { name: 'step-cpp', label: 'C++', clip: [9.76, 9.74], size: [1650, 900], alt: 'A C++ block stepping through inserts into a set drawn as the red-black tree GCC builds: 70 is inserted, the values in order make room for it, and lower_bound puts the iterator it on 27' },
+      { name: 'step-csharp', label: 'C#', clip: [9.94, 10.14], size: [1650, 900], alt: 'A C# Dijkstra stepping through pq.Enqueue and Dequeue: the graph with u and v marked, the distances updating, and the PriorityQueue as the heap with four children to a place that .NET keeps' },
     ],
   },
   {
@@ -127,7 +213,7 @@ function TryIt() {
         <input value={q} onChange={e => setQ(e.target.value)} spellCheck={false} aria-label="Try the calculator" placeholder="Type a sum, or pick one below" />
       </label>
       <output className={`l-try-answer${answer ? '' : ' empty'}`} aria-live="polite">
-        {answer ? <><strong>{answer.value}</strong><span>{answer.detail}</span></> : <span>{q.trim() ? 'Keep typing…' : 'Type a sum, or pick one below'}</span>}
+        {answer ? <><strong key={answer.value}>{answer.value}</strong><span>{answer.detail}</span></> : <span>{q.trim() ? 'Keep typing…' : 'Type a sum, or pick one below'}</span>}
       </output>
       <div className="l-try-examples">
         {EXAMPLES.map(e => <button key={e} type="button" className={q === e ? 'on' : ''} onClick={() => setQ(e)}>{e}</button>)}
@@ -150,9 +236,20 @@ export function Landing({ items }: { items: Item[] | null }) {
     window.addEventListener('keydown', key)
     return () => window.removeEventListener('keydown', key)
   }, [])
+  // Each section below the first screen rises into place once, as it is scrolled to.
+  const page = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const root = page.current!
+    if (stillWanted()) return
+    const parts = [...root.querySelectorAll<HTMLElement>('.l-feature, .l-math, .l-small, .l-end')].filter(el => el.getBoundingClientRect().top > innerHeight)
+    parts.forEach(el => el.classList.add('l-later'))
+    const watch = new IntersectionObserver(seen => seen.forEach(e => { if (e.isIntersecting) { e.target.classList.add('l-seen'); watch.unobserve(e.target) } }), { rootMargin: '0px 0px -12% 0px' })
+    parts.forEach(el => watch.observe(el))
+    return () => watch.disconnect()
+  }, [])
   const open = <a className="l-btn primary" href={`#${LAB}`}>Open CP Lab <Icon name="chevron" size={16} /></a>
   return (
-    <div className="landing">
+    <div className="landing" ref={page}>
       <nav className="l-nav" aria-label="Heapstr">
         <div className="l-wrap">
           <button type="button" className="l-brand" onClick={() => top.current?.scrollIntoView({ behavior: 'smooth' })}><img src="/logo.svg" alt="" width={26} height={26} />Heapstr</button>
@@ -177,7 +274,7 @@ export function Landing({ items }: { items: Item[] | null }) {
             <span className="l-hint">or press <kbd>L</kbd>{count > 0 && <> · {count} {count === 1 ? 'thing' : 'things'} waiting in your lab</>}</span>
           </div>
         </div>
-        <div className="l-wrap l-hero-shot"><Shot wide name="solve" alt="A problem in Heapstr: a tree and an array on the whiteboard with notes, the C++ solution in two tabs with a timer, and the statement below" /></div>
+        <div className="l-wrap l-hero-shot"><figure className="l-shot wide"><Clip eager name="solve" size={[1920, 1147]} alt="A problem in Heapstr: a tree and an array on the whiteboard with notes, and the C++ solution beside it. Run passes both tests, then a stress test against the brute force finds no difference in 300 rounds" /></figure></div>
       </header>
 
       <section className="l-facts" aria-label="In numbers">
@@ -198,8 +295,9 @@ export function Landing({ items }: { items: Item[] | null }) {
                 <h2>{f.title}</h2>
                 <p>{f.text}</p>
                 {f.points && <ul>{f.points.map(p => <li key={p}><Icon name="check" size={16} />{p}</li>)}</ul>}
+                {f.toy}
               </div>
-              {f.shots ? <Carousel shots={f.shots} /> : <Shot name={f.shot!} alt={f.alt!} />}
+              {f.shots ? <Carousel shots={f.shots} label={f.kicker} /> : <Shot name={f.shot!} alt={f.alt!} />}
             </div>
           </section>
         ))}

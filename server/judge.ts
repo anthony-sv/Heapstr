@@ -104,6 +104,7 @@ export async function runTests(meta: Meta, slot: Slot, tests: Test[], emit: (e: 
   const ran: [Test, Verdict][] = []
   for (const t of tests) {
     if (stopped()) return
+    emit({ type: 'running', testId: t.id })
     // Run a little past the limit so a near miss shows its real time.
     const r = await program.run({ input: t.input, timeout: meta.timeLimit * 1.5 + 200, memoryMb: meta.memoryLimit })
     const result: RunResult = {
@@ -145,6 +146,7 @@ async function check(meta: Meta, slot: Slot, ran: [Test, Verdict][], emit: (e: R
   try {
     for (const [t] of todo) {
       if (stopped()) return
+      emit({ type: 'checking', testId: t.id })
       const found = readCheck(await c.run(t.input, ms), ms)
       if (found) emit({ type: 'check', testId: t.id, check: found })
     }

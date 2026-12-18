@@ -68,12 +68,13 @@ export type RunEvent =
   | { type: 'compile-error'; slot: Slot; log: string }
   | { type: 'result'; result: RunResult }
   | { type: 'warnings'; slot: Slot; log: string }
-  | { type: 'checking' }
+  | { type: 'running'; testId: string }
+  | { type: 'checking'; /** absent while the checked build compiles */ testId?: string }
   | { type: 'check'; testId: string; check: Check }
   | { type: 'error'; message: string }
   | { type: 'done' }
 export type StressEvent =
-  | Exclude<RunEvent, { type: 'result' | 'checking' | 'check' }>
+  | Exclude<RunEvent, { type: 'result' | 'running' | 'checking' | 'check' }>
   | { type: 'progress'; done: number; total: number; shrinking: boolean }
   | { type: 'failure'; input: string; expected: string; actual: string; verdict: Verdict; stderr: string; note?: string; foundAt: number }
   | { type: 'clean'; total: number }

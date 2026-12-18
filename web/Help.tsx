@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { Glide } from './Glide.tsx'
 import { api } from './api.ts'
 import { Editor } from './Editor.tsx'
 import { Icon } from './icons.tsx'
@@ -216,6 +217,7 @@ function Panel({ first, code, onClose }: { first: Tab; code?: string; onClose: (
     <dialog ref={dialog} className="help" aria-label="Help and settings" onClose={onClose} onClick={e => e.target === dialog.current && onClose()}>
       <header className="help-head">
         <div className="help-tabs" role="tablist">
+          <Glide on="button.on" line />
           <button role="tab" aria-selected={tab === 'keys'} className={tab === 'keys' ? 'on' : ''} onClick={() => setTab('keys')}><Icon name="keyboard" size={16} />Keyboard shortcuts</button>
           <button role="tab" aria-selected={tab === 'drawn'} className={tab === 'drawn' ? 'on' : ''} onClick={() => setTab('drawn')}><Icon name="braces" size={16} />What step-through draws</button>
           <button role="tab" aria-selected={tab === 'format'} className={tab === 'format' ? 'on' : ''} onClick={() => setTab('format')}><Icon name="rows" size={16} />Input format</button>
