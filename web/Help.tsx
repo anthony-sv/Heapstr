@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'reac
 import { api } from './api.ts'
 import { Editor } from './Editor.tsx'
 import { Icon } from './icons.tsx'
+import { FormatHelp } from './FormatHelp.tsx'
 import { DrawnHelp } from './learn/Drawn.tsx'
 import { ownTemplate, saveTemplate, useTemplates } from './templates.ts'
 import type { CompileSettings, Lang, Toolchain } from '../shared/types.ts'
@@ -13,7 +14,7 @@ const OPEN = 'heapstr-help'
 /** Opens the help from anywhere, such as the commands. */
 export const openHelp = (tab: Tab = 'keys', code?: string) => window.dispatchEvent(new CustomEvent(OPEN, { detail: { tab, code } }))
 
-type Tab = 'keys' | 'settings' | 'drawn'
+type Tab = 'keys' | 'settings' | 'drawn' | 'format'
 type Opened = { tab: Tab; /** the code being stepped through, for what its hints say */ code?: string }
 const MAC = /Mac|iPhone|iPad/.test(navigator.platform)
 const MOD = MAC ? '⌘' : 'Ctrl', ALT = MAC ? '⌥' : 'Alt'
@@ -210,11 +211,12 @@ function Panel({ first, code, onClose }: { first: Tab; code?: string; onClose: (
         <div className="help-tabs" role="tablist">
           <button role="tab" aria-selected={tab === 'keys'} className={tab === 'keys' ? 'on' : ''} onClick={() => setTab('keys')}><Icon name="keyboard" size={16} />Keyboard shortcuts</button>
           <button role="tab" aria-selected={tab === 'drawn'} className={tab === 'drawn' ? 'on' : ''} onClick={() => setTab('drawn')}><Icon name="braces" size={16} />What step-through draws</button>
+          <button role="tab" aria-selected={tab === 'format'} className={tab === 'format' ? 'on' : ''} onClick={() => setTab('format')}><Icon name="rows" size={16} />Input format</button>
           <button role="tab" aria-selected={tab === 'settings'} className={tab === 'settings' ? 'on' : ''} onClick={() => setTab('settings')}><Icon name="sliders" size={16} />Settings</button>
         </div>
         <button className="help-close" aria-label="Close" title="Close (Esc)" onClick={onClose}>×</button>
       </header>
-      {tab === 'drawn' ? <div className="help-body"><DrawnHelp code={code} /></div> : tab === 'keys' ? (
+      {tab === 'drawn' ? <div className="help-body"><DrawnHelp code={code} /></div> : tab === 'format' ? <div className="help-body"><FormatHelp /></div> : tab === 'keys' ? (
         <div className="help-body">
           <input className="help-find" value={q} onChange={e => setQ(e.target.value)} placeholder="Find a shortcut, such as undo or zoom" aria-label="Find a shortcut" spellCheck={false} />
           <div className="help-groups">

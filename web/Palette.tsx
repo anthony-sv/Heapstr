@@ -18,6 +18,7 @@ const THEMES: Action[] = [
   { group: 'Help', label: 'Keyboard shortcuts', icon: 'keyboard', hint: '?', run: () => openHelp('keys') },
   { group: 'Help', label: 'Settings', icon: 'sliders', run: () => openHelp('settings') },
   { group: 'Help', label: 'What step-through draws', icon: 'braces', run: () => openHelp('drawn') },
+  { group: 'Help', label: 'Input format and constraints', icon: 'rows', run: () => openHelp('format') },
 ]
 export const KIND_ICON: Record<Meta['kind'], IconName> = { problem: 'code', board: 'pen', lesson: 'lesson' }
 /** Ways out of what is open now: home, and everything else you have. */

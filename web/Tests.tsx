@@ -37,9 +37,9 @@ export function StressView({ s, custom, onShow, onSave, onClose }: { s: NonNulla
   )
 }
 
-export function Tests({ tests, results, selected, select, save, add, remove, show, fill, presets, onPreset, canFill, busy, custom, onCustom, onStep, onDebug, ownGenerator, onOwnGenerator, onMake, lead, summary, children }: {
+export function Tests({ tests, results, selected, select, save, add, remove, show, cases, fill, presets, onPreset, canFill, busy, custom, onCustom, onStep, onDebug, ownGenerator, onOwnGenerator, onMake, lead, summary, children }: {
   tests: Test[]; results: Record<string, RunResult>; selected: string | null; select: (id: string) => void; save: (t: Test) => void; add: () => void
-  remove: (id: string) => void; show: (t: Test, keep?: boolean) => void; fill: (t: Test) => void; presets: Preset[] | null; onPreset: (p: Preset) => void; canFill: boolean; busy: boolean; custom: boolean; onCustom: () => void
+  remove: (id: string) => void; show: (t: Test, keep?: boolean, at?: number) => void; /** how many test cases a test holds, when it has several */ cases: (t: Test) => number; fill: (t: Test) => void; presets: Preset[] | null; onPreset: (p: Preset) => void; canFill: boolean; busy: boolean; custom: boolean; onCustom: () => void
   /** runs a test with every check on; absent when the language or the computer can't */
   onDebug?: (t: Test) => void; /** steps through the solution on the board */ onStep?: (t: Test) => void; ownGenerator: boolean; onOwnGenerator: () => void; /** one test of this size from your generator */ onMake: (size: number) => void
   /** tabs shown before the tests, and what they display; without children the selected test is shown */
@@ -47,6 +47,8 @@ export function Tests({ tests, results, selected, select, save, add, remove, sho
 }) {
   const [menu, setMenu] = useState(false)
   const [size, setSize] = useState('10')
+  // Which test case Show on board draws, for each test.
+  const [at, setAt] = useState<Record<string, number>>({})
   const make = () => { const n = Number(size); if (n >= 1) { onMake(n); setMenu(false) } }
   const t = tests.find(x => x.id === selected) ?? tests[0]
   const r = t && results[t.id]
@@ -85,8 +87,17 @@ export function Tests({ tests, results, selected, select, save, add, remove, sho
             <span className="grow" />
             {r && r.verdict !== 'AC' && r.verdict !== 'JE' && onDebug && <button disabled={busy} title="Runs again with checks for bad indexes, overflow and memory errors" onClick={() => onDebug(t)}>Debug run</button>}
             {onStep && t.input.length <= 2000 && <button title="Watch your code run on this test, line by line, on the board" onClick={() => onStep(t)}>Step through</button>}
-            <button title="Draws this test in place of the last one" onClick={() => show(t)}>Show on board</button>
-            <button title="Keeps what is on the board and draws this test beside it" onClick={() => show(t, true)}>Add to board</button>
+            {(() => {
+              const n = cases(t), i = Math.min(at[t.id] ?? 0, Math.max(0, n - 1))
+              return <>
+                {n > 1 && <label className="case-pick" title="Which test case Show on board and Add to board draw">Case
+                  <input type="number" min={1} max={n} value={i + 1} aria-label={`Test case, 1 to ${n}`}
+                    onChange={e => { const v = Math.round(Number(e.target.value)); if (v >= 1 && v <= n) setAt({ ...at, [t.id]: v - 1 }) }} />
+                  <span className="quiet">of {n}</span></label>}
+                <button title="Draws this test in place of the last one" onClick={() => show(t, false, i)}>Show on board</button>
+                <button title="Keeps what is on the board and draws this test beside it" onClick={() => show(t, true, i)}>Add to board</button>
+              </>
+            })()}
             {!t.output.trim() && canFill && <button disabled={busy} onClick={() => fill(t)}>Answer from brute force</button>}
             <i className="row-gap" />
             <button className="danger-icon" aria-label={`Delete test ${tests.indexOf(t) + 1}`} title="Delete this test" onClick={() => remove(t.id)}><Icon name="trash" size={16} /></button>

@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { evalExpr, parseConstraints, rangeOf } from '../shared/constraints.ts'
-import { inferShape, parseShape, readInput, writeInput } from '../shared/shape.ts'
+import { charSet, describeShape, inferShape, parseShape, readInput, writeInput } from '../shared/shape.ts'
 import { generate, missingRanges, presets } from '../shared/generate.ts'
 import { analyze } from '../shared/analyze.ts'
 import { calc, factor } from '../shared/calc.ts'
@@ -43,6 +43,17 @@ test('shape inference', () => {
   assert.equal(inferShape(['5\n1 2\n1 3\n3 4\n3 5\n'], '1≤n≤10^5'), 'n\ntree n')
   assert.equal(inferShape(['3 4\n..#.\n#...\n....\n'], '1≤n,m≤50'), 'n m\ngrid g[n][m] #.')
   assert.equal(inferShape(['8 3\n3 2 4 5 1 1 5 3\n2 4\n5 6\n1 8\n'], '1≤n,q≤2*10^5\n1≤x_i≤10^9\n1≤a≤b≤n'), 'n q\nx[n]\nrows q: a b')
+})
+
+test('test cases with several lines each, blank lines between them, or a count named T', () => {
+  // Codeforces 1547C: a wrong first guess used to wander through later cases until the search gave up.
+  const pair = '5\n\n3 2 2\n2 0\n0 5\n\n4 3 2\n2 0 5\n0 6\n\n0 2 2\n1 0\n2 3\n\n5 4 4\n6 0 7 0\n0 8 0 9\n\n5 4 1\n8 7 8 0\n0\n'
+  assert.equal(inferShape([pair], '1 ≤ t ≤ 1000\n0 ≤ k ≤ 100, 1 ≤ n, m ≤ 100\n0 ≤ a_i ≤ 300\n0 ≤ b_j ≤ 300'), 'tests t:\nk n m\na[n]\nb[m]')
+  assert.equal(inferShape(['5\n2\n4\n6\n8\n10\n'], 'T (1 ≤ T ≤ 105)\nn (2 ≤ n ≤ 2 × 105)'), 'tests T:\nn')
+  // Imported with only the samples, as Competitive Companion sends them.
+  assert.equal(inferShape([pair], ''), 'tests t:\nn m k\na[m]\nb[k]')
+  assert.equal(inferShape(['5\n2\n4\n6\n8\n10\n'], ''), 'tests t:\nn')
+  assert.equal(inferShape(['5\n1 2 3 4 5\n'], ''), 'n\na[n]')
 })
 
 test('an edge list stays a graph when only other values have constraints', () => {
@@ -131,4 +142,34 @@ test('names like s_x are their own, not elements of s', async () => {
   const shape = inferShape(['5 0 0 1 1\nSESNW\n', '10 5 3 3 6\nNENSWESNEE\n'], c)
   assert.equal(shape, 't s_x s_y e_x e_y\nstr s[t] ENSW')
   assert.deepEqual(describeShape(parseShape(shape!)), ['t, s_x, s_y, e_x and e_y: numbers on one line', 's: a word of t characters, using E, N, S and W'])
+})
+
+test('even and odd in the constraints, and inputs that keep them', () => {
+  assert.deepEqual(parseConstraints('2 ≤ n ≤ 2·10^5, n is even').parity, [{ name: 'n', odd: false }])
+  assert.deepEqual(parseConstraints('Each line has an even positive integer n (2 ≤ n ≤ 2 × 105)').parity, [{ name: 'n', odd: false }])
+  assert.deepEqual(parseConstraints('1 ≤ a_i ≤ 9, all a_i are odd').parity, [{ name: 'a', odd: true }])
+  // A case to handle in the output, not a promise about the input.
+  assert.deepEqual(parseConstraints('1 ≤ n ≤ 100. If n is odd, print -1.').parity, [])
+  const basel = parseConstraints('1 ≤ T ≤ 10^5\nan even positive integer n (2 ≤ n ≤ 2 × 10^5)')
+  for (let seed = 1; seed <= 200; seed++) for (const size of ['small', 'max', 'min'] as const) {
+    const ns = generate(parseShape('tests T:\nn'), basel, { seed, size, cap: 7 }).trim().split('\n').slice(1).map(Number)
+    assert.ok(ns.every(n => n % 2 === 0 && n >= 2 && n <= 200000), `seed ${seed} ${size}: ${ns}`)
+  }
+  const odd = parseConstraints('1 ≤ n ≤ 10\n1 ≤ a_i ≤ 9, all a_i are odd')
+  for (let seed = 1; seed <= 100; seed++) for (const array of ['random', 'few', 'equal', 'zigzag', 'max', 'min'] as const) {
+    const a = generate(parseShape('n\na[n]'), odd, { seed, size: 'small', cap: 8, array }).trim().split('\n')[1]!.split(' ').map(Number)
+    assert.ok(a.every(v => v % 2 === 1), `seed ${seed} ${array}: ${a}`)
+  }
+})
+
+test('letters of a string or grid, as lists, ranges or a class', () => {
+  assert.equal(charSet('a-z'), 'abcdefghijklmnopqrstuvwxyz')
+  assert.equal(charSet('[a-c]'), 'abc')
+  assert.equal(charSet('a-cX-Z0-2'), 'abcXYZ012')
+  assert.equal(charSet('.#'), '.#')
+  assert.equal(charSet('-+'), '-+')
+  assert.equal(charSet('z-a'), 'z-a')
+  assert.deepEqual(describeShape(parseShape('n\nstr s[n] [a-c]')), ['n: a number on its own line', 's: a word of n characters, using a to c'])
+  const s = generate(parseShape('n\nstr s[n] 0-1'), parseConstraints('1 ≤ n ≤ 20'), { seed: 3, size: 'small', cap: 20 }).split('\n')[1]!
+  assert.match(s, /^[01]+$/)
 })

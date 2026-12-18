@@ -107,7 +107,9 @@ function genCase(
   const out: Case = {}
   const graphs = shape.items.filter(x => x.k === 'graph')
 
-  const bounds = (name: string, isSize: boolean): [bigint, bigint] => {
+  /** A range, and the parity its values must have when the constraints ask for one. */
+  type Bounds = [bigint, bigint, bigint?]
+  const bounds = (name: string, isSize: boolean): Bounds => {
     let [lo, hi] = rangeOf(c, name, env) ?? rangeOf(c, `|${name}|`, env) ?? (isSize ? [1n, 10n] : [1n, 1_000_000_000n])
     if (budget?.name === name) hi = min(hi, budget.hi)
     for (const ord of c.orders) {
@@ -123,10 +125,20 @@ function genCase(
         if (lo < -v) lo = min(hi, -v)
       }
     }
-    return [lo, max(lo, hi)]
+    const want = c.parity.find(p => p.name === name)
+    if (!want) return [lo, max(lo, hi)]
+    const par = want.odd ? 1n : 0n, odd = (v: bigint) => ((v % 2n) + 2n) % 2n
+    if (odd(lo) !== par) lo++
+    if (odd(hi) !== par) hi--
+    return lo <= hi ? [lo, hi, par] : [lo, lo, par]
   }
-  const value = ([lo, hi]: [bigint, bigint], isSize: boolean) =>
-    o.size === 'max' && isSize ? hi : o.size === 'min' && isSize ? lo : rng.big(lo, hi)
+  /** A random value in range, moved by one when it has the wrong parity; the ends already have the right one. */
+  const big = ([lo, hi, par]: Bounds) => {
+    const v = rng.big(lo, hi)
+    return par === undefined || ((v % 2n) + 2n) % 2n === par ? v : v + 1n <= hi ? v + 1n : v - 1n
+  }
+  const value = (b: Bounds, isSize: boolean) =>
+    o.size === 'max' && isSize ? b[1] : o.size === 'min' && isSize ? b[0] : big(b)
   const size = (e: string) => Number(max(0n, evalExpr(e, env)))
   const guard = (n: number) => {
     if (n > MAX_CELLS) throw new Error(`That would generate ${n.toLocaleString('en')} values. Check the constraints.`)
@@ -173,18 +185,21 @@ function genCase(
         const lo = rangeOf(c, big, env)?.[0] ?? 1n
         if (env[big]! <= lo) break
         env[big] = max(lo, min(env[big]! - 1n, (env[big]! * hi) / now))
+        const want = c.parity.find(q => q.name === big)
+        if (want && ((env[big]! % 2n) + 2n) % 2n !== (want.odd ? 1n : 0n) && env[big]! > lo) env[big]!--
       }
     } catch { /* refers to something outside this input */ }
   }
   for (const n of names) out[n] = { k: 'num', v: env[n]! }
 
   const style = o.array ?? 'random'
-  const series = (n: number, [lo, hi]: [bigint, bigint]): bigint[] => {
+  const series = (n: number, b: Bounds): bigint[] => {
+    const [lo, hi] = b
     const a: bigint[] = new Array(n)
-    const pool = [rng.big(lo, hi), rng.big(lo, hi), rng.big(lo, hi)]
+    const pool = [big(b), big(b), big(b)]
     for (let i = 0; i < n; i++) {
       a[i] = style === 'equal' ? pool[0]! : style === 'max' ? hi : style === 'min' ? lo :
-        style === 'few' ? pool[rng.int(0, 2)]! : style === 'zigzag' ? (i % 2 ? hi : lo) : rng.big(lo, hi)
+        style === 'few' ? pool[rng.int(0, 2)]! : style === 'zigzag' ? (i % 2 ? hi : lo) : big(b)
     }
     if (style === 'inc' || style === 'dec') {
       a.sort((x, y) => (x < y ? -1 : x > y ? 1 : 0))
@@ -246,7 +261,7 @@ function genCase(
       const b = it.fields.map(f => bounds(f, false))
       const rows: bigint[][] = []
       for (let i = guard(size(it.count)); i > 0; i--) {
-        let row = b.map(x => (style === 'max' ? x[1] : style === 'min' ? x[0] : rng.big(x[0], x[1])))
+        let row = b.map(x => (style === 'max' ? x[1] : style === 'min' ? x[0] : big(x)))
         for (let tries = 0; tries < 100; tries++) {
           let good = true
           for (const ord of c.orders) {
@@ -260,7 +275,7 @@ function genCase(
             if (x >= 0 && y >= 0 && row[x] === row[y]) good = false
           }
           if (good) break
-          row = b.map(x => rng.big(x[0], x[1]))
+          row = b.map(big)
         }
         rows.push(row)
       }
@@ -270,7 +285,7 @@ function genCase(
     case 'graph': {
       const n = guard(size(it.n)), m = guard(size(it.m))
       const w = it.weight ? bounds(it.weight, false) : null
-      const weigh = (e: [number, number]): Edge => (w ? [...e, style === 'max' ? w[1] : rng.big(w[0], w[1])] : e)
+      const weigh = (e: [number, number]): Edge => (w ? [...e, style === 'max' ? w[1] : big(w)] : e)
       const key = (u: number, v: number) => (it.directed || u < v ? u * (n + 1) + v : v * (n + 1) + u)
       let e: [number, number][] = []
       // A shaped base (path, star...) makes graphs harder than uniform random edges.

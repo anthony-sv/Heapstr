@@ -330,9 +330,11 @@ export function arrayFacts(a: ArrayObj): string[] {
   out.push(`inversions ${inv}`)
   return out
 }
-export const sortCells = (cells: string[]) => {
+/** Smallest first, or largest first when `down`. Numbers sort as numbers, anything else as text. */
+export const sortCells = (cells: string[], down = false) => {
   const v = ints(cells)
-  return v ? v.sort((a, b) => (a < b ? -1 : a > b ? 1 : 0)).map(String) : [...cells].sort()
+  const up = v ? v.sort((a, b) => (a < b ? -1 : a > b ? 1 : 0)).map(String) : [...cells].sort()
+  return down ? up.reverse() : up
 }
 export const prefixSums = (cells: string[]): string[] | null => {
   let s = 0n

@@ -3,6 +3,7 @@ import { analyze, fits, pretty } from '../shared/analyze.ts'
 import { parseConstraints } from '../shared/constraints.ts'
 import type { Constraints } from '../shared/constraints.ts'
 import { missingRanges } from '../shared/generate.ts'
+import { openHelp } from './Help.tsx'
 import { describeShape, inferShape, parseShape, readInput, SHAPE_HELP } from '../shared/shape.ts'
 import type { Shape } from '../shared/shape.ts'
 import type { Lang, Meta, Problem } from '../shared/types.ts'
@@ -92,11 +93,11 @@ export function Setup({ p, u, patch, setChecker, setInputs, onClose }: { p: Prob
         <div className="panel-col">
           <label htmlFor="cons">Constraints</label>
           <textarea id="cons" autoFocus spellCheck={false} value={p.constraints} onChange={e => setConstraints(e.target.value)} placeholder={'Paste from the statement, for example\n1 ≤ n ≤ 2·10^5\n1 ≤ a_i ≤ 10^9'} />
-          <div className="read">{u.c.ranges.map((r, i) => <code key={i}>{r.lo} {r.loStrict ? '<' : '≤'} {r.raw} {r.hiStrict ? '<' : '≤'} {r.hi}</code>)}{u.c.sums.map(s => <code key={s.name}>Σ{s.name} ≤ {s.hi}</code>)}</div>
+          <div className="read">{u.c.ranges.map((r, i) => <code key={i}>{r.lo} {r.loStrict ? '<' : '≤'} {r.raw} {r.hiStrict ? '<' : '≤'} {r.hi}</code>)}{u.c.sums.map(s => <code key={s.name}>Σ{s.name} ≤ {s.hi}</code>)}{u.c.parity.map(q => <code key={`par ${q.name}`}>{q.name} {q.odd ? 'odd' : 'even'}</code>)}</div>
           {u.c.notes.length > 0 && <p className="quiet">{u.c.notes.join('. ')}, because copying often loses the superscript.</p>}
         </div>
         <div className="panel-col">
-          <div className="row"><label htmlFor="shape">Input format</label><button className="link" aria-expanded={help} onClick={() => setHelp(!help)}>{help ? 'Hide syntax' : 'Syntax'}</button></div>
+          <div className="row"><label htmlFor="shape">Input format</label><button className="link" aria-expanded={help} onClick={() => setHelp(!help)}>{help ? 'Hide syntax' : 'Syntax'}</button><button className="link" title="Every line the format takes, and what the constraints can say" onClick={() => openHelp('format')}>Reference</button></div>
           <textarea id="shape" spellCheck={false} value={p.shape} onChange={e => patch({ shape: e.target.value })} placeholder={'n\na[n]'} />
           {u.shape && <ol className="reads" aria-label="The input format in words">{describeShape(u.shape).map((l, i) => <li key={i}>{l}</li>)}</ol>}
           {status && <p className={status.ok ? 'good' : 'caution'}>{status.text}</p>}

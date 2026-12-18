@@ -82,3 +82,10 @@ test('the partial eraser removes only what it passes over', () => {
   assert.equal(dropErased(cut).length, 2)
   assert.deepEqual(dropErased(rub(cut, [[0, 50], [230, 50]], 10)), [arr], 'nothing left to see')
 })
+
+test('a sorted copy, smallest or largest first', async () => {
+  const { sortCells } = await import('../web/board/model.ts')
+  assert.deepEqual(sortCells(['3', '-1', '10', '2']), ['-1', '2', '3', '10'])
+  assert.deepEqual(sortCells(['3', '-1', '10', '2'], true), ['10', '3', '2', '-1'])
+  assert.deepEqual(sortCells(['b', 'c', 'a'], true), ['c', 'b', 'a'])
+})

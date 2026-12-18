@@ -6,7 +6,7 @@ Competitive programming with the whiteboard, the editor and the judge in one win
 
 ![A problem in Heapstr: a tree and an array drawn on the whiteboard with notes, the C++ solution beside them, and the statement below](docs/solve.png)
 
-Paste a problem from Codeforces, AtCoder or CSES and Heapstr reads the statement, limits, constraints and samples. Any test can be put on the board, where it becomes an array, graph or grid that you can edit and draw over. **Show on board** replaces the last test you drew; **Add to board** keeps it and draws the next one beside it, each with its number above it.
+Paste a problem from Codeforces, AtCoder or CSES and Heapstr reads the statement, limits, constraints and samples. Any test can be put on the board, where it becomes an array, graph or grid that you can edit and draw over. **Show on board** replaces the last test you drew; **Add to board** keeps it and draws the next one beside it, each with its number above it. When a test holds several test cases, pick which one to draw beside those buttons.
 
 A problem can have several solutions, each in its own tab: copy the one you have to clean it up, try another idea, or write it in another language. Run and stress testing use the tab you are on. A timer at the top counts how long you spend, if you want it to. Every test shows its time and the most memory it used, and going over the memory limit counts as **Too much memory**.
 
@@ -52,7 +52,7 @@ A board doesn't need a problem. Use one to work out an idea or explain it to som
 
 ![A board about trading with a rest day: three states joined by labelled arrows, a highlighted price array, and a Python block that has been run](docs/board.png)
 
-Arrays can become segment trees or Fenwick trees that show which nodes a range uses. An array can also become a sorted set or multiset that shows where `lower_bound` and `upper_bound` land and which value is closest, with the red-black tree GCC would build from the same inserts and erases, or a hash set laid out bucket by bucket the way GCC's `unordered_set` builds it, which shows how inputs made to collide land in one bucket. There is also union-find, tries with suffix links, flow networks that find one path at a time, subsets of a bitmask, and a grid for points, lines and convex hulls.
+An array can make a copy of itself sorted either way, or its prefix sums. Arrays can become segment trees or Fenwick trees that show which nodes a range uses. An array can also become a sorted set or multiset that shows where `lower_bound` and `upper_bound` land and which value is closest, with the red-black tree GCC would build from the same inserts and erases, or a hash set laid out bucket by bucket the way GCC's `unordered_set` builds it, which shows how inputs made to collide land in one bucket. There is also union-find, tries with suffix links, flow networks that find one path at a time, subsets of a bitmask, and a grid for points, lines and convex hulls.
 
 The calculator (press **=**) does everyday and scientific sums with exact integers of any size, and has forms for the contest ones: modular powers and inverses, binomials, CRT, factors, discrete logs. Answers can go on the board.
 
@@ -158,7 +158,7 @@ a[n]
 graph n m w
 ```
 
-**Syntax**, next to that box, lists everything it understands.
+The constraints you paste shape the inputs Heapstr makes: ranges, `l ≤ r`, `u ≠ v`, limits such as `n·m ≤ 10^6` or the sum of n over all test cases, and `n is even`. Strings and grids take their letters as lists or ranges, such as `01` or `a-zA-Z`. [The input format](docs/input-format.md) lists everything it understands, and so does Help in the app.
 
 ## Your files
 

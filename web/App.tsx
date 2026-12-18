@@ -248,6 +248,15 @@ function Workspace({ id, tools, problems, notify, remove, converted }: OpenProps
 
   const saveBoard = useCallback((b: BoardData) => saver.queue('board', () => api('PUT', `${path}/board`, b), 600), [])
   const u = useMemo(() => understand(p?.constraints ?? '', p?.shape ?? ''), [p?.constraints, p?.shape])
+  /** How many test cases each test holds, for the case picker; 1 when it can't be read. */
+  const caseCounts = useMemo(() => {
+    const out = new Map<string, number>()
+    if (u.shape?.tests) for (const t of p?.tests ?? []) {
+      if (t.input.length > 2_000_000) continue
+      try { out.set(t.id, readInput(u.shape, t.input).length) } catch { /* doesn't match the format */ }
+    }
+    return out
+  }, [u.shape, p?.tests])
   const gens = useMemo(() => (u.shape ? presets(u.shape) : null), [u.shape])
 
   /** Set when the solution was saved elsewhere during a run, so the newest code always gets the last word. */
@@ -494,13 +503,15 @@ function Workspace({ id, tools, problems, notify, remove, converted }: OpenProps
     setView('statement')
     notify(got.length ? `Also filled in: ${got.join(', ')}.` : 'Statement saved.')
   }
-  const showInput = (input: string, how: { keep?: boolean; label?: string } = {}) => {
+  const showInput = (input: string, how: { keep?: boolean; label?: string; at?: number } = {}) => {
     if (!u.shape) { setSetup(true); return notify('Describe the input format first, so Heapstr knows what to draw.') }
     try {
-      const cases = readInput(u.shape, input)
-      if (!cases[0]) return
-      board.current?.show(cases[0], u.shape, how)
-      if (cases.length > 1) notify(`Showing case 1 of ${cases.length}.`)
+      const cases = readInput(u.shape, input), i = Math.min(how.at ?? 0, cases.length - 1)
+      if (!cases[i]) return
+      const label = how.label && cases.length > 1 ? `${how.label}, case ${i + 1}` : how.label
+      board.current?.show(cases[i], u.shape, { ...how, label })
+      // Tests pick their case beside the button; anything else says which one it drew.
+      if (cases.length > 1 && how.at === undefined) notify(`Showing case 1 of ${cases.length}.`)
     } catch (e) { notify(message(e)) }
   }
   const boardToTest = async () => {
@@ -645,7 +656,7 @@ function Workspace({ id, tools, problems, notify, remove, converted }: OpenProps
           <section className="bottom" aria-label="Statement and tests">
             <Divider label="Resize code and statement" share={share} normal={SHARE} box={right} resize={resize} />
             <Tests tests={p.tests} results={results} selected={selected} select={t => { setSelected(t); setView('test') }} save={saveTest} add={() => void newTest({ input: '', output: '' })} remove={t => void removeTest(t)}
-              show={(t, keep) => showInput(t.input, { keep, label: `Test ${p.tests.indexOf(t) + 1}` })} fill={t => void fill(t)} presets={gens} onPreset={g => void usePreset(g)} canFill={!!code('brute').trim()} busy={!!busy} custom={p.checker === 'custom'} onCustom={() => setChecker('custom')}
+              show={(t, keep, at) => showInput(t.input, { keep, at, label: `Test ${p.tests.indexOf(t) + 1}` })} cases={t => caseCounts.get(t.id) ?? 1} fill={t => void fill(t)} presets={gens} onPreset={g => void usePreset(g)} canFill={!!code('brute').trim()} busy={!!busy} custom={p.checker === 'custom'} onCustom={() => setChecker('custom')}
               onStep={canStep ? stepThrough : undefined} onDebug={debuggable && langFor(slot === 'brute' ? 'brute' : 'solution') === 'cpp' ? t => void debugRun(t) : undefined} ownGenerator={p.inputs === 'custom'} onOwnGenerator={() => setInputs('custom')} onMake={n => void makeTest(n)}
               lead={<>
                 <button className={`tab${pane === 'statement' ? ' on' : ''}`} aria-pressed={pane === 'statement'} onClick={() => setView('statement')}>Statement</button>

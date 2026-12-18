@@ -32,7 +32,7 @@ export const SHAPE_HELP: [string, string][] = [
   ['perm p[n]', 'permutation of 1..n'],
   ['a[n][m]', 'matrix of numbers'],
   ['grid g[n][m] .#', 'character grid using . and #'],
-  ['str s[n] ab', 'word of n characters, using only a and b'],
+  ['str s[n] a-z', 'word of n characters: a-z, ab, 01, a-zA-Z0-9...'],
   ['tree n', 'n−1 edges (add w for weights)'],
   ['graph n m', 'm edges; add connected, or w for weights'],
   ['digraph n m', 'm directed edges'],
@@ -41,6 +41,24 @@ export const SHAPE_HELP: [string, string][] = [
 ]
 
 const LOWER = 'abcdefghijklmnopqrstuvwxyz'
+
+/**
+ * The letters a string or grid may use, as written in the format: listed one by one ("ab", ".#"),
+ * as ranges ("a-z", "a-zA-Z0-9"), or as a regex-style class ("[a-c]"). A "-" at either end is itself.
+ */
+export function charSet(spec: string): string {
+  const s = /^\[.+\]$/.test(spec) ? spec.slice(1, -1) : spec
+  const kind = (ch: string) => (/[a-z]/.test(ch) ? 1 : /[A-Z]/.test(ch) ? 2 : /[0-9]/.test(ch) ? 3 : 0)
+  const out: string[] = []
+  for (let i = 0; i < s.length; i++) {
+    const a = s[i]!, b = s[i + 2]
+    if (s[i + 1] === '-' && b && kind(a) && kind(a) === kind(b) && a < b) {
+      for (let c = a.charCodeAt(0); c <= b.charCodeAt(0); c++) out.push(String.fromCharCode(c))
+      i += 2
+    } else out.push(a)
+  }
+  return [...new Set(out)].join('')
+}
 
 export function parseShape(text: string): Shape {
   const shape: Shape = { tests: null, items: [] }
@@ -65,9 +83,9 @@ export function parseShape(text: string): Shape {
         directed: m[1] === 'digraph', connected: tree || connected, weight: rest[tree ? 1 : 2] ?? null,
       })
     } else if ((m = /^grid\s+([A-Za-z]\w*)\[([^\]]+)\]\[([^\]]+)\]\s*(\S+)?$/.exec(line)))
-      shape.items.push({ k: 'grid', name: m[1]!, rows: m[2]!, cols: m[3]!, chars: m[4] ?? '.#' })
+      shape.items.push({ k: 'grid', name: m[1]!, rows: m[2]!, cols: m[3]!, chars: charSet(m[4] ?? '.#') })
     else if ((m = /^str\s+([A-Za-z]\w*)(?:\[([^\]]+)\])?\s*(\S+)?$/.exec(line)))
-      shape.items.push({ k: 'str', name: m[1]!, len: m[2] ?? null, chars: m[3] ?? LOWER })
+      shape.items.push({ k: 'str', name: m[1]!, len: m[2] ?? null, chars: charSet(m[3] ?? LOWER) })
     else if ((m = /^parents\s+([A-Za-z]\w*)\[([^\]]+)\]$/.exec(line)))
       shape.items.push({ k: 'parents', name: m[1]!, n: m[2]! })
     else if ((m = /^rows\s+([^:]+):\s*(.+)$/.exec(line)))
@@ -86,8 +104,15 @@ export function parseShape(text: string): Shape {
 function charsInWords(chars: string): string {
   if (chars === LOWER) return 'lowercase letters'
   if (chars === LOWER.toUpperCase()) return 'uppercase letters'
-  const list = [...chars].map(ch => (ch === ' ' ? 'space' : ch))
-  return list.length === 1 ? `only ${list[0]}` : `${list.slice(0, -1).join(', ')} and ${list.at(-1)}`
+  // Runs such as a…z read as "a to z".
+  const list: string[] = []
+  for (let i = 0; i < chars.length;) {
+    let j = i
+    while (j + 1 < chars.length && chars.charCodeAt(j + 1) === chars.charCodeAt(j) + 1) j++
+    if (j - i >= 2) { list.push(`${chars[i]} to ${chars[j]}`); i = j + 1 }
+    else list.push(chars[i++] === ' ' ? 'space' : chars[i - 1]!)
+  }
+  return list.length === 1 ? (list[0]!.includes(' to ') ? list[0]! : `only ${list[0]}`) : `${list.slice(0, -1).join(', ')} and ${list.at(-1)}`
 }
 const listed = (names: string[]) => (names.length === 1 ? names[0]! : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`)
 
@@ -234,10 +259,15 @@ export function inferShape(samples: string[], constraints: string | Constraints)
   let budget = 4000
 
   const search = (tests: string | null): string[] | null => {
+    // Each way of reading the input gets its own budget, so a failed one can't starve the next.
+    budget = 4000
+    // With test cases, the lines of the first case are tried one more at a time, so a wrong guess
+    // can't wander through later cases and use up the budget before the right one is tried.
+    let limit = lines.length
     const go = (pos: number, src: string[], vars: [string, number][], used: Set<string>): string[] | null => {
       if (budget-- < 0) return null
       if (src.length > (tests ? 1 : 0) && ok(src)) return src
-      if (pos >= lines.length || src.length > 7) return null
+      if (pos >= limit || src.length > 7) return null
       const line = lines[pos]!
       const pick = (pool: string[], fallback: string[]) => [...pool, ...fallback].find(n => !used.has(n)) ?? `x${used.size}`
       const step = (n: number, text: string, add: string[] = [], newVars: [string, number][] = []) =>
@@ -255,7 +285,7 @@ export function inferShape(samples: string[], constraints: string | Constraints)
           }
         }
         const chars = [...new Set(line[0]!)].sort().join('')
-        const set = /^[01]+$/.test(chars) ? '01' : /^[a-z]+$/.test(chars) ? (chars.length <= 2 ? chars : LOWER) : chars
+        const set = /^[01]+$/.test(chars) ? '01' : /^[a-z]+$/.test(chars) ? (chars.length <= 2 ? chars : 'a-z') : chars
         const s = pick([], ['s', 't', 'p'])
         for (const [v, n] of vars) if (n === w && (r = step(1, `str ${s}[${v}] ${set}`, [s]))) return r
         if ((r = step(1, `str ${s} ${set}`, [s]))) return r
@@ -302,11 +332,24 @@ export function inferShape(samples: string[], constraints: string | Constraints)
       }
       return null
     }
-    return tests ? go(1, [`tests ${tests}:`], [], new Set([tests])) : go(0, [], [], new Set())
+    if (!tests) return go(0, [], [], new Set())
+    for (limit = 2; limit <= Math.min(lines.length, 9); limit++) {
+      const r = go(1, [`tests ${tests}:`], [], new Set([tests]))
+      if (r || budget < 0) return r
+    }
+    return null
   }
 
-  const multi = lines[0]!.length === 1 && isInt(lines[0]![0]!) && (c.sums.length > 0 || plain[0] === 't')
-  const found = (multi ? search('t') : null) ?? search(null) ??
-    (!multi && lines[0]!.length === 1 ? search('t') : null)
+  // The count of test cases is usually t, sometimes T.
+  const count = plain.find(n => n === 't' || n === 'T') ?? 't'
+  const multi = lines[0]!.length === 1 && isInt(lines[0]![0]!) && (c.sums.length > 0 || plain[0] === count)
+  let found = multi ? search(count) : null
+  if (!found) {
+    const one = search(null)
+    // Without constraints to go by, a lone first number may count test cases or be a size. Both readings
+    // can fit, and the one with fewer lines is the real one: "tests t: n" rather than n, m and arrays of m-1.
+    const many = !multi && lines[0]!.length === 1 ? search(count) : null
+    found = many && (!one || many.length < one.length) ? many : one
+  }
   return found?.join('\n') ?? null
 }

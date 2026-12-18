@@ -12,6 +12,8 @@ export type Constraints = {
   products: { expr: string; hi: string }[]
   /** "sum of n over all test cases" */
   sums: { name: string; hi: string }[]
+  /** "n is even", "a_i are odd", "an even integer n" */
+  parity: { name: string; odd: boolean }[]
   notes: string[]
 }
 
@@ -154,7 +156,7 @@ export function evalExpr(text: string, env: Env = {}): bigint {
 type Term = { text: string; id: string | null }
 
 export function parseConstraints(text: string): Constraints {
-  const c: Constraints = { ranges: [], orders: [], distinct: [], products: [], sums: [], notes: [] }
+  const c: Constraints = { ranges: [], orders: [], distinct: [], products: [], sums: [], parity: [], notes: [] }
   const toks = tokenize(normalize(text), c.notes)
   c.notes = [...new Set(c.notes)]
 
@@ -217,6 +219,17 @@ export function parseConstraints(text: string): Constraints {
   for (const m of normalize(text).matchAll(sumRe)) {
     const t = tokenize(m[2]!, c.notes)
     c.sums.push({ name: m[1]!, hi: t.map(x => x.v).join('') })
+  }
+  const name = String.raw`([A-Za-z](?:_\{?\w+\}?|\w*))`
+  const parity = [
+    // "if n is odd, print -1" is a case to handle, not a promise about the input.
+    new RegExp(String.raw`(?<!\b(?:if|when|whether|unless)\s+)\b${name}\s+(?:is|are)\s+(?:always\s+|all\s+)?(even|odd)\b`, 'gi'),
+    new RegExp(String.raw`\b(even|odd)\s+(?:positive\s+|non-negative\s+|negative\s+)?(?:integers?|numbers?|values?)\s+${name}`, 'gi'),
+  ]
+  for (const [i, re] of parity.entries()) for (const m of text.matchAll(re)) {
+    const [id, word] = i === 0 ? [m[1]!, m[2]!] : [m[2]!, m[1]!]
+    const n = baseName(id)
+    if (!c.parity.some(x => x.name === n)) c.parity.push({ name: n, odd: word.toLowerCase() === 'odd' })
   }
   c.notes = [...new Set(c.notes)]
   return c

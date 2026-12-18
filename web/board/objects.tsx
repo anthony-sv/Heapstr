@@ -240,7 +240,8 @@ export function ObjectBar({ o, change, remove, add, write }: { o: Obj; change: (
       {sums && b('Prefix sums', () => derive(`pre_${o.name}`, sums))}
       {trie && b(o.str ? 'Suffix trie' : 'Trie', () => add(trie), o.str ? 'A trie of every suffix of this string' : 'A trie of these words')}
       {canTree(o) && b('Segment tree', () => add(treeFrom(o, o.y + (o.pointers.length ? 190 : 160))), 'A segment tree or Fenwick tree that follows this array')}
-      {b('Sorted copy', () => derive(`sorted_${o.name}`, sortCells(o.cells)))}
+      {b('Sorted copy', () => derive(`sorted_${o.name}`, sortCells(o.cells)), 'A copy sorted smallest first')}
+      {b('Sorted, largest first', () => derive(`desc_${o.name}`, sortCells(o.cells, true)), 'A copy sorted largest first, like sort with greater<>()')}
       {b('Sorted set', () => add(setFrom(o, false)), 'A std::set of these values: sorted, each once, with lower_bound and upper_bound')}
       {o.cells.length > 0 && numeric(o.cells) && b('Hash set', () => add(setFrom(o, true)), "GCC's unordered_set of these values: its buckets and chains")}
       {b(o.base === 0 ? 'Count from 1' : 'Count from 0', () => change({ ...o, base: o.base === 0 ? 1 : 0 }))}

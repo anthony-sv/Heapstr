@@ -350,6 +350,8 @@ input.weight { width: 64px; text-align: center; z-index: 3; }
 .var > span { color: var(--muted); }
 .var > span::after { content: ' ='; }
 input.varval { width: 90px; padding: 0 5px; }
+.case-pick { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); }
+.case-pick input { width: 64px; padding: 3px 6px; }
 .note { font-size: 18px; line-height: 26px; white-space: pre; padding: 2px 4px; }
 .note.md { white-space: normal; max-width: 620px; line-height: 1.5; }
 .md > :first-child { margin-top: 0; }
