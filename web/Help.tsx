@@ -124,7 +124,11 @@ function Compiler() {
   const [c, setC] = useState<CompileSettings | null>(null)
   const [extra, setExtra] = useState('')
   const [said, setSaid] = useState('')
-  useEffect(() => { api<CompileSettings>('GET', 'compile').then(x => { setC(x); setExtra(x.extra) }, () => setSaid("Couldn't read the compiler settings.")) }, [])
+  const [canCheck, setCanCheck] = useState<boolean | null>(null)
+  useEffect(() => {
+    api<CompileSettings>('GET', 'compile').then(x => { setC(x); setExtra(x.extra) }, () => setSaid("Couldn't read the compiler settings."))
+    api<{ available: boolean }>('GET', 'debug').then(d => setCanCheck(d.available), () => setCanCheck(false))
+  }, [])
   const change = async (p: Partial<CompileSettings>) => {
     try { const x = await api<CompileSettings>('PUT', 'compile', p); setC(x); setExtra(x.extra); setSaid(''); window.dispatchEvent(new Event(TOOLS_CHANGED)) } catch (e) { setSaid((e as Error).message) }
   }
@@ -135,7 +139,10 @@ function Compiler() {
         <div className="help-choice" role="radiogroup" aria-label="C++ standard">{(['17', '20', '23'] as const).map(v => <button key={v} role="radio" aria-checked={c.std === v} className={c.std === v ? 'on' : ''} onClick={() => void change({ std: v })}>C++{v}</button>)}</div>
       </div>
       <label className="help-check"><input type="checkbox" checked={c.local} onChange={e => void change({ local: e.target.checked })} /><span><b>Define <code>LOCAL</code></b><small>For <code>#ifdef LOCAL</code> debug output. Turn it off if your template opens files under LOCAL.</small></span></label>
-      <label className="help-check"><input type="checkbox" checked={c.warnings} onChange={e => void change({ warnings: e.target.checked })} /><span><b>Warnings</b><small><code>-Wall -Wextra</code>, shown when the code compiles with them.</small></span></label>
+      <label className="help-check"><input type="checkbox" checked={c.warnings} onChange={e => void change({ warnings: e.target.checked })} /><span><b>Warnings</b><small><code>-Wall -Wextra -Wshadow</code>. They show under Warnings when you run the tests.</small></span></label>
+      <label className="help-check"><input type="checkbox" checked={c.checks && canCheck !== false} disabled={canCheck === false} onChange={e => void change({ checks: e.target.checked })} /><span><b>Check every test for overflow and bad memory</b>
+        <small>{canCheck === false ? 'Needs GCC in WSL on Windows, or GCC on Linux or a Mac.'
+          : <>After the tests, each one runs again with <code>-fsanitize=address,undefined -D_GLIBCXX_DEBUG</code>. Times and verdicts come from the normal run.</>}</small></span></label>
       <form className="help-row" onSubmit={e => { e.preventDefault(); void change({ extra }) }}>
         <span>More flags</span>
         <input value={extra} spellCheck={false} placeholder="-fsanitize=undefined -D_GLIBCXX_DEBUG" aria-label="More flags for GCC" onChange={e => setExtra(e.target.value)} onBlur={() => { if (extra !== c.extra) void change({ extra }) }} />

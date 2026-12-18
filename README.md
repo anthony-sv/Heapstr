@@ -32,7 +32,7 @@ The inputs come from the constraints you pasted. You can also generate single te
 
 If a problem needs inputs with a special structure, write your own generator. It gets a seed and a size, and prints one input.
 
-When a C++ solution fails a test, **Debug run** tries it again with checks for bad indexes, overflow and memory errors, and takes you to the line. On Windows this needs GCC inside WSL. **Step through** plays your solution on a small test, line by line, with everything it holds drawn beside it.
+After the tests finish, a C++ solution runs every test again with `-fsanitize=address,undefined -D_GLIBCXX_DEBUG`. These checks catch overflow, bad indexes and memory errors, even on a test that printed the right answer. That test is marked **UB**, with the line and a button to go to it. Times and verdicts come from the normal `-O2` run, and compiler warnings appear under **Warnings**. On Windows the checks need GCC inside WSL, and you can turn them off in **Settings**. **Step through** plays your solution on a small test, line by line, with everything it holds drawn beside it.
 
 When a problem accepts several answers, write a small checker in any of the languages and Heapstr uses it to judge both tests and stress tests. Checkers made with `testlib.h` work too if you put a copy of it in `workspace/`.
 
@@ -42,7 +42,7 @@ When a problem accepts several answers, write a small checker in any of the lang
 
 Save your own next to them, or use **Add my folder** to list the code files you already keep somewhere. A snippet of statements, like fast input setup or a loop over test cases, goes where the cursor is instead; a line `// where: cursor` or `// where: top` at the top of a file says which, if the guess is wrong.
 
-**Settings** also has the C++ standard (17, 20 or 23), warnings, whether `LOCAL` is defined, extra GCC flags, and for the editor the font size, the indent width and Vim keys.
+**Settings** also has the C++ standard (17, 20 or 23), warnings (`-Wall -Wextra -Wshadow`), the checks, whether `LOCAL` is defined, extra GCC flags, and for the editor the font size, the indent width and Vim keys.
 
 New solutions start from your own starting code if you set one in **Settings**, or pick a whole program in the library and press **Use as my starting code**. C++ is compiled with `-O2` and, unless you turn it off, `LOCAL` defined, so `#ifdef LOCAL` debug output works; it goes to the error output and doesn't affect the verdict. They are ordinary files in [`library/`](library) and `workspace/_library/`, so they can be used without Heapstr too.
 

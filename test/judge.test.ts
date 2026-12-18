@@ -129,3 +129,36 @@ test('testlib.h is picked up from the workspace folder', { skip: !tools.some(t =
   const r = ev.find(e => e.type === 'result')
   assert.deepEqual(r?.type === 'result' && [r.result.verdict, r.result.note], ['WA', 'wrong answer from testlib'], JSON.stringify(ev))
 })
+
+test('each test runs again with checks, which find overflow and bad indexes the normal run gets away with', { skip: !tools.some(t => t.lang === 'cpp') }, async () => {
+  const { canDebug } = await import('../server/toolchains.ts')
+  const cpp = tools.find(t => t.id === 'wsl-gcc') ?? tools.find(t => t.lang === 'cpp')!
+  const meta = store.create({ name: 'checks', timeLimit: 1000, tests: [{ input: '2000000000\n', output: '-294967296\n' }, { input: '1\n', output: '2\n' }] })
+  store.patchMeta(meta.id, { toolchain: { solution: cpp.id } })
+  // The sum overflows int on the first test; the normal build wraps and prints what was expected.
+  store.writeCode(meta.id, 'solution', 'cpp', '#include <bits/stdc++.h>\nint main() {\n  int n; std::cin >> n;\n  int twice = n;\n  twice += n;\n  std::cout << twice << "\\n";\n}\n')
+  const events: RunEvent[] = []
+  await runTests(store.readMeta(meta.id), 'solution', store.readTests(meta.id), e => events.push(e), () => false)
+  const results = events.flatMap(e => (e.type === 'result' ? [e.result] : []))
+  assert.deepEqual(results.map(r => r.verdict), ['AC', 'AC'])
+  const checks = events.flatMap(e => (e.type === 'check' ? [e] : []))
+  if (!await canDebug()) return assert.equal(checks.length, 0)
+  assert.ok(events.some(e => e.type === 'checking'))
+  assert.equal(checks.length, 1, JSON.stringify(events.filter(e => e.type !== 'result')))
+  assert.equal(checks[0]!.testId, results[0]!.testId)
+  assert.equal(checks[0]!.check.found, true)
+  assert.equal(checks[0]!.check.line, 5)
+  assert.match(checks[0]!.check.title, /overflow/i)
+})
+
+test('warnings come with a program that compiles, and -Wshadow is one of them', { skip: !tools.some(t => t.lang === 'cpp' && t.id !== 'msvc') }, async () => {
+  const cpp = tools.find(t => t.id === 'wsl-gcc') ?? tools.find(t => t.id === 'gcc')!
+  const meta = store.create({ name: 'warnings', timeLimit: 1000, tests: [{ input: '3\n', output: '3\n' }] })
+  store.patchMeta(meta.id, { toolchain: { solution: cpp.id } })
+  store.writeCode(meta.id, 'solution', 'cpp', '#include <iostream>\nint main() {\n  int n; std::cin >> n;\n  { int n = 3; std::cout << n << "\\n"; }\n}\n')
+  const events: RunEvent[] = []
+  await runTests(store.readMeta(meta.id), 'solution', store.readTests(meta.id), e => events.push(e), () => false)
+  const w = events.find(e => e.type === 'warnings')
+  assert.ok(w && w.type === 'warnings' && /-Wshadow/.test(w.log), JSON.stringify(events))
+  assert.deepEqual(events.flatMap(e => (e.type === 'result' ? [e.result.verdict] : [])), ['AC'])
+})

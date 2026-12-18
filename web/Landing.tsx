@@ -60,7 +60,7 @@ const FEATURES: Feature[] = [
   {
     id: 'test', kicker: 'Test', title: 'Find the failing test before the judge does.',
     text: <>Stress testing runs your solution against a slow brute force on inputs built from the constraints. When they disagree, Heapstr shrinks the input to the smallest one that still fails, and puts it on the board so you can see why.</>,
-    points: ['Time and memory for every test, and a verdict when it uses too much', 'One-click tests: the largest case, a long path, a star, all values equal', 'Your own generator or checker, in any of the four languages; testlib.h works too', 'Debug run compiles C++ with sanitizers and takes you to the line'],
+    points: ['Time and memory for every test, and a verdict when it uses too much', 'One-click tests: the largest case, a long path, a star, all values equal', 'Your own generator or checker, in any of the four languages; testlib.h works too', 'C++ tests run again with sanitizers, which find overflow and bad indexes even when the answer is right'],
     shot: 'stress', alt: 'A stress test result: wrong answer on a single node worth 2, with the input, the expected answer and the output side by side',
   },
   {

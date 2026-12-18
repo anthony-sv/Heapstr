@@ -53,6 +53,7 @@ export function readCompile(): CompileSettings {
     std: c.std === '17' || c.std === '20' || c.std === '23' ? c.std : COMPILE_DEFAULTS.std,
     local: typeof c.local === 'boolean' ? c.local : COMPILE_DEFAULTS.local,
     warnings: typeof c.warnings === 'boolean' ? c.warnings : COMPILE_DEFAULTS.warnings,
+    checks: typeof c.checks === 'boolean' ? c.checks : COMPILE_DEFAULTS.checks,
     extra: typeof c.extra === 'string' ? c.extra.split(/\s+/).filter(f => FLAG.test(f)).join(' ') : '',
   }
 }

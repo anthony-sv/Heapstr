@@ -12,8 +12,8 @@ export type Solution = { slot: Slot; name: string }
 export type Timer = { ms: number; since?: number }
 export type Toolchain = { id: string; lang: Lang; label: string }
 /** How C++ is compiled. Extra flags are for GCC only. */
-export type CompileSettings = { std: '17' | '20' | '23'; /** define LOCAL, for debug output that only shows on your own computer */ local: boolean; warnings: boolean; extra: string }
-export const COMPILE_DEFAULTS: CompileSettings = { std: '23', local: true, warnings: true, extra: '' }
+export type CompileSettings = { std: '17' | '20' | '23'; /** define LOCAL, for debug output that only shows on your own computer */ local: boolean; warnings: boolean; /** run each test again with the sanitizers and the checked standard library */ checks: boolean; extra: string }
+export const COMPILE_DEFAULTS: CompileSettings = { std: '23', local: true, warnings: true, checks: true, extra: '' }
 export type Test = { id: string; input: string; output: string; note?: string }
 export type Meta = {
   id: string
@@ -56,7 +56,9 @@ export type Folder = { id: string; name: string; /** the folder it is in; at the
 export type Item = Meta & { updated: number; preview: Preview }
 export type Problem = Meta & { tests: Test[]; code: Record<Slot, Partial<Record<Lang, string>>>; board: unknown; statement: string; lesson: Lesson | null }
 export type Verdict = 'AC' | 'WA' | 'TLE' | 'MLE' | 'RE' | 'RAN' | /** the checker itself failed */ 'JE'
-export type RunResult = { testId: string; verdict: Verdict; ms: number; /** the most memory it used, when that could be measured */ kb?: number; output: string; stderr: string; exit: number | null; /** what a custom checker had to say */ note?: string }
+export type RunResult = { testId: string; verdict: Verdict; ms: number; /** the most memory it used, when that could be measured */ kb?: number; output: string; stderr: string; exit: number | null; /** what a custom checker had to say */ note?: string; /** what the run with checks found */ check?: Check }
+/** A run of a test with the sanitizers on. `found` is false when it was stopped before it could finish. */
+export type Check = { found: boolean; line: number | null; title: string; log: string }
 /** One run of a code block on the board. `error` can be a warning when ok is true. */
 export type ScratchResult = { ok: boolean; output: string; error: string; ms: number | null }
 /** What a C++ run with every check switched on had to say. */
@@ -65,10 +67,13 @@ export type RunEvent =
   | { type: 'compiling'; slot: Slot }
   | { type: 'compile-error'; slot: Slot; log: string }
   | { type: 'result'; result: RunResult }
+  | { type: 'warnings'; slot: Slot; log: string }
+  | { type: 'checking' }
+  | { type: 'check'; testId: string; check: Check }
   | { type: 'error'; message: string }
   | { type: 'done' }
 export type StressEvent =
-  | Exclude<RunEvent, { type: 'result' }>
+  | Exclude<RunEvent, { type: 'result' | 'checking' | 'check' }>
   | { type: 'progress'; done: number; total: number; shrinking: boolean }
   | { type: 'failure'; input: string; expected: string; actual: string; verdict: Verdict; stderr: string; note?: string; foundAt: number }
   | { type: 'clean'; total: number }

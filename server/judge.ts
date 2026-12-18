@@ -1,9 +1,11 @@
-import type { Meta, RunEvent, RunResult, ScratchResult, Slot, StressEvent, Test, Verdict } from '../shared/types.ts'
+import type { Check, Meta, RunEvent, RunResult, ScratchResult, Slot, StressEvent, Test, Verdict } from '../shared/types.ts'
 import { parseConstraints } from '../shared/constraints.ts'
 import { generate, Rng } from '../shared/generate.ts'
 import type { ArrayStyle, TreeStyle } from '../shared/generate.ts'
 import { parseShape } from '../shared/shape.ts'
-import { build, langOf } from './toolchains.ts'
+import { build, canDebug, checkedCpp, langOf } from './toolchains.ts'
+import { readReport } from './debug.ts'
+import { readCompile } from './library.ts'
 import type { Program } from './toolchains.ts'
 import type { ExecResult } from './exec.ts'
 import { readCode, ROOT, toolOf } from './store.ts'
@@ -86,7 +88,10 @@ async function prepare(meta: Meta, slot: Slot, emit: (e: RunEvent & StressEvent)
   }
   emit({ type: 'compiling', slot })
   const b = await build(tc, slot === 'checker' || slot === 'generator' ? withTestlib(source) : source)
-  if (b.ok) return b.program
+  if (b.ok) {
+    if (b.warnings) emit({ type: 'warnings', slot, log: b.warnings })
+    return b.program
+  }
   emit({ type: 'compile-error', slot, log: b.log })
   return null
 }
@@ -96,6 +101,7 @@ export async function runTests(meta: Meta, slot: Slot, tests: Test[], emit: (e: 
   if (!program) return
   const judge = await judgeFor(meta, emit)
   if (!judge) return
+  const ran: [Test, Verdict][] = []
   for (const t of tests) {
     if (stopped()) return
     // Run a little past the limit so a near miss shows its real time.
@@ -106,8 +112,43 @@ export async function runTests(meta: Meta, slot: Slot, tests: Test[], emit: (e: 
       output: r.stdout.length > PREVIEW ? r.stdout.slice(0, PREVIEW) + '\n… (cut)' : r.stdout,
     }
     emit({ type: 'result', result })
+    ran.push([t, result.verdict])
   }
+  // After every test has its verdict, so the checks never slow down the times you see.
+  if (readCompile().checks && await langOf(toolOf(meta, slot)) === 'cpp' && await canDebug()) await check(meta, slot, ran, emit, stopped)
   emit({ type: 'done' })
+}
+
+/** The checked build is several times slower, and the checked standard library more on some calls. */
+export const checkMs = (timeLimit: number) => Math.min(10_000, Math.max(3_000, timeLimit * 5))
+
+/** Reads what a run with checks says. Null when it found nothing and finished. */
+export function readCheck(r: ExecResult, ms: number): Check | null {
+  const log = r.stderr.trim().replace(/\/\S*\/(?=main\b)/g, '').slice(0, 20_000)
+  const found = readReport(r.stderr)
+  if (found) return { found: true, ...found, log }
+  if (r.timedOut) return { found: false, line: null, title: `Checks stopped after ${ms / 1000} s`, log }
+  return null
+}
+
+/** Runs each test again with the sanitizers and the checked standard library, and says what they found. */
+async function check(meta: Meta, slot: Slot, ran: [Test, Verdict][], emit: (e: RunEvent) => void, stopped: () => boolean) {
+  // Too slow already: with checks it would only run out of time.
+  const todo = ran.filter(([, v]) => v !== 'TLE' && v !== 'MLE')
+  const source = readCode(meta.id, slot, 'cpp')
+  if (!todo.length || !source) return
+  emit({ type: 'checking' })
+  const c = await checkedCpp(source).catch(() => null)
+  if (!c) return
+  if (!c.ok) return emit({ type: 'error', message: "The checks for overflow and bad memory didn't run: this code doesn't compile with -D_GLIBCXX_DEBUG and the sanitizers. You can turn them off in Settings, under C++ compiler." })
+  const ms = checkMs(meta.timeLimit)
+  try {
+    for (const [t] of todo) {
+      if (stopped()) return
+      const found = readCheck(await c.run(t.input, ms), ms)
+      if (found) emit({ type: 'check', testId: t.id, check: found })
+    }
+  } finally { c.close() }
 }
 
 const SCRATCH_MS = 10_000

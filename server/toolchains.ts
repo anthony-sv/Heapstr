@@ -12,7 +12,7 @@ import { readCompile } from './library.ts'
 /** `files` are written next to the program, and their names are passed to it as arguments. `args` are plain numbers passed instead. */
 type RunOptions = { input: string; timeout: number; memoryMb: number; files?: [name: string, text: string][]; args?: number[] }
 export type Program = { run(o: RunOptions): Promise<ExecResult> }
-export type Built = { ok: true; program: Program } | { ok: false; log: string }
+export type Built = { ok: true; program: Program; /** what the compiler warned about */ warnings?: string } | { ok: false; log: string }
 type Impl = Toolchain & { /** the compiler's name inside WSL */ gpp?: string; /** gets ready to record, in the background */ prepare?(header: string): void; /** `header` goes in front of a program that writes down its own steps. It's built for checks instead of speed. `plain` builds a tool of Heapstr's own, without your settings. */ build(source: string, dir: string, header?: string, plain?: boolean): Promise<Built> }
 
 const work = mkdtempSync(join(tmpdir(), 'heapstr-'))
@@ -45,8 +45,9 @@ const native = (cmd: string, args: (o: RunOptions) => string[], cwd: string): Pr
 /** C++ flags from the settings. `header` builds are for recording and checks, which bring their own. */
 const gccFlags = () => {
   const c = readCompile()
-  return [`-std=gnu++${c.std}`, '-O2', ...(c.local ? ['-DLOCAL'] : []), ...(c.warnings ? ['-Wall', '-Wextra'] : []), ...c.extra.split(' ').filter(Boolean)]
+  return [`-std=gnu++${c.std}`, '-O2', ...(c.local ? ['-DLOCAL'] : []), ...(c.warnings ? WARNINGS : []), ...c.extra.split(' ').filter(Boolean)]
 }
+export const WARNINGS = ['-Wall', '-Wextra', '-Wshadow']
 const localFlag = () => (readCompile().local ? ['-DLOCAL'] : [])
 
 // Memory is measured by a small program that starts yours and asks the system how much it used. See memrun.cpp.
@@ -61,6 +62,8 @@ const meterHere = () => (meter ??= (async () => {
   return b.ok ? join(dir, win ? 'main.exe' : 'main') : null
 })().catch(() => null))
 const fail = (r: ExecResult): Built => ({ ok: false, log: (r.timedOut ? 'The compiler took too long.\n' : '') + (r.stderr + r.stdout).trim() })
+/** Warnings only come with your own settings, so tools and recordings stay quiet. */
+const warned = (text: string, mine: boolean) => (mine && readCompile().warnings && text.trim() ? { warnings: text.trim().slice(0, 20_000) } : {})
 
 async function nativeGcc(): Promise<Impl | null> {
   const gpp = await which('g++')
@@ -73,7 +76,7 @@ async function nativeGcc(): Promise<Impl | null> {
       const exe = join(dir, win ? 'main.exe' : 'main')
       const flags = plain ? ['-O2'] : header ? [...(win ? RECORD.slice(0, -2) : RECORD), ...localFlag()] : gccFlags()
       const r = await exec(gpp, [...flags, ...(win ? ['-Wl,--stack,268435456'] : []), '-o', exe, 'main.cpp'], { cwd: dir, timeout: COMPILE_MS })
-      return r.exit === 0 ? { ok: true, program: plain ? { run: () => Promise.reject(new Error('A tool, not a program')) } : native(exe, () => [], dir) } : fail(r)
+      return r.exit === 0 ? { ok: true, program: plain ? { run: () => Promise.reject(new Error('A tool, not a program')) } : native(exe, () => [], dir), ...warned(r.stderr, !plain && !header) } : fail(r)
     },
   }
 }
@@ -105,7 +108,7 @@ async function wslGcc(): Promise<Impl | null> {
       const r = await wsl.run(id, `${gpp} ${flags} -fdiagnostics-color=never -o main main.cpp`, { timeout: COMPILE_MS, files: [['main.cpp', source]] })
       if (r.exit !== 0) return fail(r)
       const measured = await meter()
-      return { ok: true, program: { run: o => wsl.run(id, [...(measured ? ['../memrun/memrun', '.mem'] : []), './main', ...(o.files ?? []).map(f => f[0]), ...(o.args ?? []).map(Number)].join(' '), o) } }
+      return { ok: true, ...warned(r.stderr, !header), program: { run: o => wsl.run(id, [...(measured ? ['../memrun/memrun', '.mem'] : []), './main', ...(o.files ?? []).map(f => f[0]), ...(o.args ?? []).map(Number)].join(' '), o) } }
     },
   }
 }
@@ -113,35 +116,51 @@ async function wslGcc(): Promise<Impl | null> {
 /** The last two need libraries that GCC for Windows doesn't have. LOCAL comes from the settings, after these. */
 const RECORD = ['-std=gnu++23', '-O0', '-w', '-D_GLIBCXX_ASSERTIONS', '-ftrivial-auto-var-init=zero', '-fsanitize=undefined', '-fno-sanitize-recover=all']
 const inFront = (header: string | undefined, source: string) => (header ? `${header}\n#line 1 "main.cpp"\n${source}` : source)
-const CHECKED = ['-std=gnu++23', '-O1', '-g', '-fno-omit-frame-pointer', '-D_GLIBCXX_DEBUG', '-fsanitize=address,undefined', '-fno-sanitize-recover=undefined', '-fdiagnostics-color=never']
+/** The standard you set goes in front. */
+const CHECKED = ['-O1', '-g', '-fno-omit-frame-pointer', '-D_GLIBCXX_DEBUG', '-fsanitize=address,undefined', '-fno-sanitize-recover=undefined', '-fdiagnostics-color=never']
+export const checkedFlags = () => [`-std=gnu++${readCompile().std}`, ...CHECKED, ...localFlag()]
 const CHECKED_ENV = { ASAN_OPTIONS: 'handle_abort=1:detect_leaks=0:color=never', UBSAN_OPTIONS: 'print_stacktrace=1' }
 const DEBUG_MS = 20_000
 const onWsl = () => impls().then(l => l.find(t => t.id === 'wsl-gcc'))
 /** The sanitizers need GCC on Linux or a Mac, which on Windows means WSL. */
 export const canDebug = async () => (win ? !!(await onWsl()) : (await impls()).some(t => t.id === 'gcc'))
 
-/** Runs C++ with bounds, overflow and memory checks on. Far slower than a normal run, so nothing is judged. */
-export async function debugCpp(source: string, input: string): Promise<DebugResult> {
-  const bad = (r: ExecResult): DebugResult => ({ found: true, line: null, title: 'This version with extra checks did not compile', log: (r.stderr + r.stdout).trim() || 'The compiler took too long.' })
+/** A build with bounds, overflow and memory checks on, to run on as many inputs as you like. Far slower than a normal build. */
+export type Checked = { ok: true; run(input: string, ms: number): Promise<ExecResult>; close(): void } | { ok: false; log: string }
+/** Checked builds in WSL that compiled, so running every test again doesn't compile again. */
+const checkedInWsl = new Set<string>()
+
+export async function checkedCpp(source: string): Promise<Checked> {
+  const flags = checkedFlags()
+  const failed = (r: ExecResult): Checked => ({ ok: false, log: (r.stderr + r.stdout).trim() || 'The compiler took too long.' })
   if (win) {
     const gpp = (await onWsl())?.gpp
-    if (!gpp) throw new Error('Debug runs need GCC in WSL, and none was found.')
-    const id = 'debug-' + createHash('sha1').update(localFlag().join('') + source).digest('hex').slice(0, 16)
-    const c = await wsl.run(id, `${gpp} ${[...CHECKED, ...localFlag()].join(' ')} -o main main.cpp`, { timeout: COMPILE_MS, files: [['main.cpp', source]] })
-    if (c.exit !== 0) return bad(c)
+    if (!gpp) throw new Error('Checks need GCC in WSL, and none was found.')
+    const id = 'debug-' + createHash('sha1').update(flags.join(' ') + '\0' + source).digest('hex').slice(0, 16)
+    if (!checkedInWsl.has(id)) {
+      const c = await wsl.run(id, `${gpp} ${flags.join(' ')} -o main main.cpp`, { timeout: COMPILE_MS, files: [['main.cpp', source]] })
+      if (c.exit !== 0) return failed(c)
+      checkedInWsl.add(id)
+    }
     // The sanitizer can't start under the unlimited stack the shell has, nor under a memory limit.
     const vars = Object.entries(CHECKED_ENV).map(([k, v]) => `${k}=${v}`).join(' ')
-    return explainDebug(await wsl.run(id, `bash -c 'ulimit -Ss 262144; ${vars} exec ./main'`, { input, timeout: DEBUG_MS }), DEBUG_MS)
+    return { ok: true, close() { /* kept for the next run */ }, run: (input, ms) => wsl.run(id, `bash -c 'ulimit -Ss 262144; ${vars} exec ./main'`, { input, timeout: ms }) }
   }
   const gpp = await which('g++')
-  if (!gpp) throw new Error('Debug runs need GCC, and none was found.')
+  if (!gpp) throw new Error('Checks need GCC, and none was found.')
   const dir = mkdtempSync(join(work, 'debug-'))
-  try {
-    writeFileSync(join(dir, 'main.cpp'), source)
-    const c = await exec(gpp, [...CHECKED, ...localFlag(), '-o', 'main', 'main.cpp'], { cwd: dir, timeout: COMPILE_MS })
-    if (c.exit !== 0) return bad(c)
-    return explainDebug(await exec(join(dir, 'main'), [], { cwd: dir, input, timeout: DEBUG_MS, env: { ...process.env, ...CHECKED_ENV } }), DEBUG_MS)
-  } finally { rmSync(dir, { recursive: true, force: true }) }
+  writeFileSync(join(dir, 'main.cpp'), source)
+  const c = await exec(gpp, [...flags, '-o', 'main', 'main.cpp'], { cwd: dir, timeout: COMPILE_MS })
+  const close = () => rmSync(dir, { recursive: true, force: true })
+  if (c.exit !== 0) { close(); return failed(c) }
+  return { ok: true, close, run: (input, ms) => exec(join(dir, 'main'), [], { cwd: dir, input, timeout: ms, env: { ...process.env, ...CHECKED_ENV } }) }
+}
+
+/** Runs C++ with bounds, overflow and memory checks on, on one input. Nothing is judged. */
+export async function debugCpp(source: string, input: string): Promise<DebugResult> {
+  const c = await checkedCpp(source)
+  if (!c.ok) return { found: true, line: null, title: 'This version with extra checks did not compile', log: c.log }
+  try { return explainDebug(await c.run(input, DEBUG_MS), DEBUG_MS) } finally { c.close() }
 }
 
 /** Contest code includes <bits/stdc++.h>, which only GCC has, so Visual Studio gets an equivalent. */
@@ -175,7 +194,7 @@ async function msvc(): Promise<Impl | null> {
       const s = readCompile()
       const flags = plain ? ['/O2'] : [`/std:c++${s.std === '23' ? 'latest' : s.std}`, '/O2', ...(s.local ? ['/DLOCAL'] : []), s.warnings ? '/W3' : '/W0']
       const c = await exec(cl, ['/nologo', ...flags, '/EHsc', '/utf-8', '/I', include, '/Fe:main.exe', 'main.cpp', '/link', '/STACK:268435456'], { cwd: dir, env: e, timeout: COMPILE_MS })
-      if (c.exit === 0) return { ok: true, program: plain ? { run: () => Promise.reject(new Error('A tool, not a program')) } : native(join(dir, 'main.exe'), () => [], dir) }
+      if (c.exit === 0) return { ok: true, program: plain ? { run: () => Promise.reject(new Error('A tool, not a program')) } : native(join(dir, 'main.exe'), () => [], dir), ...warned(c.stdout.split(/\r?\n/).filter(l => /warning C\d+/.test(l)).join('\n'), !plain) }
       return fail(c)
     },
   }

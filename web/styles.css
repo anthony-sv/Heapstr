@@ -232,7 +232,8 @@ kbd { font: 11px var(--ui); color: var(--muted); border: 1px solid var(--line); 
 .tab.on { background: var(--raised); color: var(--text); }
 .tab i { font-style: normal; font-size: 12px; font-weight: 600; }
 .tab[data-v='AC'] i { color: var(--good); }
-.tab[data-v='WA'] i, .tab[data-v='TLE'] i, .tab[data-v='RE'] i, .tab[data-v='JE'] i { color: var(--bad); }
+.tab[data-v='WA'] i, .tab[data-v='TLE'] i, .tab[data-v='RE'] i, .tab[data-v='JE'] i, .tab[data-v='UB'] i { color: var(--bad); }
+.tab[data-v='warn'] { color: var(--amber); }
 .tabs select { padding: 4px 8px; max-width: 220px; }
 
 .bottom { position: relative; min-width: 0; min-height: 0; border-top: 1px solid var(--line); }
@@ -246,6 +247,11 @@ kbd { font: 11px var(--ui); color: var(--muted); border: 1px solid var(--line); 
 .pane > * { flex-shrink: 0; }
 .detail, .stress, .log { padding: 6px 14px 14px; display: flex; flex-direction: column; gap: 10px; }
 .stress, .log { padding-top: 12px; }
+.check { margin: 0; font-size: 13px; }
+details.check { border: 1px solid var(--line); border-radius: 8px; }
+.check summary { display: flex; align-items: center; gap: 10px; padding: 6px 10px; cursor: pointer; }
+.check summary strong { flex: 1; }
+.check pre { margin: 0; padding: 8px 10px; border-top: 1px solid var(--line); max-height: 220px; overflow: auto; font-size: 12px; }
 .io { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; }
 .field { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .field > span { color: var(--muted); font-size: 12.5px; }

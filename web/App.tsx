@@ -54,6 +54,8 @@ function inBody(program: string, lang: Lang): NonNullable<Caret> {
 }
 /** A brute force is a solution too, so it starts with your starting code. */
 const starter = (s: Slot): Record<Lang, string> => (isSolution(s) || s === 'brute' ? templates() : s === 'checker' ? CHECKERS : GENERATORS)
+/** Passed, with nothing found by the checks either. */
+const passes = (r?: RunResult) => r?.verdict === 'AC' && !r.check?.found
 const FIRST: Solution[] = [{ slot: 'solution', name: 'Solution' }]
 /** Code saved in another editor, as the server reports it. */
 type CodeSaved = { id: string; slot: Slot; lang: Lang }
@@ -158,7 +160,7 @@ function Workspace({ id, tools, problems, notify, remove, converted }: OpenProps
   /** the solution Run and stress testing use: the last solution tab you were on */
   const [current, setCurrent] = useState<Slot>('solution')
   const setSlot = (s: Slot) => { setSlotRaw(s); if (isSolution(s)) setCurrent(s) }
-  const [view, setView] = useState<'statement' | 'test' | 'result'>('test')
+  const [view, setView] = useState<'statement' | 'test' | 'result' | 'warnings'>('test')
   const [linking, setLinking] = useState(false)
   const [share, setShare] = useState(() => savedShare('split', SHARE))
   const [boardShare, setBoardShare] = useState(() => savedShare('split-board', BOARD_SHARE))
@@ -169,6 +171,8 @@ function Workspace({ id, tools, problems, notify, remove, converted }: OpenProps
   const [ranWith, setRanWith] = useState<Slot>('solution')
   const [selected, setSelected] = useState<string | null>(null)
   const [busy, setBusy] = useState<string | null>(null)
+  /** what the compiler warned about in the last run */
+  const [warnings, setWarnings] = useState<{ slot: Slot; text: string } | null>(null)
   const [log, setLog] = useState<{ title: string; text: string; /** nothing is wrong */ fine?: boolean } | null>(null)
   const [stressing, setStressing] = useState<StressState>(null)
   const [setup, setSetup] = useState(false)
@@ -267,7 +271,7 @@ function Workspace({ id, tools, problems, notify, remove, converted }: OpenProps
     if (!q.tests.length) return notify('Add a test first.')
     // Running it at all means you have started; Solved stays your call, since passing here isn't the judge.
     if (!q.status && isSolution(which)) patch({ status: 'trying' })
-    setBusy('Compiling'); setLog(null); setResults({}); setStressing(null); setView('test'); setJump(null)
+    setBusy('Compiling'); setLog(null); setWarnings(null); setResults({}); setStressing(null); setView('test'); setJump(null)
     setRanWith(which === 'brute' ? 'brute' : isSolution(which) ? which : current)
     const ctl = (abort.current = new AbortController())
     let firstBad: string | null = null
@@ -280,6 +284,13 @@ function Workspace({ id, tools, problems, notify, remove, converted }: OpenProps
           setBusy('Running')
           setResults(r => ({ ...r, [e.result.testId]: e.result }))
           if (!firstBad && e.result.verdict !== 'AC' && e.result.verdict !== 'RAN') { firstBad = e.result.testId; setSelected(firstBad) }
+        }
+        else if (e.type === 'warnings') setWarnings({ slot: e.slot, text: e.log })
+        else if (e.type === 'checking') setBusy('Checking')
+        else if (e.type === 'check') {
+          const { testId, check } = e
+          setResults(r => (r[testId] ? { ...r, [testId]: { ...r[testId], check } } : r))
+          if (!firstBad && check.found) { firstBad = testId; setSelected(testId) }
         }
       }, ctl.signal)
     } catch (e) { if (!ctl.signal.aborted) notify(message(e)) } finally { setBusy(null) }
@@ -339,7 +350,7 @@ function Workspace({ id, tools, problems, notify, remove, converted }: OpenProps
   }, [])
 
   // Shows the result in the tab too, for when you work in another window.
-  const done = p ? p.tests.filter(t => results[t.id]?.verdict === 'AC').length : 0
+  const done = p ? p.tests.filter(t => passes(results[t.id])).length : 0
   const known = p ? p.tests.filter(t => t.output.trim()).length : 0
   const score = !busy && known && Object.keys(results).length ? `${done}/${known} passed · ` : ''
   useEffect(() => { if (p) document.title = `${score}${p.name || 'Untitled'} · Heapstr` }, [score, p?.name])
@@ -602,11 +613,11 @@ function Workspace({ id, tools, problems, notify, remove, converted }: OpenProps
     ...snippets.filter(s => s.lang === lang && !isWhole(s)).map((s): Action => ({ group: 'Insert a snippet', icon: 'code', label: s.title, run: () => insertSnippet(s, snippets) })),
     ...openActions(problems, id),
   ]
-  const passed = p.tests.filter(t => results[t.id]?.verdict === 'AC').length
+  const passed = p.tests.filter(t => passes(results[t.id])).length
   const ran = Object.keys(results).length
   const finished = Object.values(results), kbs = finished.flatMap(r => (r.kb === undefined ? [] : [r.kb]))
   const peak = finished.length ? `${Math.max(...finished.map(r => r.ms))} ms${kbs.length ? `, ${mb(Math.max(...kbs))}` : ''}` : ''
-  const pane = view === 'result' && !log && !stressing ? 'test' : view
+  const pane = (view === 'result' && !log && !stressing) || (view === 'warnings' && !warnings) ? 'test' : view
   const resize = (v: number) => { const s = Math.min(0.85, Math.max(0.15, v)); setShare(s); localStorage.setItem('split', s.toFixed(3)) }
   const resizeBoard = (v: number) => {
     const w = split.current!.clientWidth, s = Math.min(0.85, 1 - LEAST.code / w, Math.max(0.15, LEAST.board / w, v))
@@ -657,14 +668,16 @@ function Workspace({ id, tools, problems, notify, remove, converted }: OpenProps
             <Divider label="Resize code and statement" share={share} normal={SHARE} box={right} resize={resize} />
             <Tests tests={p.tests} results={results} selected={selected} select={t => { setSelected(t); setView('test') }} save={saveTest} add={() => void newTest({ input: '', output: '' })} remove={t => void removeTest(t)}
               show={(t, keep, at) => showInput(t.input, { keep, at, label: `Test ${p.tests.indexOf(t) + 1}` })} cases={t => caseCounts.get(t.id) ?? 1} fill={t => void fill(t)} presets={gens} onPreset={g => void usePreset(g)} canFill={!!code('brute').trim()} busy={!!busy} custom={p.checker === 'custom'} onCustom={() => setChecker('custom')}
-              onStep={canStep ? stepThrough : undefined} onDebug={debuggable && langFor(slot === 'brute' ? 'brute' : 'solution') === 'cpp' ? t => void debugRun(t) : undefined} ownGenerator={p.inputs === 'custom'} onOwnGenerator={() => setInputs('custom')} onMake={n => void makeTest(n)}
+              onStep={canStep ? stepThrough : undefined} onDebug={debuggable && langFor(slot === 'brute' ? 'brute' : 'solution') === 'cpp' ? t => void debugRun(t) : undefined} onLine={line => { setSlot(ranWith); setJump({ line, slot: ranWith }) }} ownGenerator={p.inputs === 'custom'} onOwnGenerator={() => setInputs('custom')} onMake={n => void makeTest(n)}
               lead={<>
                 <button className={`tab${pane === 'statement' ? ' on' : ''}`} aria-pressed={pane === 'statement'} onClick={() => setView('statement')}>Statement</button>
+                {warnings && <button className={`tab${pane === 'warnings' ? ' on' : ''}`} aria-pressed={pane === 'warnings'} data-v="warn" onClick={() => setView('warnings')}>Warnings</button>}
                 {(log || stressing) && <button className={`tab${pane === 'result' ? ' on' : ''}`} aria-pressed={pane === 'result'} onClick={() => setView('result')}>{log ? (log.fine ? 'Debug run' : 'Error') : 'Stress test'}</button>}
               </>}
               summary={ran > 0 && <span className="quiet" role="status">{solutions(p).length > 1 && `${nameOf(ranWith)}: `}{passed} of {p.tests.filter(t => t.output.trim()).length} passed{peak && <span title="The slowest test, and the most memory any test used"> · {peak}</span>}</span>}>
               {pane === 'statement' ? <StatementView text={p.statement} onPaste={(h, t) => void pasteStatement(h, t)} />
                 : pane === 'result' && log ? <div className="log"><div className="row"><strong className={log.fine ? 'good' : 'bad'}>{log.title}</strong><span className="grow" /><button onClick={() => { setLog(null); setView('test') }}>Close</button></div><pre>{log.text}</pre></div>
+                : pane === 'warnings' && warnings ? <div className="log"><div className="row"><strong>{nameOf(warnings.slot)} compiles, with warnings</strong><span className="grow" /><button onClick={() => { setWarnings(null); setView('test') }}>Close</button></div><pre>{warnings.text}</pre></div>
                 : pane === 'result' && stressing ? <StressView s={stressing} custom={p.checker === 'custom'} onClose={() => { setStressing(null); setView('test') }} onShow={() => showInput(stressing.failure!.input, { label: 'Failing input' })}
                   onSave={() => { const f = stressing.failure!; setStressing(null); void newTest({ input: f.input, output: f.expected, note: 'From stress testing' }) }} />
                 : null}

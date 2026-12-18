@@ -27,8 +27,9 @@ test('your own starting code is kept per language, and can go back to Heapstr\'s
 })
 
 test('compiler settings keep to safe flags', () => {
-  assert.deepEqual(readCompile(), { std: '23', local: true, warnings: true, extra: '' })
-  assert.deepEqual(setCompile({ std: '17', local: false }), { std: '17', local: false, warnings: true, extra: '' })
+  assert.deepEqual(readCompile(), { std: '23', local: true, warnings: true, checks: true, extra: '' })
+  assert.deepEqual(setCompile({ std: '17', local: false }), { std: '17', local: false, warnings: true, checks: true, extra: '' })
+  assert.equal(setCompile({ checks: false }).checks, false)
   assert.equal(setCompile({ extra: '-fsanitize=undefined  -D_GLIBCXX_DEBUG -O3' }).extra, '-fsanitize=undefined -D_GLIBCXX_DEBUG -O3')
   for (const bad of ['-o /tmp/x', '; rm -rf ~', '-D$(id)', '--output=x', 'main.cpp', '-fplugin=evil.so', "-D'x'"]) assert.throws(() => setCompile({ extra: bad }), bad)
   assert.throws(() => setCompile({ std: '98' as never }))
