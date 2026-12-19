@@ -13,7 +13,12 @@ export type Val =
 export type RbShape = { root: number; l: number[]; r: number[]; red: string }
 export type Vars = Record<string, Val>
 /** What every variable held just before a line ran. Line 0 marks the end of the program. */
-export type TraceStep = { line: number; vars: Vars; stack: string[]; out: number }
+export type TraceStep = {
+  line: number; vars: Vars; stack: string[]; out: number
+  /** the loop on this line runs on from here without being recorded */ fold?: boolean
+  /** that loop is over: how many rounds ran unrecorded, null for a loop on one line. The variables are as it left them. */ ran?: number | null
+  /** ...or its last round is about to begin, and is recorded */ last?: boolean
+}
 export type Trace = {
   pointers: [list: string, index: string, axis: number][]
   steps: TraceStep[]
@@ -24,6 +29,8 @@ export type Trace = {
   reads: number[]
   /** what the code's heapstr: comments say */
   hints?: Hints
+  /** recorded again with each loop cut short after this many rounds, as the whole run didn't fit */
+  folded?: number
 }
 
 /** Words for one step, kept by line and visit ("7#2") so they survive a change of input. */
@@ -40,9 +47,32 @@ export type Page = BoardPage | RunPage
 export type Lesson = { pages: Page[]; about?: string }
 
 /** One step to show: a line, with the variables before and after it ran. */
-export type Frame = { key: string; line: number; before: Vars; after: Vars; changed: Record<string, number[] | true>; stack: string[]; out: number }
+export type Frame = {
+  key: string; line: number; before: Vars; after: Vars; changed: Record<string, number[] | true>; stack: string[]; out: number
+  /** the rest of a long loop, run in one go: how many rounds, when that is known */ ran?: number | null
+  /** the loop's last round follows, recorded */ last?: boolean
+}
+
+/** When a whole run doesn't fit in a recording, it is recorded again with each loop shown for this many rounds, and the rest of it run in one go. */
+export const FOLD = 10
+/** How long that second recording may run. An endless loop never ends cut short either: the first recording shows it. */
+export const FOLD_MS = 6000
+
+/** How many rounds each loop that was cut short ran unrecorded, in the order they came: what the recorders need to record the last round of each. */
+export const cutRounds = (t: Trace): (number | null)[] => t.steps.filter(s => s.ran !== undefined).map(s => s.ran!)
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
+
+/**
+ * When a container grows or shrinks, the places that hold something new: the end after a push,
+ * nothing after a pop, and only the new value after an insert into a set, so the others stay calm.
+ */
+function arrived(was: unknown[], now: unknown[]): number[] {
+  const key = (x: unknown) => JSON.stringify(x)
+  const left = new Map<string, number>()
+  for (const x of was) left.set(key(x), (left.get(key(x)) ?? 0) + 1)
+  return now.flatMap((x, i) => { const n = left.get(key(x)) ?? 0; if (n) { left.set(key(x), n - 1); return [] } return [i] })
+}
 
 /** Names that changed, with the positions that did where that makes sense. */
 export function diff(a: Vars, b: Vars): Frame['changed'] {
@@ -52,7 +82,7 @@ export function diff(a: Vars, b: Vars): Frame['changed'] {
     if (same(was, v)) continue
     if (was && v.t !== 'big' && v.t !== 'scalar' && was.t === v.t && was.v.length === v.v.length)
       out[k] = v.v.flatMap((x, i) => (same(x, (was.v as unknown[])[i]) ? [] : [i]))
-    else if (was && v.t === 'queue' && was.t === 'queue' && v.v.length > was.v.length) out[k] = v.v.map((_, i) => i).slice(was.v.length)
+    else if (was && v.t !== 'big' && v.t !== 'scalar' && was.t === v.t) out[k] = arrived(was.v as unknown[], v.v as unknown[])
     else out[k] = true
   }
   return out
@@ -91,7 +121,11 @@ export function toFrames(t: Trace, show: RunPage['show'], notes: Record<string, 
   const first = startOf(t)
   const visits = new Map<number, number>()
   const out: Frame[] = []
+  // The last round of a loop that was cut short is shown whole, up to the loop's check: it is there to be looked at.
+  let whole: number | null = null
   t.steps.forEach((s, i) => {
+    // The end of a loop that was cut short belongs to the step where that began.
+    if (s.ran !== undefined) { whole = s.last ? s.line : null; return }
     if (!s.line) return
     const n = (visits.get(s.line) ?? 0) + 1
     visits.set(s.line, n)
@@ -99,8 +133,11 @@ export function toFrames(t: Trace, show: RunPage['show'], notes: Record<string, 
     if (i < first) return
     const after = next?.vars ?? s.vars
     const f: Frame = { key: `${s.line}#${n}`, line: s.line, before: s.vars, after, changed: diff(s.vars, after), stack: next?.stack ?? s.stack, out: next?.out ?? t.out.length }
+    if (s.fold) { f.ran = next?.ran ?? null; if (next?.last) f.last = true }
     const note = notes[f.key]
-    if (show === 'all' || Object.keys(f.changed).length || f.out > s.out || note?.say || note?.ask || f.stack.length !== s.stack.length) out.push(f)
+    const last = whole !== null
+    if (s.line === whole) whole = null
+    if (show === 'all' || s.fold || last || Object.keys(f.changed).length || f.out > s.out || note?.say || note?.ask || f.stack.length !== s.stack.length) out.push(f)
   })
   return out
 }

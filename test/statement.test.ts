@@ -123,3 +123,14 @@ test('numbered lists keep their numbers and their nested bullets', () => {
   assert.equal(tops[1]!.getAttribute('start'), '3')
   assert.match(s.body, /\n\nGoal\./)
 })
+
+test('a statement copied from a PDF: "Problem B" over its name, and samples without an Examples heading', () => {
+  const s = read('', 'Problem B\nBasel Problem\nTime limit: 1 second\nFind the sum.\n\nInput\nOne integer n (1 ≤ n ≤ 105).\n\nOutput\nOne number.\n\nInput example 1\n2\nOutput example 1\n1.25\nInput example 2\n1\nOutput example 2\n1\n')
+  assert.equal(s.name, 'B. Basel Problem')
+  assert.equal(s.timeLimit, 1000)
+  assert.deepEqual(s.tests, [{ input: '2\n', output: '1.25\n' }, { input: '1\n', output: '1\n' }])
+  assert.deepEqual(R(s.constraints, 'n'), [1n, 100000n])
+  const es = read('', 'Problema C\nCaminos\nEntrada\nUn entero n.\nSalida\nUn entero.\nEjemplo de entrada 1\n4\nEjemplo de salida 1\n10\n')
+  assert.equal(es.name, 'C. Caminos')
+  assert.deepEqual(es.tests, [{ input: '4\n', output: '10\n' }])
+})

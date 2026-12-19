@@ -49,6 +49,18 @@ export function DrawnHelp({ code }: { code?: string }) {
       <p className="drawn-also">Heaps also take <code>heap</code> and <code>max-heap</code>. Bits take a count or none.</p>
       <p className="drawn-also">A union-find array that never joins anything to 0, and has one more place than <code>n</code>, is taken to count from 1, and place 0 is left out.</p>
       <p className="drawn-also">The steps that only read the input are skipped. A loop that reads a query and answers it is shown from the first query.</p>
+      <h3>Long runs</h3>
+      <p className="drawn-also">
+        A recording holds 3,000 steps. When a run needs more, such as a factorial table up to 10⁶ before the real work, it is recorded again with
+        each loop shown for its first 10 rounds and its last round. The rounds in between run in one step that says how many there were.
+        A loop written on one line gets no count and no last round, since its steps don't show where each round begins. A loop inside the last round
+        of another can be cut short too, and then shows no last round of its own.
+      </p>
+      <p className="drawn-also">
+        <code>// heapstr: skip power</code> runs <code>power</code>, and whatever it calls, without stepping inside: the line that calls it is one step, with its result.
+        Name several functions after <code>skip</code> to skip them all.
+      </p>
+      <p className="drawn-also">The calls in progress show the values each call was made with, every argument in its place. A list or an object shows as <code>…</code>.</p>
       <h3>Not drawn</h3>
       <ul>{NOT.map(n => <li key={n}>{n}</li>)}</ul>
     </div>

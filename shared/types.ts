@@ -56,7 +56,7 @@ export type Folder = { id: string; name: string; /** the folder it is in; at the
 export type Item = Meta & { updated: number; preview: Preview }
 export type Problem = Meta & { tests: Test[]; code: Record<Slot, Partial<Record<Lang, string>>>; board: unknown; statement: string; lesson: Lesson | null }
 export type Verdict = 'AC' | 'WA' | 'TLE' | 'MLE' | 'RE' | 'RAN' | /** the checker itself failed */ 'JE'
-export type RunResult = { testId: string; verdict: Verdict; ms: number; /** the most memory it used, when that could be measured */ kb?: number; output: string; stderr: string; exit: number | null; /** what a custom checker had to say */ note?: string; /** what the run with checks found */ check?: Check }
+export type RunResult = { testId: string; verdict: Verdict; ms: number; /** the most memory it used, when that could be measured */ kb?: number; output: string; /** the full size of the output in bytes, when `output` holds only its start */ bytes?: number; stderr: string; exit: number | null; /** what a custom checker had to say */ note?: string; /** what the run with checks found */ check?: Check }
 /** A run of a test with the sanitizers on. `found` is false when it was stopped before it could finish. */
 export type Check = { found: boolean; line: number | null; title: string; log: string }
 /** One run of a code block on the board. `error` can be a warning when ok is true. */
@@ -76,5 +76,5 @@ export type RunEvent =
 export type StressEvent =
   | Exclude<RunEvent, { type: 'result' | 'running' | 'checking' | 'check' }>
   | { type: 'progress'; done: number; total: number; shrinking: boolean }
-  | { type: 'failure'; input: string; expected: string; actual: string; verdict: Verdict; stderr: string; note?: string; foundAt: number }
+  | { type: 'failure'; input: string; expected: string; actual: string; /** the full size of the actual output, when only its start is kept */ bytes?: number; verdict: Verdict; stderr: string; note?: string; foundAt: number }
   | { type: 'clean'; total: number }

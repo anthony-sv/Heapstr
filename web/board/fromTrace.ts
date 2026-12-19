@@ -124,5 +124,8 @@ export function problemOf(t: Trace, input: string): string | null {
     const short = /^EOFError/.test(e.text) || (e.line !== null && t.reads.includes(e.line) && /literal for int\(\) with base 10: ''|could not convert string to float: ''|not enough values to unpack|list index out of range/.test(e.text))
     return short ? `${at}the program wanted more input than it got${input.trim() ? '' : ', because the input is empty'}. (${e.text})` : at + e.text
   }
-  return t.cut ? `The recording was full after ${t.steps.length.toLocaleString('en')} steps, so the rest is missing. Use a smaller input, or check for an endless loop.` : null
+  if (!t.cut) return null
+  const full = `The recording was full after ${t.steps.length.toLocaleString('en')} steps`
+  return t.folded ? `${full}, even with each loop cut short after ${t.folded} rounds, so the rest is missing. Use a smaller input, or add // heapstr: skip and a function's name to run it without stepping inside.`
+    : `${full}, so the rest is missing. Use a smaller input, or check for an endless loop.`
 }

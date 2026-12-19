@@ -153,7 +153,11 @@ function preText(el: Element): string {
   return out.replace(/\r/g, '').replace(/ /g, ' ').replace(/^\n/, '').replace(/\s*$/, '\n')
 }
 
-const LABEL = /^(?:sample\s+|example\s+)?(input|output)(?:\s+example)?\s*#?\d*\s*:?$/i
+// "Sample Input 1", "Input example 1", and in contests from Latin America "Ejemplo de entrada 1" or "Exemplo de saída".
+const LABEL = /^(?:(?:sample|example|ejemplo|exemplo)\s+(?:de\s+)?)?(input|output|entrada|salida|saída|saida)(?:\s+(?:example|sample|de\s+ejemplo|de\s+exemplo))?\s*#?\s*\d*\s*:?$/i
+const kindOf = (word: string) => (/^(input|entrada)$/i.test(word) ? 'input' : 'output')
+/** Just "Input" or "Output" names a section of the statement; only more than that makes a sample. */
+const SECTION = /^(input|output|entrada|salida|saída|saida)\s*:?$/i
 
 function fromHtml(doc: Document, parse: (s: string) => Document): { body: string; tests: Statement['tests'] } {
   const samples: { kind: string; text: string }[] = []
@@ -181,7 +185,7 @@ function fromHtml(doc: Document, parse: (s: string) => Document): { body: string
     if (tag === 'pre') {
       const label = LABEL.exec(lastText)
       const text = preText(el)
-      if (label) samples.push({ kind: label[1]!.toLowerCase(), text })
+      if (label) samples.push({ kind: kindOf(label[1]!), text })
       lastText = ''
       // Input formats contain formulas, which a code block would flatten.
       if (!label && el.querySelector('var, .katex, .MathJax, .tex-span'))
@@ -241,10 +245,10 @@ function fromText(text: string): { body: string; tests: Statement['tests'] } {
     const line = raw.trim()
     const bare = line.replace(/\s*copy$/i, '')
     const label = LABEL.exec(bare)
-    if (label && (inSamples || bare !== line || /^(sample|example)/i.test(line))) {
+    if (label && (inSamples || bare !== line || !SECTION.test(bare))) {
       close()
       out.push('', `### ${bare}`, '')
-      open = { kind: label[1]!.toLowerCase(), lines: [] }
+      open = { kind: kindOf(label[1]!), lines: [] }
     } else if (/^(examples?|samples?|note|notes|explanation|constraints|input|output|interaction|scoring|problem statement)\s*:?$/i.test(line)) {
       close()
       inSamples = /^(example|sample)/i.test(line)
@@ -277,10 +281,14 @@ export function readStatement(html: string, text: string, parse: (s: string) => 
   const flat = plain(body)
   const time = /time limit(?: per test)?\s*:?\s*([\d.]+)\s*(ms|milli|s)/i.exec(flat)
   const mem = /memory limit(?: per test)?\s*:?\s*([\d.]+)\s*(k|m|g)/i.exec(flat)
+  // PDFs often put "Problem B" on a line of its own, with the name under it.
+  const head = body.split('\n').map(l => plain(l).trim()).filter(Boolean).slice(0, 6)
+  const k = head.findIndex(l => /^problema?\s+[A-Z]\d?$/i.test(l))
+  const named = k >= 0 && head[k + 1] && head[k + 1]!.length <= 60 && !/^(time|memory|tiempo|memoria|input|output|entrada)\b/i.test(head[k + 1]!) ? `${head[k]!.split(/\s+/)[1]}. ${head[k + 1]}` : null
   const top = sections.slice(0, 2).flatMap(s => [s.title && body.match(/^### (.+)$/m)?.[1], s.text.split('\n').find(l => l.trim())]).find(l => l && /^[A-Z]\d?\s*[.-]\s+\S/.test(l))
   return {
     body, tests, constraints,
-    name: top ? plain(top).replace(/\s*Editorial$/, '').trim() : null,
+    name: named ?? (top ? plain(top).replace(/\s*Editorial$/, '').trim() : null),
     timeLimit: time ? Math.round(Number(time[1]) * (/^m/i.test(time[2]!) ? 1 : 1000)) || null : null,
     memoryLimit: mem ? Math.round(Number(mem[1]) * ({ k: 1 / 1024, m: 1, g: 1024 }[mem[2]!.toLowerCase()] ?? 1)) || null : null,
   }

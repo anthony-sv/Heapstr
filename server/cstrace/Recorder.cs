@@ -51,8 +51,99 @@ internal static class heapstr_R {
 
     /** A step: the line about to run, and the variables that can be seen there. True, so it can go in a condition. */
     public static bool S(int at, string names, params object?[] vals) {
-        if (over) return true;
-        if (at == 0) { if (ended) return true; ended = true; } else line = at;
+        if (over || (at == 0 && ended)) return true;
+        if (at == 0) hush = 0;
+        if (!Keep(at, names, vals)) return true;
+        Write(at, names, vals, "");
+        return true;
+    }
+
+    // ---- long loops, and functions a hint says to skip ----
+
+    /** Each loop's first and last line, and the line where it checks whether to go round again. Instrument.cs fills these in. */
+    static readonly int[] Loops = { /*LOOPS*/ };
+    /** Rounds of a loop recorded before the rest of it runs unrecorded. 0 records every round. */
+    const int Fold = /*FOLD*/0;
+    static readonly HashSet<string> Skip = new() { /*SKIP*/ };
+    static int hush;
+    static readonly List<bool> hushed = new();
+    /** How many rounds each running loop has started, in the call it runs in: loop, call depth, rounds, in its body. */
+    static readonly List<(int loop, int depth, long n, bool body)> rounds = new();
+    static (int loop, int depth, long n, bool body) folding = (0, -1, 0, false);
+    static long foldingLast = -1;
+    /** The last round of a cut loop, being recorded. Cuts inside it weren't in the first run, so they aren't counted. */
+    static (int loop, int depth) resumed = (0, -1);
+    /**
+     * When loops were cut short before, the run is made again with how many rounds each cut ran, in order, so that the
+     * last round of each can be recorded in full. -1 where that isn't known. record.ts leaves it in heapstr-lasts.txt.
+     */
+    static readonly long[] lasts = File.Exists("heapstr-lasts.txt") ? File.ReadAllText("heapstr-lasts.txt").Split(' ', StringSplitOptions.RemoveEmptyEntries).Select(x => long.Parse(x, CultureInfo.InvariantCulture)).ToArray() : Array.Empty<long>();
+    static int cuts;
+
+    /** Whether a step begins a round: the body starts after the check. A loop on one line has a round per visit. */
+    static bool Begins(int k, int at, ref bool body) {
+        bool one = Loops[3 * k] == Loops[3 * k + 1], b = at != Loops[3 * k + 2] || one, now = b && (!body || one);
+        body = b;
+        return now;
+    }
+    static bool Within(int k, int at) => at >= Loops[3 * k] && at <= Loops[3 * k + 1];
+
+    /** Whether a step is written down; the same rules as keep() in recorder.h. */
+    static bool Keep(int at, string names, object?[] vals) {
+        if (hush > 0 && at != 0) return false;
+        if (Fold == 0) return true;
+        int depth = calls.Count;
+        if (folding.depth >= 0) {
+            if (at != 0 && depth > folding.depth) return false;
+            int k = folding.loop;
+            if (at != 0 && depth == folding.depth && Within(k, at)) {
+                var b = folding.body;
+                bool begun = Begins(k, at, ref b);
+                folding.body = b;
+                if (!begun) return false;
+                if (folding.n + 1 != foldingLast) { folding.n++; return false; }
+                // The last round begins: it is recorded like the first ones.
+                resumed = (k, depth);
+                folding.depth = -1;
+                Write(Loops[3 * k + 2], names, vals, ",\"ran\":" + folding.n.ToString(Inv) + ",\"last\":true");
+            } else {
+                // On one line, where its rounds begin can't be told from its steps: no number then.
+                var ran = Loops[3 * k] == Loops[3 * k + 1] ? "null" : folding.n.ToString(Inv);
+                folding.depth = -1;
+                Write(Loops[3 * k + 2], names, vals, ",\"ran\":" + ran);
+            }
+        }
+        if (resumed.depth >= 0 && (at == 0 || depth < resumed.depth || (depth == resumed.depth && !Within(resumed.loop, at)))) resumed.depth = -1;
+        while (rounds.Count > 0 && (rounds[^1].depth > depth || (rounds[^1].depth == depth && (at == 0 || !Within(rounds[^1].loop, at))))) rounds.RemoveAt(rounds.Count - 1);
+        if (at == 0) return true;
+        for (int k = 0; k < Loops.Length / 3; k++)
+            if (Within(k, at) && !rounds.Any(r => r.depth == depth && r.loop == k)) rounds.Add((k, depth, 0, false));
+        for (int i = 0; i < rounds.Count; i++) {
+            var r = rounds[i];
+            if (r.depth != depth) continue;
+            if (Begins(r.loop, at, ref r.body)) r.n++;
+            rounds[i] = r;
+            if (r.n <= Fold) continue;
+            long last = -1;
+            if (resumed.depth < 0) { int c = cuts++; if (c < lasts.Length) last = lasts[c]; }
+            if (last == 1) {
+                // Only one round more, and it is the last: it is recorded as it is.
+                rounds[i] = (r.loop, r.depth, long.MinValue / 2, r.body);
+                resumed = (r.loop, depth);
+                continue;
+            }
+            // The next round starts: from here the loop runs unrecorded, and one step says how many rounds that was.
+            folding = (r.loop, depth, 1, true);
+            foldingLast = last;
+            rounds.RemoveRange(i, rounds.Count - i);
+            Write(Loops[3 * r.loop + 2], names, vals, ",\"fold\":true");
+            return false;
+        }
+        return true;
+    }
+
+    static void Write(int at, string names, object?[] vals, string extra) {
+        if (at != 0) line = at; else ended = true;
         var s = new StringBuilder();
         s.Append("{\"line\":").Append(at).Append(",\"vars\":{");
         bool first = true;
@@ -63,24 +154,41 @@ internal static class heapstr_R {
         s.Append("},\"stack\":[");
         int from = Math.Max(0, calls.Count - 60);
         for (int i = from; i < calls.Count; i++) { if (i > from) s.Append(','); Quote(s, calls[i]); }
-        s.Append("],\"out\":").Append(output.N);
+        s.Append("],\"out\":").Append(output.N).Append(extra);
         if (calls.Count == 0) s.Append(",\"main\":true");
         s.Append("}\n");
         bytes += s.Length;
         pending.Append(s);
         if (pending.Length > 1 << 16) Send();
         if (++steps >= MAX_STEPS || bytes > MAX_BYTES) Done(null, true);
-        return true;
     }
 
     /** A function starts: it goes on the call stack with its simple arguments. */
     public static bool In(string name, params object?[] args) {
         var b = new StringBuilder(name).Append('(');
-        for (int i = 0; i < args.Length; i++) { if (i > 0) b.Append(", "); b.Append(Cell(args[i])); }
+        for (int i = 0; i < args.Length; i++) { if (i > 0) b.Append(", "); b.Append(Arg(args[i])); }
         calls.Add(b.Append(')').ToString());
+        bool skip = Skip.Contains(name);
+        hushed.Add(skip);
+        if (skip) hush++;
         return true;
     }
-    public static void Out() { if (calls.Count > 0) calls.RemoveAt(calls.Count - 1); }
+    /** Stands for an argument that can't be passed along: an out parameter, or a span. */
+    public static readonly object Gap = new();
+    /** An argument as C# writes it: text in quotes, and a collection or an object as …, so each argument keeps its place. */
+    static string Arg(object? x) => x switch {
+        null => "null",
+        bool b => b ? "true" : "false",
+        char c => c >= ' ' && c < 127 ? $"'{c}'" : ((int)c).ToString(CultureInfo.InvariantCulture),
+        string s => Cut($"\"{s}\""),
+        ITuple t when t.Length <= 4 => Cut("(" + string.Join(", ", Enumerable.Range(0, t.Length).Select(i => Arg(t[i]))) + ")"),
+        _ when x != Gap && (x.GetType().IsPrimitive || x is decimal or BigInteger or Int128 or UInt128 or Half or Enum) => Cell(x),
+        _ => "…",
+    };
+    public static void Out() {
+        if (calls.Count > 0) calls.RemoveAt(calls.Count - 1);
+        if (hushed.Count > 0) { if (hushed[^1] && hush > 0) hush--; hushed.RemoveAt(hushed.Count - 1); }
+    }
     /** For a function written as `=> value`: the value, once the function is off the stack. */
     public static T Call<T>(bool _, T value) { Out(); return value; }
 

@@ -330,6 +330,7 @@ input.obj-name { width: 90px; padding: 0 4px; }
 .cell[data-long] { font-size: 10px; text-overflow: ellipsis; letter-spacing: -.04em; }
 .cell.editing { position: relative; z-index: 2; padding: 0; text-align: center; border-color: var(--accent); }
 .sel > .arr .cell { border-color: var(--cell-line-on); }
+.cell.gone { display: none; position: absolute; top: 0; z-index: 1; pointer-events: none; }
 .cell.marked { background: var(--mark); color: var(--on-mark); }
 .cell.ch { color: var(--faint); }
 .cell.wall { background: var(--wall); color: var(--on-wall); }
@@ -496,6 +497,8 @@ textarea.note { font-family: var(--ui); background: none; border: 1px dashed var
 .run-stack { position: absolute; left: 22px; right: 22px; bottom: 10px; display: flex; flex-wrap: wrap; gap: 6px; font: 13px var(--mono); }
 .run-stack span { padding: 2px 8px; border-radius: 5px; background: var(--raised); color: var(--muted); }
 .run-stack span:last-child { color: var(--text); background: var(--accent-deep); }
+.run-folded { position: absolute; z-index: 3; left: 22px; right: 22px; top: 10px; margin: 0; padding: 6px 10px; border-radius: 6px; background: var(--raised); border-left: 3px solid var(--amber); font-size: 13px; line-height: 1.4; }
+.stage-draw.has-fold { padding-top: 86px; }
 .lines { padding: 12px 0; font: 14px/1.7 var(--mono); }
 .lines > div { display: flex; min-width: max-content; border-left: 3px solid transparent; padding-right: 16px; }
 .lines .now { background: var(--now); border-color: var(--amber); }

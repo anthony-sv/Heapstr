@@ -26,15 +26,40 @@ export const mb = (kb: number) => (kb < 1024 ? `${kb} KB` : kb < 10 * 1024 ? `${
 const cost = (r: RunResult) => `${r.ms} ms${r.kb !== undefined ? ` · ${mb(r.kb)}` : ''}`
 const BIG = 20_000
 
-/** With a custom checker a different answer isn't a mistake, so nothing is marked. */
-function Diff({ got, want, plain }: { got: string; want: string; plain?: boolean }) {
+const LINES = 400
+/** A size as people read it: 840 bytes, 195 KB, 3.4 MB. */
+export const size = (bytes: number) => bytes < 1024 ? `${bytes} bytes` : bytes < 1024 * 1024 ? `${Math.round(bytes / 1024)} KB` : `${(bytes / 1024 / 1024).toFixed(1)} MB`
+const tidy = (l: string | undefined) => (l ?? '').trim().split(/\s+/).join(' ')
+
+/** Where two outputs part, so a long one opens there. -1 when they agree on every line there is. */
+export function firstDifference(got: string[], want: string[]) {
+  for (let i = 0; i < Math.max(got.length, want.length); i++) if (tidy(got[i]) !== tidy(want[i])) return i
+  return -1
+}
+
+/** With a custom checker a different answer isn't a mistake, so nothing is marked. `bytes` is the full size when only the start of `got` was kept. */
+function Diff({ got, want, plain, bytes }: { got: string; want: string; plain?: boolean; bytes?: number }) {
   const g = got.trimEnd().split('\n'), w = want.trimEnd().split('\n')
-  const same = (i: number) => (g[i] ?? '').trim().split(/\s+/).join(' ') === (w[i] ?? '').trim().split(/\s+/).join(' ')
-  const show = (lines: string[]) => <pre>{lines.slice(0, 400).map((l, i) => <span key={i} className={plain || same(i) ? '' : 'off'}>{l || ' '}{'\n'}</span>)}{lines.length > 400 && '…'}</pre>
-  return <><Field label={plain ? 'One right answer' : 'Expected'}>{show(w)}</Field><Field label="Your output">{got.trim() ? show(g) : <pre className="quiet">No output</pre>}</Field></>
+  // A cut output ends in the middle of a line, which would look like a difference.
+  if (bytes !== undefined) g.pop()
+  const first = plain ? -1 : firstDifference(g, w)
+  const unseen = bytes !== undefined && first >= g.length
+  // Open a long output where it goes wrong, with some lines that match above.
+  const from = first > LINES - 100 && !unseen ? first - 5 : 0
+  const show = (lines: string[]) => (
+    <pre>{from > 0 && <em>{`… ${from.toLocaleString('en')} lines that match\n`}</em>}
+      {lines.slice(from, from + LINES).map((l, k) => <span key={from + k} className={plain || from + k !== first && tidy(l) === tidy((lines === g ? w : g)[from + k]) ? '' : 'off'}>{l || ' '}{'\n'}</span>)}
+      {lines.length > from + LINES && <em>{`… ${(lines.length - from - LINES).toLocaleString('en')} more lines`}</em>}</pre>
+  )
+  const where = first < 0 || unseen ? '' : ` · first difference on line ${(first + 1).toLocaleString('en')}`
+  return <>
+    <Field label={`${plain ? 'One right answer' : 'Expected'}${where}`}>{show(w)}</Field>
+    <Field label="Your output">{got.trim() ? show(g) : <pre className="quiet">No output</pre>}</Field>
+    {bytes !== undefined && <p className="quiet">{unseen ? `The first ${g.length.toLocaleString('en')} lines match. The output was ${size(bytes)}, and only the first ${size(new TextEncoder().encode(got).length)} were kept, so the difference comes later.` : `The output was ${size(bytes)}. Only the first ${size(new TextEncoder().encode(got).length)} were kept.`}</p>}
+  </>
 }
 const Field = ({ label, children }: { label: string; children: React.ReactNode }) => <div className="field"><span>{label}</span>{children}</div>
-const Big = ({ text }: { text: string }) => <pre>{text.slice(0, 1500)}{text.length > 1500 && <em>{`\n… ${(text.length / 1024).toFixed(0)} KB in total`}</em>}</pre>
+const Big = ({ text, bytes }: { text: string; bytes?: number }) => <pre>{text.slice(0, 1500)}{(text.length > 1500 || bytes !== undefined) && <em>{`\n… ${size(bytes ?? text.length)} in total`}</em>}</pre>
 
 export function StressView({ s, custom, onShow, onSave, onClose }: { s: NonNullable<StressState>; custom: boolean; onShow: () => void; onSave: () => void; onClose: () => void }) {
   const f = s.failure
@@ -47,7 +72,7 @@ export function StressView({ s, custom, onShow, onSave, onClose }: { s: NonNulla
         {(f || s.clean) && <button onClick={onClose}>Close</button>}
       </div>
       {s.share !== undefined && !f && !s.clean && <div className={`meter${s.shrinking ? ' shrink' : ''}`} role="progressbar" aria-label="Stress test progress" aria-valuenow={Math.round(s.share * 100)} aria-valuemin={0} aria-valuemax={100}><i key={s.shrinking ? 'shrink' : 'run'} style={{ width: `${s.share * 100}%` }} /></div>}
-      {f && <div className="io"><Field label="Input"><pre>{f.input}</pre></Field><Diff got={f.actual} want={f.expected} plain={custom} />{f.note && <Field label="Checker"><pre>{f.note}</pre></Field>}{f.stderr && <Field label="Error"><pre className="bad">{f.stderr}</pre></Field>}</div>}
+      {f && <div className="io"><Field label="Input"><pre>{f.input}</pre></Field><Diff got={f.actual} want={f.expected} plain={custom} {...(f.bytes !== undefined ? { bytes: f.bytes } : {})} />{f.note && <Field label="Checker"><pre>{f.note}</pre></Field>}{f.stderr && <Field label="Error"><pre className="bad">{f.stderr}</pre></Field>}</div>}
     </div>
   )
 }
@@ -121,9 +146,9 @@ export function Tests({ tests, results, now, selected, select, save, add, remove
           {r?.check && <CheckView c={r.check} onLine={onLine} />}
           <div className="io">
             <Field label="Input">{t.input.length > BIG ? <Big text={t.input} /> : <textarea spellCheck={false} aria-label="Input" value={t.input} onChange={e => save({ ...t, input: e.target.value })} />}</Field>
-            {r?.verdict === 'WA' || r?.verdict === 'JE' ? <Diff got={r.output} want={t.output} plain={custom} /> : <>
+            {r?.verdict === 'WA' || r?.verdict === 'JE' ? <Diff got={r.output} want={t.output} plain={custom} {...(r.bytes !== undefined ? { bytes: r.bytes } : {})} /> : <>
               <Field label="Expected">{t.output.length > BIG ? <Big text={t.output} /> : <textarea spellCheck={false} aria-label="Expected" value={t.output} placeholder="Unknown" onChange={e => save({ ...t, output: e.target.value })} />}</Field>
-              {r && <Field label="Your output"><Big text={r.output} /></Field>}
+              {r && <Field label="Your output"><Big text={r.output} {...(r.bytes !== undefined ? { bytes: r.bytes } : {})} /></Field>}
             </>}
             {r?.note && <Field label="Checker"><pre className={r.verdict === 'JE' ? 'bad' : ''}>{r.note}</pre></Field>}
             {r?.stderr && <Field label={r.verdict === 'RE' ? 'Error' : 'stderr'}><pre className={r.verdict === 'RE' ? 'bad' : ''}>{r.stderr}</pre></Field>}

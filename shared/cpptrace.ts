@@ -6,7 +6,7 @@ type Raw =
   | Exclude<Val, { t: 'list' | 'rows' | 'queue' | 'set' }>
   | { t: 'list' | 'queue' | 'set'; v: string[]; n?: number; fill?: string; sorted?: boolean; rb?: RbShape }
   | { t: 'rows'; v: string[][]; n?: number; row?: string[]; wide?: number; fill?: string }
-type RawStep = { line: number; vars: Record<string, Raw>; stack: string[]; out: number; main?: boolean }
+type RawStep = { line: number; vars: Record<string, Raw>; stack: string[]; out: number; main?: boolean; fold?: boolean; ran?: number | null; last?: boolean }
 type End = { end: true; cut: boolean; dry: boolean; line: number; error: string | null; out: string }
 
 const MOST = 64
@@ -77,7 +77,7 @@ export function readCppTrace(text: string, from: Pick<Instrumented, 'pointers' |
   }
   const size = lengths(raw)
   const steps = raw.map((s): TraceStep => ({
-    line: s.line, stack: s.stack, out: s.out,
+    line: s.line, stack: s.stack, out: s.out, ...(s.fold ? { fold: true } : {}), ...(s.ran !== undefined ? { ran: s.ran } : {}), ...(s.last ? { last: true } : {}),
     vars: Object.fromEntries(Object.entries(s.vars).flatMap(([k, v]): [string, Val][] => { const x = settleValue(v, size.get(k)); return x ? [[k, x]] : [] })) as Vars,
   }))
   const empty = !!end?.dry && from.reads.length > 0 && !input.trim()

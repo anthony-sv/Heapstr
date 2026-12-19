@@ -3,6 +3,7 @@ import type { Trace } from './lesson.ts'
 // Comments that say how to draw a variable, for when a name doesn't give it away:
 //   // heapstr: p union-find        # heapstr: mask bits 12
 //   // heapstr: l r window over a   // heapstr: i j into a      // heapstr: s tree
+//   // heapstr: skip power          runs power without stepping inside it
 
 export type HintKind = 'forest' | 'bits' | 'graph' | 'tree' | 'heap' | 'min-heap' | 'max-heap' | 'plain'
 export type Hints = {
@@ -12,6 +13,7 @@ export type Hints = {
   /** pointers and the list each points into */ into: [string, string][]
   /** each hint understood, in plain words */ read: string[]
   /** hints that weren't understood, as written */ bad: string[]
+  /** functions that run without being stepped through */ skip: string[]
 }
 
 const KINDS: Record<string, HintKind | 'window' | 'into'> = {
@@ -31,12 +33,20 @@ const ARTICLE = new Set(['a', 'an', 'the'])
 const NAME = /^[A-Za-z_]\w*$/
 const COMMENT = /(?:\/\/|#|\/\*)\s*heapstr\s*:\s*(.*?)\s*(?:\*\/\s*)?$/gim
 
-export const noHints = (): Hints => ({ as: {}, bits: {}, windows: [], into: [], read: [], bad: [] })
+export const noHints = (): Hints => ({ as: {}, bits: {}, windows: [], into: [], read: [], bad: [], skip: [] })
 
 export function readHints(code: string): Hints {
   const h = noHints()
   for (const m of code.matchAll(COMMENT)) for (const said of m[1]!.split(';').map(s => s.trim()).filter(Boolean)) {
     const words = said.split(/[\s,]+/).filter(Boolean)
+    // "skip f g" names the functions after the word, unlike the others.
+    if (/^(skip|over)$/i.test(words[0] ?? '')) {
+      const names = words.slice(1).filter(w => NAME.test(w) && !FILLER.has(w.toLowerCase()))
+      if (!names.length) { h.bad.push(said); continue }
+      for (const n of names) if (!h.skip.includes(n)) h.skip.push(n)
+      h.read.push(`${names.join(', ')}: ${names.length > 1 ? 'run' : 'runs'} without stepping inside`)
+      continue
+    }
     // The names come first, so a variable called mask or tree is a name there.
     const k = words.findIndex((w, i) => i > 0 && KINDS[w.toLowerCase()])
     const kind = k < 0 ? undefined : KINDS[words[k]!.toLowerCase()]

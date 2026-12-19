@@ -1,4 +1,5 @@
 import { parser } from '@lezer/cpp'
+import { readHints } from './hints.ts'
 import { expandMacros } from './macros.ts'
 
 // Adds recording calls to a C++ program. They only ever go between its own words on the same line, so line
@@ -57,9 +58,16 @@ type Place = {
   /** the line a step was last recorded for */ line: number
 }
 
-/** `skip` names lines where nothing may be added, for when the compiler objects to what was. */
-export function instrument(source: string, skip: Set<number> = new Set()): Instrumented {
+/**
+ * `skip` names lines where nothing may be added, for when the compiler objects to what was.
+ * With `fold`, a loop is recorded for that many rounds and the rest of it runs unrecorded.
+ */
+export function instrument(source: string, skip: Set<number> = new Set(), fold = 0): Instrumented {
   const src = expandMacros(source)
+  const unseen = new Set(readHints(source).skip)
+  /** Each loop's lines, and the line of its check. */
+  const loops: [number, number, number][] = []
+  const loop = (n: SyntaxNode, check: number) => loops.push([lineOf(n.from), lineOf(n.to), check])
   const starts = [0]
   for (let i = 0; i < src.length; i++) if (src[i] === '\n') starts.push(i + 1)
   const lineOf = (pos: number) => { let a = 0, b = starts.length; while (b - a > 1) { const m = (a + b) >> 1; if (starts[m]! <= pos) a = m; else b = m } return a + 1 }
@@ -161,6 +169,7 @@ export function instrument(source: string, skip: Set<number> = new Set()): Instr
         const head = all.slice(open + 1, close), b = all.slice(close + 1).find(isStatement)
         const init = head[0]?.name === 'Declaration' ? head[0] : undefined
         if (off) { for (const c of head) expressions(c, p); return body(b, '', 'other') }
+        loop(n, line)
         return wrap('', () => {
           put(n.from, `{ ${step}`)
           if (init) {
@@ -187,6 +196,7 @@ export function instrument(source: string, skip: Set<number> = new Set()): Instr
         const first = all.find(c => /^(Identifier|ReferenceDeclarator|StructuredBindingDeclarator)$/.test(c.name))
         const inner = (x: SyntaxNode): string[] => (x.name === 'Identifier' ? [text(x)] : kids(x).flatMap(inner))
         const names = first ? inner(first) : []
+        if (!off) loop(n, line)
         return wrap(step, () => {
           for (const c of all) if (c !== b) expressions(c, p)
           body(b, off ? '' : `${vars(names)} ${H}Round ${fresh()}(${line});`, off ? 'other' : 'range', p.ranged || !off)
@@ -195,12 +205,14 @@ export function instrument(source: string, skip: Set<number> = new Set()): Instr
       case 'WhileStatement': {
         const c = kid(n, 'ConditionClause', 'ParenthesizedExpression')
         const simple = !!c && !off && !kid(c, 'Declaration')
+        if (simple) loop(n, line)
         return wrap(simple ? '' : step, () => { if (!condition(c, line) && c) expressions(c, p); body(kids(n).filter(isStatement).at(-1), '', 'other') })
       }
       case 'DoStatement': return wrap(step, () => {
         body(kids(n).find(isStatement), '', 'other')
         const c = kid(n, 'ConditionClause', 'ParenthesizedExpression')
-        if (c && !condition(c, lineOf(c.from))) expressions(c, p)
+        if (c && condition(c, lineOf(c.from))) loop(n, lineOf(c.from))
+        else if (c) expressions(c, p)
       })
       case 'IfStatement': return wrap(step, () => branches(n, inside))
       case 'SwitchStatement': return wrap(step, () => {
@@ -261,7 +273,7 @@ export function instrument(source: string, skip: Set<number> = new Set()): Instr
     const id = ++count, main = name === 'main'
     const list = declarator?.name === 'ParameterList' ? declarator : declarator && kid(declarator, 'ParameterList')
     const args = list ? kids(list).filter(d => d.name.endsWith('Declaration')).flatMap(d => (/^auto\b[^,]*\bself$/.test(text(d)) ? [] : named(d).slice(0, 1))) : []
-    put(b.from + 1, ` ${H}Frame heapstr_frame_(${id}, ${parent}, "${name}", ${main});${fields ? ' this->heapstr_each_(heapstr_frame_.fields);' : ''}${args.map(a => ` ${H}Arg ${fresh()}("${a}", ${a});`).join('')} `)
+    put(b.from + 1, ` ${H}Frame heapstr_frame_(${id}, ${parent}, "${name}", ${main});${fields ? ' this->heapstr_each_(heapstr_frame_.fields);' : ''}${args.map(a => ` ${H}Arg ${fresh()}("${a}", ${a});`).join('')}${unseen.has(name) && !main ? ` ${H}Hush heapstr_hush_;` : ''} `)
     block(b, { fn: main ? 'main' : 'function', id, loop: null, ranged: false, line: -1 })
     put(b.to - 1, main ? ` ${H}last(0); ` : hook(lineOf(b.to - 1)))
   }
@@ -334,5 +346,8 @@ export function instrument(source: string, skip: Set<number> = new Set()): Instr
     code += src.slice(from, e.at) + e.text
     from = e.to
   }
-  return { code: code + src.slice(from), pointers, reads, hasMain: /\bmain\s*\(/.test(src) }
+  code += src.slice(from)
+  // Outer loops first, which is the order the recorder counts them in.
+  if (fold && loops.length) code += `\nstatic int heapstr_loops_ = ${H}set_loops({${loops.sort((a, b) => a[0] - b[0] || b[1] - a[1]).map(l => `{${l.join(', ')}}`).join(', ')}}, ${fold});\n`
+  return { code, pointers, reads, hasMain: /\bmain\s*\(/.test(src) }
 }

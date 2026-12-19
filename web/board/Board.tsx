@@ -11,7 +11,7 @@ import { contains, cornersOf, fromCorners, KINDS, outline, SIDES, spanning, stro
 import type { Kind, Look } from './shapes.ts'
 import { Calculator } from './Calculator.tsx'
 import { CodeBlock, pickTool } from './CodeBlock.tsx'
-import { bounds, box, caseToObjs, drawOrder, dropErased, emptyBoard, fromLocal, isErased, isInk, MARK, objsToCase, outer, place, placeBelow, rub, syncSizes, textToObjs, toLocal, turnOf, turnSvg, uid } from './model.ts'
+import { bounds, box, caseToObjs, covers, drawOrder, dropErased, emptyBoard, fromLocal, isErased, isInk, MARK, objsToCase, outer, place, placeBelow, rub, syncSizes, textToObjs, toLocal, turnOf, turnSvg, uid } from './model.ts'
 import type { ArrowObj, BoardData, InkObj, Obj, ShapeObj, StrokeObj, View, CodeObj, ImageObj } from './model.ts'
 import { ArrayView, drag, GraphView, GridView, ObjectBar, pressing, TextView, VarsView } from './objects.tsx'
 import { rotateAbout, scaleAbout, stretchShape, tidyAngle } from './transform.ts'
@@ -379,10 +379,16 @@ export const Board = forwardRef<BoardHandle, { tools: Toolchain[] | null; initia
         // Keeping turns the last test into ordinary objects, which the next test leaves alone.
         const keep = how.keep ? cur.current.objs.map(o => { if (!o.live) return o; const { live: _, ...own } = o; return own as Obj }) : cur.current.objs.filter(o => !o.live)
         const was = bounds(old), rest = bounds(keep)
-        const at = how.keep && was && rest ? { x: rest.x + rest.w + 120, y: was.y } : was ? { x: was.x, y: was.y } : rest ? { x: rest.x, y: rest.y + rest.h + 70 } : { x: 0, y: 0 }
+        const below = rest ? { x: rest.x, y: rest.y + rest.h + 70 } : { x: 0, y: 0 }
+        const at = how.keep && was && rest ? { x: rest.x + rest.w + 120, y: was.y } : was ? { x: was.x, y: was.y } : below
         // A caption says which test it is, so several can sit side by side.
-        const label: Obj[] = how.label ? [{ id: uid(), type: 'text', x: at.x, y: at.y, text: `**${how.label}**`, live: true }] : []
-        const made = [...label, ...caseToObjs(c, label.length ? { x: at.x, y: at.y + 48 } : at, true, shape)]
+        const draw = (p: { x: number; y: number }): Obj[] => [
+          ...(how.label ? [{ id: uid(), type: 'text' as const, x: p.x, y: p.y, text: `**${how.label}**`, live: true }] : []),
+          ...caseToObjs(c, how.label ? { x: p.x, y: p.y + 48 } : p, true, shape),
+        ]
+        let made = draw(at)
+        // A bigger test in the last one's place would land on your notes around it: it goes under everything instead.
+        if (at !== below && covers(made, keep)) made = draw(below)
         setSel(null)
         setObjs([...keep, ...made])
         fit(how.keep ? [...old, ...made] : made)

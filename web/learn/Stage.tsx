@@ -10,7 +10,7 @@ import type { Frame, RbShape, RunLang, Trace, Val, Vars } from '../../shared/les
 import { CELL, R } from '../board/model.ts'
 import type { Node } from '../board/model.ts'
 import { renderNote } from '../markdown.ts'
-import { movedFrom, regrouped, usePrevious, useTurn } from '../motion.ts'
+import { goneFrom, movedFrom, regrouped, usePrevious, useTurn } from '../motion.ts'
 import { asForest, asGraph, forestPlaces, heapPlaces, maskWidth, placeGraphs, pointersInto, windowOf } from './draw.ts'
 import type { Places } from './draw.ts'
 
@@ -32,15 +32,18 @@ function Cells({ t, vars, name, v, changed, kind, sorted }: { t: Trace; vars: Va
   const end = ptrs.some(p => p.i === v.length)
   // Room for the window's size is kept whenever this list has a pair of pointers, so nothing jumps.
   const windowed = kind === 'list' && (said.length > 0 || t.pointers.filter(p => p[0] === name && PAIRED.has(p[1])).length > 1)
-  // A swap slides both values; in a sorted set the others make room for a new value.
+  // A swap slides both values; when a value comes or goes, the others make room or close the gap.
   const was = usePrevious(v, changed), b = useTurn(changed)
-  const set = kind === 'set' ? regrouped(was, v) : null
+  const resized = kind === 'set' || (!!was && was.length !== v.length)
+  const set = resized ? regrouped(was, v) : null
   const from = set ? set.from : movedFrom(was, v)
+  const gone = resized ? goneFrom(was, v) : []
   const motion = (i: number) => (from.has(i) ? ` moved-${b}` : set?.born.has(i) ? ` born-${b}` : '')
   const slide = (i: number) => (from.has(i) ? ({ '--dx': `${(from.get(i)! - i) * CELL}px` } as React.CSSProperties) : undefined)
   return (
     <div className={`arr${kind === 'set' ? ' run-set' : ''}`} style={{ width: (Math.max(1, v.length) + (end ? 1 : 0)) * CELL, marginTop: windowed ? 24 : 0 }}>
       {span && <div className="run-window" style={{ left: span.from * CELL, width: (span.to - span.from + 1) * CELL - 1 }}><span>size {span.size}{span.sum !== null && span.size > 1 ? ` · sum ${span.sum}` : ''}</span></div>}
+      {gone.map(j => <div key={`${j}-${b}`} className={`cell gone gone-${b}`} style={{ left: j * CELL }} data-long={was![j]!.length > 4 || undefined} aria-hidden>{was![j]}</div>)}
       <div className="cells">
         {v.map((x, i) => <div key={i} className="slot"><div className={`cell${span && i >= span.from && i <= span.to ? ' within' : ''}${hot(changed, name, i) ? ` marked beat-${b}` : ''}${motion(i)}`} style={slide(i)} data-long={x.length > 4 || undefined}>{x}</div>{kind === 'list' && <span className="idx">{i}</span>}</div>)}
         {end && <div className="slot"><div className="cell run-end" title={kind === 'set' ? 'end(): one past the last value' : 'One past the last place'}>end</div>{kind === 'list' && <span className="idx">{v.length}</span>}</div>}
@@ -220,6 +223,15 @@ export function Drawing({ t, vars, changed, at }: { t: Trace; vars: Vars; change
   )
 }
 
+/** Says that a long loop's remaining rounds ran in one go, so the jump in the values makes sense. */
+export function Folded({ ran, last, rounds }: { ran: number | null; last?: boolean; rounds?: number }) {
+  const many = ran === null ? '' : `${ran.toLocaleString('en')} more ${ran === 1 ? 'round' : 'rounds'}`
+  const said = last ? `This loop ran ${many} without being recorded. Its last round comes next, step by step.`
+    : ran === null ? 'The rest of this loop ran without being recorded. The values are as it left them.'
+    : `This loop ran ${many} without being recorded. The values are as it left them.`
+  return <p className="run-folded" role="status">{said}{rounds ? <span className="quiet">{` Each loop shows its first ${rounds} rounds, as the whole run didn't fit in one recording.`}</span> : null}</p>
+}
+
 /** The calls that are running, the newest last. A call slides in when it starts. */
 export function Stack({ calls, most = Infinity }: { calls: string[]; /** only the newest ones */ most?: number }) {
   const skip = Math.max(0, calls.length - most)
@@ -277,7 +289,8 @@ export function Stage({ t, frame, code, lang, id, say, ask, hidden, big, side }:
   const printed = t.out.slice(0, frame.out).trimEnd()
   return (
     <div className={`stage${big ? ' big' : ''}`}>
-      <div className="stage-draw">
+      <div className={`stage-draw${frame.ran !== undefined && !hidden ? ' has-fold' : ''}`}>
+        {frame.ran !== undefined && !hidden && <Folded ran={frame.ran} last={frame.last} {...(t.folded ? { rounds: t.folded } : {})} />}
         <Fit max={big ? 2.4 : 1.35} reset={id}><Drawing t={t} vars={vars} changed={hidden ? NOTHING : frame.changed} /></Fit>
         {frame.stack.length > 0 && <Stack calls={frame.stack} />}
       </div>

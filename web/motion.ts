@@ -58,3 +58,10 @@ export function regrouped(was: readonly string[] | undefined, now: readonly stri
   })
   return { from, born }
 }
+
+/** Places in `was` whose value is no longer there, so it can fade where it stood. */
+export function goneFrom(was: readonly string[] | undefined, now: readonly string[]): number[] {
+  if (!was) return []
+  const kept = new Set(keysOf(now))
+  return keysOf(was).flatMap((k, i) => (kept.has(k) ? [] : [i]))
+}

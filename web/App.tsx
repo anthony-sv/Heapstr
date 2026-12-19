@@ -549,7 +549,7 @@ function Workspace({ id, tools, problems, notify, remove, converted }: OpenProps
         else if (e.type === 'error') notify(e.message)
         else if (e.type === 'result') {
           if (e.result.verdict !== 'RAN') notify(`The brute force ${e.result.verdict === 'TLE' ? 'was too slow' : 'crashed'} on this test.`)
-          else if (e.result.output.endsWith('… (cut)')) notify('That answer is too long to save as a test.')
+          else if (e.result.bytes !== undefined) notify('That answer is too long to save as a test.')
           else saveTest({ ...t, output: e.result.output })
         }
       })

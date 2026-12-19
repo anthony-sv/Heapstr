@@ -118,6 +118,12 @@ const tier = (o: Obj) => (o.type === 'stroke' && o.hl ? 1 : isInk(o) ? 2 : 0)
 /** Back to front: things, then highlights, then ink and arrows, unless something was sent to the front or back. */
 export const drawOrder = (objs: Obj[]): Obj[] => objs.map((o, i) => ({ o, i })).sort((p, q) => (p.o.lift ?? 0) - (q.o.lift ?? 0) || tier(p.o) - tier(q.o) || p.i - q.i).map(p => p.o)
 
+/** Whether any of `objs` would cover any of `others`, ink included, with a little room around each. */
+export function covers(objs: Obj[], others: Obj[], room = 16): boolean {
+  const theirs = others.map(box)
+  return objs.map(box).some(a => theirs.some(b => a.x < b.x + b.w + room && b.x < a.x + a.w + room && a.y < b.y + b.h + room && b.y < a.y + a.h + room))
+}
+
 /** Moves a new object right, past anything it would cover. */
 export function place<T extends Obj>(o: T, others: Obj[]): T {
   const gap = 40

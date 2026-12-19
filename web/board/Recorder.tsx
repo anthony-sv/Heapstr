@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { toFrames } from '../../shared/lesson.ts'
 import type { Frame, RunLang, Trace } from '../../shared/lesson.ts'
-import { CodeLines, Drawing, Fit, Stack } from '../learn/Stage.tsx'
+import { CodeLines, Drawing, Fit, Folded, Stack } from '../learn/Stage.tsx'
 import type { Places } from '../learn/draw.ts'
 import { problemOf } from './fromTrace.ts'
 import { openHelp } from '../Help.tsx'
@@ -33,7 +33,8 @@ export function Recorder({ trace, places, code, lang, input, onPut, onClose }: {
       onKeyDown={e => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); onClose() } }}>
       {problem && <p className={`rec-problem${trace.error ? ' bad' : ''}`} role="alert">{problem}</p>}
       <div className="rec-main">
-        <div className="stage-draw">
+        <div className={`stage-draw${frame?.ran !== undefined ? ' has-fold' : ''}`}>
+          {frame?.ran !== undefined && <Folded ran={frame.ran} last={frame.last} {...(trace.folded ? { rounds: trace.folded } : {})} />}
           {frame && !Object.keys(frame.after).length ? <p className="quiet">No variables at this step.</p> : frame ? <Fit max={1.15} reset=""><Drawing t={trace} vars={frame.after} changed={frame.changed} at={places} /></Fit> : <p className="quiet">{trace.error ? 'It stopped before the first step.' : 'There is nothing to step through yet.'}</p>}
           {frame && frame.stack.length > 0 && <Stack calls={frame.stack} most={4} />}
         </div>

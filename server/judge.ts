@@ -110,7 +110,7 @@ export async function runTests(meta: Meta, slot: Slot, tests: Test[], emit: (e: 
     const result: RunResult = {
       testId: t.id, ms: Math.round(r.ms), ...(r.kb !== undefined ? { kb: r.kb } : {}), exit: r.exit, stderr: explain(r).slice(0, 20_000),
       ...await judge(r, t.input, t.output.trim() ? t.output : null),
-      output: r.stdout.length > PREVIEW ? r.stdout.slice(0, PREVIEW) + '\n… (cut)' : r.stdout,
+      output: r.stdout.slice(0, PREVIEW), ...(r.stdout.length > PREVIEW ? { bytes: Buffer.byteLength(r.stdout) } : {}),
     }
     emit({ type: 'result', result })
     ran.push([t, result.verdict])
@@ -244,7 +244,7 @@ export async function stress(meta: Meta, total: number, emit: (e: StressEvent) =
       emit({ type: 'error', message: `The checker failed on this input:\n${input.slice(0, 1000)}\n${note ?? ''}` })
       return 'stop'
     }
-    return verdict === 'AC' ? 'ok' : { type: 'failure', input, expected: want.stdout, actual: got.stdout.slice(0, PREVIEW), verdict, note, stderr: explain(got), foundAt: i + 1 }
+    return verdict === 'AC' ? 'ok' : { type: 'failure', input, expected: want.stdout, actual: got.stdout.slice(0, PREVIEW), ...(got.stdout.length > PREVIEW ? { bytes: Buffer.byteLength(got.stdout) } : {}), verdict, note, stderr: explain(got), foundAt: i + 1 }
   }
 
   for (let i = 0; i < total; i++) {

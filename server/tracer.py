@@ -1,7 +1,8 @@
 """Runs a Python program and records what every variable holds before each line.
 
-Reads {"src", "input"} as JSON on stdin and prints the recording as JSON.
-The program itself needs no changes.
+Reads {"src", "input", "fold", "skip", "lasts"} as JSON on stdin and prints the recording as JSON.
+The program itself needs no changes. With fold, each loop is recorded for that many rounds and the
+rest of it runs unrecorded; functions named in skip run without being stepped through.
 """
 import ast
 import io
@@ -105,9 +106,18 @@ def heaps(tree):
     return found
 
 
-def record(src, given):
+def record(src, given, fold=0, skip=(), lasts=()):
     tree = ast.parse(src, FILE)
     heap_names = heaps(tree)
+    # Each loop's lines, and the line where it checks whether to go round again.
+    loops = sorted((n.lineno, n.end_lineno, n.lineno) for n in ast.walk(tree) if isinstance(n, (ast.For, ast.While, ast.AsyncFor)))
+    rounds = {}  # frame -> [[loop, rounds begun, in its body]] for the loops it is in
+    folding = None  # [frame, loop, rounds, in its body]: the rest of a loop, running unrecorded
+    skipping = None
+    # When loops were cut short before, how many rounds each cut ran, in order: the last round of each is recorded.
+    # Cuts inside such a last round weren't in that run, so they aren't counted.
+    lasts = [-1 if n is None else n for n in lasts]
+    resumed, cuts = None, 0
     scope = {'__name__': '__main__'}
     steps, size = [], 0
     out = io.StringIO()
@@ -126,28 +136,104 @@ def record(src, given):
                     shown[k] = d
         return shown
 
+    def arg(v):
+        """An argument as Python writes it; a list or an object is …, so each argument keeps its place."""
+        if v is None or isinstance(v, (bool, int, float, str)):
+            return text(repr(v))
+        if isinstance(v, tuple) and len(v) <= 4 and all(x is None or isinstance(x, (bool, int, float, str)) for x in v):
+            return text(repr(v))
+        return '…'
+
     def calls(frame):
         stack = []
         while frame is not None and frame.f_code.co_filename == FILE:
             c = frame.f_code
             if not c.co_name.startswith('<'):
-                args = ', '.join(text(frame.f_locals.get(a)) for a in c.co_varnames[:c.co_argcount] if scalar(frame.f_locals.get(a)))
+                names = [a for a in c.co_varnames[:c.co_argcount] if a not in ('self', 'cls')]
+                args = ', '.join(arg(frame.f_locals.get(a)) for a in names)
                 stack.append(f'{c.co_name}({args})')
             frame = frame.f_back
         return stack[::-1]
 
-    def hook(frame, event, arg):
+    def put(line, frame, **extra):
         nonlocal size
+        step = {'line': line, 'vars': snapshot(frame), 'stack': calls(frame), 'out': len(out.getvalue()), **extra}
+        size += len(json.dumps(step))
+        steps.append(step)
+        if len(steps) >= MAX_STEPS or size > MAX_BYTES:
+            raise Enough
+
+    def counts(lo, hi, check, line, was_body):
+        """Whether this line begins a round: the body starts after the check. A loop on one line has a round per visit."""
+        body = line != check or lo == hi
+        return body, body and (not was_body or lo == hi)
+
+    def skipped(frame, event, arg):
+        nonlocal skipping
+        if event == 'return' and frame is skipping:
+            skipping = None
+        return skipped
+
+    def hook(frame, event, arg):
+        nonlocal folding, skipping, resumed, cuts
         code = frame.f_code
         if code.co_filename != FILE or (code.co_name.startswith('<') and code.co_name != '<module>'):
             return None
+        if event == 'call':
+            # Calls made while a loop runs unrecorded, or from a skipped function, aren't followed at all.
+            if folding is not None or skipping is not None:
+                return None
+            if code.co_name in skip:
+                skipping = frame
+                frame.f_trace_lines = False
+                return skipped
+            return hook
+        if folding is not None and frame is folding[0]:
+            lo, hi, check = loops[folding[1]]
+            if event == 'line' and lo <= frame.f_lineno <= hi:
+                folding[3], new = counts(lo, hi, check, frame.f_lineno, folding[3])
+                if not new or folding[2] + 1 != folding[4]:
+                    folding[2] += new
+                    return hook
+                # The last round begins: it is recorded like the first ones.
+                ran, resumed, folding = folding[2], [frame, folding[1]], None
+                put(check, frame, ran=ran, last=True)
+            elif event in ('line', 'return'):
+                # On one line, where its rounds begin can't be told from its steps: no number then.
+                ran, folding = None if lo == hi else folding[2], None
+                put(check, frame, ran=ran)
+        if resumed is not None and frame is resumed[0] and (event == 'return' or (event == 'line' and not loops[resumed[1]][0] <= frame.f_lineno <= loops[resumed[1]][1])):
+            resumed = None
         ends = event == 'return' and code.co_name == '<module>'
+        if event == 'return':
+            rounds.pop(frame, None)
+        if event == 'line' and fold:
+            line = frame.f_lineno
+            mine = [x for x in rounds.get(frame, []) if loops[x[0]][0] <= line <= loops[x[0]][1]]
+            mine += [[k, 0, False] for k, (lo, hi, _) in enumerate(loops) if lo <= line <= hi and all(x[0] != k for x in mine)]
+            mine.sort(key=lambda x: loops[x[0]])
+            rounds[frame] = mine
+            for i, x in enumerate(mine):
+                lo, hi, check = loops[x[0]]
+                x[2], new = counts(lo, hi, check, line, x[2])
+                x[1] += new
+                if x[1] > fold:
+                    last = -1
+                    if resumed is None:
+                        last = lasts[cuts] if cuts < len(lasts) else -1
+                        cuts += 1
+                    if last == 1:
+                        # Only one round more, and it is the last: it is recorded as it is.
+                        x[1] = float('-inf')
+                        resumed = [frame, x[0]]
+                        continue
+                    # The next round begins: the rest of the loop runs unrecorded, and one step says how many rounds that was.
+                    del mine[i:]
+                    folding = [frame, x[0], 1, True, last]
+                    put(check, frame, fold=True)
+                    return hook
         if event == 'line' or ends:
-            step = {'line': 0 if ends else frame.f_lineno, 'vars': snapshot(frame), 'stack': calls(frame), 'out': len(out.getvalue())}
-            size += len(json.dumps(step))
-            steps.append(step)
-            if len(steps) >= MAX_STEPS or size > MAX_BYTES:
-                raise Enough
+            put(0 if ends else frame.f_lineno, frame)
         return hook
 
     error, cut = None, False
@@ -179,7 +265,7 @@ def record(src, given):
 def main():
     job = json.loads(sys.stdin.buffer.read())
     try:
-        result = record(job['src'], job['input'])
+        result = record(job['src'], job['input'], job.get('fold', 0), set(job.get('skip', [])), job.get('lasts', []))
     except SyntaxError as e:
         result = {'pointers': [], 'steps': [], 'out': '', 'error': {'line': e.lineno, 'text': f'{type(e).__name__}: {e.msg}'}, 'cut': False, 'reads': []}
     sys.stdout.write(json.dumps(result))

@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { arrayFacts, caseToObjs, graphFacts, box, dropErased, isErased, objsToCase, place, rub, syncSizes, textToObjs } from '../web/board/model.ts'
+import { arrayFacts, caseToObjs, graphFacts, box, covers, dropErased, isErased, objsToCase, place, rub, syncSizes, textToObjs } from '../web/board/model.ts'
 import type { ArrayObj, GraphObj, Obj, StrokeObj } from '../web/board/model.ts'
 import { renderNote } from '../web/markdown.ts'
 import { parseShape, readInput, writeInput } from '../shared/shape.ts'
@@ -88,4 +88,12 @@ test('a sorted copy, smallest or largest first', async () => {
   assert.deepEqual(sortCells(['3', '-1', '10', '2']), ['-1', '2', '3', '10'])
   assert.deepEqual(sortCells(['3', '-1', '10', '2'], true), ['10', '3', '2', '-1'])
   assert.deepEqual(sortCells(['b', 'c', 'a'], true), ['c', 'b', 'a'])
+})
+
+test('a test drawn where the last one was never lands on ink beside it', () => {
+  const ink: StrokeObj = { id: 's', type: 'stroke', x: 300, y: 100, color: '#fff', points: [[0, 0], [40, 40]] }
+  const shape = parseShape('n\na[n]'), draw = (input: string) => caseToObjs(readInput(shape, input)[0]!, { x: 0, y: 0 }, true, shape)
+  assert.equal(covers(draw('2\n1 2\n'), [ink]), false)
+  const wide = draw('9\n1 2 3 4 5 6 7 8 9\n')
+  assert.equal(covers(wide, [ink]), true)
 })

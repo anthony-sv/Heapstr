@@ -13,6 +13,7 @@
 #include <memory>
 #include <optional>
 #include <queue>
+#include <climits>
 #include <sstream>
 #include <stack>
 #include <string>
@@ -44,10 +45,12 @@ constexpr size_t MAX_BYTES = 12'000'000, MAX_CELLS = 64, LOOK = 2048, LOOK_ROWS 
 inline int dup_(int f) { return _dup(f); }
 inline void write_(int f, const char* p, size_t n) { while (n) { int k = _write(f, p, unsigned(n > 1 << 20 ? 1 << 20 : n)); if (k <= 0) return; p += k, n -= size_t(k); } }
 inline long long at_() { return _lseeki64(1, 0, SEEK_CUR); }
+inline bool read_(int f, char* c) { return _read(f, c, 1) == 1; }
 #else
 inline int dup_(int f) { return dup(f); }
 inline void write_(int f, const char* p, size_t n) { while (n) { auto k = write(f, p, n); if (k <= 0) return; p += k, n -= size_t(k); } }
 inline long long at_() { return lseek(1, 0, SEEK_CUR); }
+inline bool read_(int f, char* c) { return read(f, c, 1) == 1; }
 #endif
 
 // ---- text ----
@@ -352,7 +355,7 @@ inline std::vector<Entry>& globals() { static std::vector<Entry> v; return v; }
 [[noreturn]] void done(const char* error, bool cut);
 inline void record(int line);
 inline bool started = false, over = false, ended = false;
-inline int steps = 0, channel = 1, line_now = 0;
+inline int steps = 0, channel = 1, line_now = 0, depth = 0;
 inline size_t bytes = 0;
 inline Str& pending() { static Str* s = new Str; return *s; }
 
@@ -362,9 +365,11 @@ struct Frame {
     bool main, quiet = false, leaving = false;
     Frame* below;
     Fields fields;
-    std::vector<Entry> vars, args;
+    std::vector<Entry> vars;
+    /** each argument as it was when the call began */
+    std::vector<Str> args;
     Frame(int id, int parent, const char* name, bool main);
-    ~Frame() { top = below; }
+    ~Frame() { top = below; --depth; }
     Frame(const Frame&) = delete;
 };
 struct Var {
@@ -373,9 +378,19 @@ struct Var {
     ~Var() { if (in) in->vars.pop_back(); }
     Var(const Var&) = delete;
 };
+/** An argument as C++ writes it: text in quotes, and a container or an object as …, so each argument keeps its place. */
+template <class T> Str arg_text(const void* p) {
+    const T& x = *(const T*)p;
+    Str s;
+    if constexpr (std::is_same_v<T, char>) { if (x >= 32 && x < 127) s += '\'', s += x, s += '\''; else s += whole(int(x)); }
+    else if constexpr (is_text<T>) s += '"', s += x, s += '"';
+    else if constexpr (std::is_arithmetic_v<T> || std::is_enum_v<T> || Is<T>::tuple || Is<T>::optional) { if (!brief(x, s)) s = "…"; }
+    else s = "…";
+    return cut(s);
+}
 struct Arg : Var {
     template <class T> Arg(const char* name, const T& x) : Var(name, x) {
-        if constexpr (std::is_arithmetic_v<T> || is_text<T> || std::is_enum_v<T>) if (top) top->args.push_back(entry(name, x));
+        if (top) top->args.push_back(arg_text<std::remove_cv_t<T>>(&x));
     }
 };
 /** Where an iterator points in its container: a place, the size for end(), or nothing once it no longer belongs there. */
@@ -414,6 +429,97 @@ struct Round {
     }
 };
 inline void quiet() { if (top) top->quiet = true; }
+
+// ---- long loops, and functions a hint says to skip ----
+
+/** A loop's lines, and the line where it checks whether to go round again. */
+struct LoopSpan { int from, to, check; };
+inline std::vector<LoopSpan>& loop_spans() { static std::vector<LoopSpan> v; return v; }
+/** Rounds of a loop recorded before the rest of it runs unrecorded. 0 records every round. */
+inline int fold = 0;
+inline int set_loops(std::initializer_list<LoopSpan> spans, int rounds) { loop_spans() = spans; fold = rounds; return 0; }
+/**
+ * When a loop is cut short, the run is made again, and this says how many rounds each cut ran, in the order they
+ * came, so that the last round can be recorded in full. -1 where that isn't known. It arrives on a first line of
+ * input that only the recorder reads.
+ */
+inline std::vector<long long>& lasts() { static std::vector<long long> v; return v; }
+inline size_t cuts = 0;
+/** Inside a function that a `heapstr: skip` hint names. */
+inline int hush = 0;
+struct Hush { Hush() { ++hush; } ~Hush() { --hush; } Hush(const Hush&) = delete; };
+/** How many rounds a loop that is running has started, in the call it runs in. */
+struct Rounds { size_t loop; int frame; long long n; bool body; };
+inline std::vector<Rounds>& rounds() { static std::vector<Rounds> v; return v; }
+/** The loop running unrecorded, and the round that is its last, when known. */
+inline Rounds folding{0, -1, 0, false};
+inline long long folding_last = -1;
+/** The last round of a cut loop, being recorded. Cuts inside it weren't in the first run, so they aren't counted. */
+inline Rounds resumed{0, -1, 0, false};
+inline void put_step(int line, const char* extra);
+/** Whether a step begins a round: the body starts after the check. A loop on one line has a round per visit. */
+inline bool begins(const LoopSpan& s, int line, bool& body) {
+    bool b = line != s.check || s.from == s.to, now = b && (!body || s.from == s.to);
+    body = b;
+    return now;
+}
+
+/** Whether a step is written down. A round starts each time the loop's body begins after its check. */
+inline bool keep(int line) {
+    if (hush && line) return false;
+    if (!fold) return true;
+    auto& spans = loop_spans();
+    auto in = [&](size_t k) { return line >= spans[k].from && line <= spans[k].to; };
+    if (folding.frame >= 0) {
+        if (line && depth > folding.frame) return false; // a call made from inside the loop
+        const auto& s = spans[folding.loop];
+        if (line && depth == folding.frame && in(folding.loop)) {
+            if (!begins(s, line, folding.body)) return false;
+            if (folding.n + 1 != folding_last) { folding.n++; return false; }
+            // The last round begins: it is recorded like the first ones.
+            Str ran = ",\"ran\":" + std::to_string(folding.n) + ",\"last\":true";
+            resumed = folding;
+            folding.frame = -1;
+            put_step(s.check, ran.c_str());
+        } else {
+            // On one line, where its rounds begin can't be told from its steps: no number then.
+            Str ran = ",\"ran\":" + (s.from == s.to ? Str("null") : std::to_string(folding.n));
+            folding.frame = -1;
+            put_step(s.check, ran.c_str());
+        }
+    }
+    if (resumed.frame >= 0 && (!line || depth < resumed.frame || (depth == resumed.frame && !in(resumed.loop)))) resumed.frame = -1;
+    auto& r = rounds();
+    while (!r.empty() && (r.back().frame > depth || (r.back().frame == depth && (!line || !in(r.back().loop))))) r.pop_back();
+    if (!line) return true;
+    for (size_t k = 0; k < spans.size(); k++) {
+        if (!in(k)) continue;
+        bool known = false;
+        for (auto& x : r) if (x.frame == depth && x.loop == k) known = true;
+        if (!known) r.push_back({k, depth, 0, false});
+    }
+    for (size_t i = 0; i < r.size(); i++) {
+        auto& x = r[i];
+        if (x.frame != depth) continue;
+        x.n += begins(spans[x.loop], line, x.body);
+        if (x.n <= fold) continue;
+        long long last = -1;
+        if (resumed.frame < 0) { size_t k = cuts++; if (k < lasts().size()) last = lasts()[k]; }
+        if (last == 1) {
+            // Only one round more, and it is the last: it is recorded as it is.
+            x.n = LLONG_MIN / 2;
+            resumed = x;
+            continue;
+        }
+        // The next round starts: from here the loop runs unrecorded, and one step says how many rounds that was.
+        folding = {x.loop, depth, 1, true};
+        folding_last = last;
+        r.resize(i);
+        put_step(spans[folding.loop].check, ",\"fold\":true");
+        return false;
+    }
+    return true;
+}
 inline void leave() { if (top) top->leaving = true; }
 inline void at(int line) { record(line); }
 
@@ -422,7 +528,11 @@ inline void at(int line) { record(line); }
 inline void send() { write_(channel, pending().data(), pending().size()); pending().clear(); }
 
 inline void record(int line) {
-    if (!started || over) return;
+    if (!started || over || !keep(line)) return;
+    put_step(line, "");
+}
+
+inline void put_step(int line, const char* extra) {
     line_now = line;
     std::cout.flush();
     std::fflush(stdout);
@@ -466,11 +576,11 @@ inline void record(int line) {
     for (Frame* f = top; f && all.size() < 60; f = f->below) if (!f->main) all.push_back(f);
     for (size_t i = all.size(); i--;) {
         Str call = Str(all[i]->name) + "(";
-        for (size_t k = 0; k < all[i]->args.size(); k++) { if (k) call += ", "; call += all[i]->args[k].text(all[i]->args[k].at); }
+        for (size_t k = 0; k < all[i]->args.size(); k++) { if (k) call += ", "; call += all[i]->args[k]; }
         quote(s, call + ")");
         if (i) s += ',';
     }
-    s += "],\"out\":" + std::to_string(at_()) + (top && top->main ? ",\"main\":true}\n" : "}\n");
+    s += "],\"out\":" + std::to_string(at_()) + extra + (top && top->main ? ",\"main\":true}\n" : "}\n");
     bytes += s.size();
     pending() += s;
     if (pending().size() > 1 << 16) send();
@@ -494,15 +604,24 @@ inline void finish(const char* error, bool cut) {
 [[noreturn]] inline void done(const char* error, bool cut) { finish(error, cut); std::_Exit(0); }
 
 /** The last step: everything main still holds when it ends. */
-inline void end() { if (!ended) { ended = true; record(0); } }
+inline void end() { if (!ended) { ended = true; hush = 0; record(0); } }
 template <class T> T last(T x) { end(); return x; }
 
 inline void crashed(int signal) {
     std::signal(signal, SIG_DFL);
     done(signal == SIGSEGV ? "Segmentation fault: an index out of bounds, or a null pointer" : signal == SIGFPE ? "Arithmetic error: probably division by zero" : "Aborted", false);
 }
+/** The first line of input says, when loops are cut short, how many rounds each cut ran before. See lasts(). */
+inline void read_lasts() {
+    Str l;
+    char c;
+    while (read_(0, &c) && c != '\n') l += c;
+    std::istringstream in(l);
+    for (long long n; in >> n;) lasts().push_back(n);
+}
 inline void start() {
     started = true;
+    if (fold) read_lasts();
     channel = dup_(1);
     if (!std::freopen("heapstr-output.txt", "wb", stdout)) std::_Exit(9);
     for (int s : {SIGSEGV, SIGFPE, SIGABRT}) std::signal(s, crashed);
@@ -513,5 +632,5 @@ inline void start() {
     });
     std::atexit([] { end(); finish(nullptr, false); });
 }
-inline Frame::Frame(int id, int parent, const char* name, bool main) : id(id), parent(parent), name(name), main(main), below(top) { top = this; if (main && !started) start(); }
+inline Frame::Frame(int id, int parent, const char* name, bool main) : id(id), parent(parent), name(name), main(main), below(top) { top = this; ++depth; if (main && !started) start(); }
 } // namespace heapstr_

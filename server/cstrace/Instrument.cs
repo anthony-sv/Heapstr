@@ -1,7 +1,8 @@
 // Heapstr's C# recorder, part one: makes a copy of a program with calls added that write down its variables before
 // every line, and compiles it. Recorder.cs is the other half, compiled in with it. Calls only ever go between the
 // program's own words on the same line, so line numbers stay the same. record.ts runs this with a job on stdin:
-// { code, usings, recorder, refs, out } and reads one JSON answer from stdout.
+// { code, usings, recorder, refs, out, skip, fold } and reads one JSON answer from stdout. skip names functions to run
+// without stepping inside; with fold, each loop is recorded for that many rounds and the rest of it runs unrecorded.
 
 using System.Collections.Immutable;
 using System.Text;
@@ -28,7 +29,8 @@ static class Tool {
         string code = (string)job["code"]!, outPath = (string)job["out"]!;
         var refs = job["refs"]!.AsArray().Select(r => MetadataReference.CreateFromFile((string)r!)).ToList();
         var usings = CSharpSyntaxTree.ParseText((string)job["usings"]!, Parse, "usings.cs", Encoding.UTF8);
-        var recorder = CSharpSyntaxTree.ParseText((string)job["recorder"]!, Parse, "recorder.cs", Encoding.UTF8);
+        int fold = (int?)job["fold"] ?? 0;
+        var skipped = (job["skip"]?.AsArray() ?? []).Select(n => (string)n!).Where(n => SyntaxFacts.IsValidIdentifier(n)).ToList();
         var options = new CSharpCompilationOptions(OutputKind.ConsoleApplication, optimizationLevel: OptimizationLevel.Debug, allowUnsafe: true, nullableContextOptions: NullableContextOptions.Disable);
 
         var tree = CSharpSyntaxTree.ParseText(code, Parse, "main.cs", Encoding.UTF8);
@@ -41,6 +43,11 @@ static class Tool {
 
         var made = new Copy(tree, own.GetSemanticModel(tree), own);
         made.Build();
+        // The recorder learns where the loops are, how many rounds of each to record, and what to skip.
+        var loops = fold > 0 ? made.Loops.OrderBy(l => l.from).ThenByDescending(l => l.to).SelectMany(l => new[] { l.from, l.to, l.check }) : [];
+        var recorderText = ((string)job["recorder"]!).Replace("/*LOOPS*/", string.Join(", ", loops)).Replace("/*FOLD*/0", fold.ToString())
+            .Replace("/*SKIP*/", string.Join(", ", skipped.Select(n => $"\"{n}\"")));
+        var recorder = CSharpSyntaxTree.ParseText(recorderText, Parse, "recorder.cs", Encoding.UTF8);
         var skip = new HashSet<int>();
         for (int round = 0; round < 6; round++) {
             var copy = CSharpSyntaxTree.ParseText(made.Text(skip), Parse, "main.cs", Encoding.UTF8);
@@ -74,6 +81,8 @@ sealed class Copy(SyntaxTree tree, SemanticModel model, CSharpCompilation comp) 
     int groups, order;
     public readonly List<(string, string, int)> Pointers = [];
     public readonly HashSet<int> Reads = [];
+    /** Each loop that is recorded: its first and last line, and the line of its check. */
+    public readonly List<(int from, int to, int check)> Loops = [];
     readonly HashSet<SyntaxNode> helpers = [];
     readonly HashSet<SyntaxNode> wrapped = [];
 
@@ -236,7 +245,9 @@ sealed class Copy(SyntaxTree tree, SemanticModel model, CSharpCompilation comp) 
     /** A check on the loop's own line every time round: in the condition, or for foreach at the end of each round. */
     void Loop(StatementSyntax s) {
         if (InHelper(s)) return;
-        int line = Line(s.SpanStart);
+        int line = Line(s.SpanStart), last = Line(s.Span.End - 1);
+        if (s is WhileStatementSyntax or ForStatementSyntax or CommonForEachStatementSyntax) Loops.Add((line, last, line));
+        else if (s is DoStatementSyntax d) Loops.Add((line, last, Line(d.WhileKeyword.SpanStart)));
         switch (s) {
             case WhileStatementSyntax w: Check(w.Condition, line); break;
             case DoStatementSyntax d: Check(d.Condition, Line(d.WhileKeyword.SpanStart)); break;
@@ -278,7 +289,8 @@ sealed class Copy(SyntaxTree tree, SemanticModel model, CSharpCompilation comp) 
         if (SymbolEqualityComparer.Default.Equals(m, comp.GetEntryPoint(default))) return;
         if (m.IsAsync || m.ReturnsByRef || m.ReturnsByRefReadonly) return;
         var name = m.MethodKind == MethodKind.Constructor ? m.ContainingType.Name : m.Name;
-        var args = m.Parameters.Where(p => p.RefKind != RefKind.Out && Simple(p.Type)).Select(p => Name(p.Name)).ToList();
+        // Every argument keeps its place; one that can't be held as an object shows as …
+        var args = m.Parameters.Select(p => p.RefKind == RefKind.Out || p.Type.IsRefLikeType || p.Type.TypeKind == TypeKind.Pointer ? $"{R}Gap" : Name(p.Name)).ToList();
         var enter = $"{R}In(\"{name}\"{string.Concat(args.Select(a => ", " + a))})";
         var body = BodyOf(f);
         if (body is BlockSyntax b) {
@@ -295,7 +307,6 @@ sealed class Copy(SyntaxTree tree, SemanticModel model, CSharpCompilation comp) 
             Put(g, a.Expression.Span.End, ")");
         }
     }
-    static bool Simple(ITypeSymbol t) => t.SpecialType is >= SpecialType.System_Boolean and <= SpecialType.System_String || t.TypeKind == TypeKind.Enum;
 
     /** The last step: everything the program still holds when it ends. */
     void End(SyntaxNode root) {

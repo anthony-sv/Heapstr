@@ -30,6 +30,13 @@
   .born-a { animation: born-a var(--step) var(--ease); }
   .born-b { animation: born-b var(--step) var(--ease); }
 
+  /* A value that left fades where it stood, while the others close the gap. */
+  @keyframes gone-a { to { scale: .6; opacity: 0; } }
+  @keyframes gone-b { to { scale: .6; opacity: 0; } }
+  .cell.gone { display: grid; }
+  .gone-a { animation: gone-a var(--step) ease-in forwards; }
+  .gone-b { animation: gone-b var(--step) ease-in forwards; }
+
   /* Links in a tree draw again once the values have moved. */
   @keyframes edge-in { 0%, 55% { opacity: 0; } }
   .rb-tree line, .forest-pic line { animation: edge-in calc(var(--step) * 1.4) linear; }

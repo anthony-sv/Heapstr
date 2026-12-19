@@ -2,7 +2,9 @@ import { createHash } from 'node:crypto'
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
+import { cutRounds, FOLD, FOLD_MS } from '../shared/lesson.ts'
 import type { Trace } from '../shared/lesson.ts'
+import { readHints } from '../shared/hints.ts'
 import type { DebugResult, Lang, Toolchain } from '../shared/types.ts'
 import { exec, WslShell } from './exec.ts'
 import { explainDebug } from './debug.ts'
@@ -223,12 +225,28 @@ async function python(): Promise<Impl | null> {
 }
 
 /** Records a run of a Python program. See tracer.py. */
-export async function tracePython(src: string, input: string): Promise<Trace> {
+export async function tracePython(src: string, input: string, fold = 0, whole: Trace | null = null): Promise<Trace> {
   const exe = (await which('python')) ?? (await which('python3'))
   if (!exe) throw new Error('Stepping through code needs Python, and none was found on this computer.')
-  const r = await exec(exe, ['-I', '-X', 'utf8', join(import.meta.dirname, 'tracer.py')], { cwd: work, input: JSON.stringify({ src, input }), timeout: 15_000 })
-  if (r.timedOut) throw new Error('This ran for over 15 seconds. Try a smaller input.')
-  try { return JSON.parse(r.stdout) } catch { throw new Error(r.stderr.trim().split('\n').at(-1) || 'The recording failed.') }
+  const once = async (lasts: (number | null)[]) => {
+    const job = { src, input, fold, skip: readHints(src).skip, lasts }
+    const r = await exec(exe, ['-I', '-X', 'utf8', join(import.meta.dirname, 'tracer.py')], { cwd: work, input: JSON.stringify(job), timeout: fold ? FOLD_MS : 15_000 })
+    if (whole && r.timedOut) return null
+    if (r.timedOut) throw new Error('This ran for over 15 seconds. Try a smaller input.')
+    try { return JSON.parse(r.stdout) as Trace } catch { throw new Error(r.stderr.trim().split('\n').at(-1) || 'The recording failed.') }
+  }
+  const t = await once([])
+  if (!t) return whole!
+  if (t.cut && !fold) return tracePython(src, input, FOLD, t)
+  if (!fold) return t
+  t.folded = fold
+  // Now that each cut's rounds are known, once more, with the last round of each recorded in full.
+  const ran = cutRounds(t)
+  if (!ran.some(n => n !== null && n > 0)) return t
+  const again = await once(ran).catch(() => null)
+  if (!again) return t
+  again.folded = fold
+  return again
 }
 
 type Dotnet = { dotnet: string; sdk: string; rt: string; major: string; refs: string[] }
