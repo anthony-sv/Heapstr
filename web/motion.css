@@ -88,7 +88,9 @@
 }
 
 /* The highlight behind the chosen tab is one piece that slides (see Glide.tsx). */
-.glides, .glides-line { position: relative; isolation: isolate; }
+/* Its own layer, so the highlight can sit behind the tabs. Raised, so menus that open from the bar
+   stay above what comes after it, such as the editor. */
+.glides, .glides-line { position: relative; isolation: isolate; z-index: 2; }
 .glide { position: absolute; z-index: -1; pointer-events: none; opacity: 0; border-radius: 7px; background: var(--raised); }
 .glide.line { border-radius: 1px; background: var(--accent); }
 .glides .tab.on { background: none; }
