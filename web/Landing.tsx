@@ -147,7 +147,7 @@ const FEATURES: Feature[] = [
   },
   {
     id: 'draw', kicker: 'Draw', title: 'A whiteboard that knows data structures.',
-    text: <>Any test becomes an array, a graph, a tree or a grid that you can edit and draw over. The bigger structures work like the real thing: segment and Fenwick trees show which nodes a range uses, tries grow suffix links, flow networks push one path at a time, and union-find joins as you click. An array becomes a sorted set that shows where <code>lower_bound</code> lands, on its red-black tree if you like, or a hash set with the buckets GCC really uses.</>,
+    text: <>Any test becomes an array, a graph, a tree or a grid that you can edit and draw over. The bigger structures work like the real thing: segment and Fenwick trees show which nodes a range uses, tries grow suffix links, flow networks push one path at a time, and union-find joins as you click. An array becomes a sorted set that shows where <code>lower_bound</code> lands, on its red-black tree if you like, or a hash set with the buckets GCC really uses. And a plot draws the formulas behind a problem, with a slider to change them.</>,
     points: ['Several tests side by side, each with its number', 'Arrows hold on to nodes, cells and figures, and follow them', 'Notes take Markdown and LaTeX', 'Pictures and GIFs, box selection, resizing and turning'],
     shots: [
       { name: 'board', label: 'Your tests', clip: [10.09, 10.26], size: [1177, 1050], alt: 'Show on board draws test 3 as N, M and the arrays A and B; then A gets a sorted copy and a sorted set, each growing in under it' },

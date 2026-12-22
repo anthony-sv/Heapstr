@@ -3,7 +3,9 @@ import test, { after } from 'node:test'
 import assert from 'node:assert/strict'
 import { checkLesson, lessonFromFile, lessonToFile, settle, toFrames } from '../shared/lesson.ts'
 import { shippedLessons } from '../server/store.ts'
-import { cleanup, tracePython } from '../server/toolchains.ts'
+import { cleanup, listToolchains, tracePython } from '../server/toolchains.ts'
+import { traceCpp } from '../server/record.ts'
+import { withHints } from '../shared/hints.ts'
 
 after(cleanup)
 const list = (v: unknown) => (v as { v: string[] }).v
@@ -84,14 +86,20 @@ test('only well-formed lessons are accepted', () => {
   assert.ok(checkLesson({ pages: [{ id: 'a', type: 'board', title: '', board: null }] }))
 })
 
-test('every shipped lesson is valid, runs, and has no note on a step that never happens', async () => {
+const gcc = (await listToolchains()).find(t => t.id === 'wsl-gcc' || t.id === 'gcc')
+
+test('every shipped lesson is valid, runs, and has no note on a step that never happens', { timeout: 600_000 }, async () => {
   const dir = new URL('../lessons/', import.meta.url)
   for (const f of readdirSync(dir)) {
     const lesson = checkLesson(JSON.parse(readFileSync(new URL(f, dir), 'utf8')))
     assert.ok(lesson, f)
     for (const p of lesson.pages) if (p.type === 'run') {
-      const t = await tracePython(p.code, p.input)
-      assert.equal(t.error, null, `${f}: ${p.title}`)
+      // C++ pages need GCC, which not every machine running the tests has.
+      if (p.lang === 'cpp' && !gcc) continue
+      const raw = p.lang === 'cpp' ? await traceCpp(p.code, p.input, gcc!.id) : await tracePython(p.code, p.input)
+      assert.equal(raw.error, null, `${f}: ${p.title}`)
+      // As the lesson shows it.
+      const t = settle(withHints(raw, p.code))
       const keys = new Set(toFrames(t, p.show, p.notes).map(x => x.key))
       for (const k of Object.keys(p.notes)) assert.ok(keys.has(k), `${f}: ${p.title} has a note on missing step ${k}`)
     }

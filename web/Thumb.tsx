@@ -9,6 +9,8 @@ import { binary, BOX, maskLayout } from './board/masks.ts'
 import { buildTrie, CHIP, trieLayout } from './board/tries.ts'
 import { forest, hullOf, ROW, treeOf, UNIT } from './board/structures.ts'
 import { hashTable, ROWH, setLayout, sortedOf } from './board/sets.ts'
+import { formulas, HEAD, plotHeight, sliderOf, windowOf } from './board/plots.ts'
+import { sample } from '../shared/plot.ts'
 import { markColor, penColor } from './theme.ts'
 
 /** Formulas and Markdown as plain words; nobody reads them at this size. */
@@ -121,6 +123,17 @@ function Mini({ o }: { o: Obj }) {
         <g transform={`translate(${o.x} ${o.y})`}>
           {o.names.map((_, i) => <g key={i}><rect x={(n - 1 - i) * CELL} y={l.bits} width={CELL} height={CELL} className="t-cell" /><text x={(n - i - 0.5) * CELL} y={l.bits + 27} className="t-mono mid">{o.m >> i & 1}</text></g>)}
           {l.cells.map(c => <g key={c.m}><rect x={c.x} y={c.y} width={l.wide} height={BOX} rx={7} className={c.m === o.m ? 't-cell on' : 't-node'} /><text x={c.x + l.wide / 2} y={c.y + 19} className="t-mono mid">{binary(c.m, n)}</text></g>)}
+        </g>
+      )
+    }
+    case 'plot': {
+      const w = windowOf(o), s = sliderOf(o), vars = s ? { [s.name]: s.value } : {}
+      const X = (x: number) => (w ? (x - w.x0) / (w.x1 - w.x0) * o.w : 0), Y = (y: number) => (w ? HEAD + (w.y1 - y) / (w.y1 - w.y0) * o.h : 0)
+      return (
+        <g transform={`translate(${o.x} ${o.y})`}>
+          <rect width={o.w} height={plotHeight(o)} rx={10} className="t-block" />
+          {w && formulas(o).map((r, i) => 'error' in r ? null : sample(r.f, vars, w.x0, w.x1, w.y0, w.y1, 120).map((run, k) =>
+            <polyline key={`${i}-${k}`} points={run.map(([x, y]) => `${X(x)},${Math.max(HEAD, Math.min(HEAD + o.h, Y(y)))}`).join(' ')} className="t-ink" style={{ stroke: ['var(--accent)', 'var(--bad)', 'var(--good)', 'var(--amber)'][i], fill: 'none' }} />))}
         </g>
       )
     }

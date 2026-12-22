@@ -21,6 +21,7 @@ import { newMask } from './masks.ts'
 import { newTrie } from './tries.ts'
 import { isStructure, newDsu, newPoints, newTree, replace, syncTrees } from './structures.ts'
 import { newSet } from './sets.ts'
+import { newPlot } from './plots.ts'
 import { StructureBar, StructureView } from './Structures.tsx'
 import { Dock, Glass, Orb } from '../Dock.tsx'
 import { Icon } from '../icons.tsx'
@@ -174,9 +175,10 @@ const INSERT: [string, IconName, (at: { x: number; y: number }) => Obj][] = [
   ['Trie', 'trie', newTrie],
   ['Flow network', 'flow', newFlow],
   ['Bitmasks', 'bits', newMask],
+  ['Plot', 'plot', newPlot],
 ]
 /** The second row of the + tray. */
-const MORE = ['Segment tree', 'Union-find', 'Set', 'Points', 'Trie', 'Flow network', 'Bitmasks']
+const MORE = ['Segment tree', 'Union-find', 'Set', 'Points', 'Trie', 'Flow network', 'Bitmasks', 'Plot']
 
 /** Things that take typing and clicks for themselves. */
 const WIDGET = 'input, textarea, select, .cm-editor'

@@ -8,6 +8,7 @@ import { compress, dropPoint, dsuFacts, forest, hullOf, isInt, join, lineAcross,
 import type { DsuObj, PointsObj, SegObj, Structure, XY } from './structures.ts'
 import { FlowView, MaskView, moreTools, TrieView } from './MoreStructures.tsx'
 import { SetView, setTools } from './Sets.tsx'
+import { PlotView, plotTools } from './Plots.tsx'
 import './structures.css'
 
 export type ViewProps<T> = {
@@ -213,6 +214,7 @@ export function StructureView({ o, ...p }: Omit<ViewProps<Structure>, 'change'> 
     case 'flow': return <FlowView o={o} {...p} />
     case 'mask': return <MaskView o={o} {...p} />
     case 'set': return <SetView o={o} {...p} />
+    case 'plot': return <PlotView o={o} {...p} />
   }
 }
 
@@ -260,6 +262,7 @@ export function StructureBar({ o, change, commit, remove, short }: { o: Structur
     facts = pointFacts(o)
     hint = 'Click the grid to add a point. Shift+drag between points for a line.'
   } else if (o.type === 'set') ({ tools, facts, hint } = setTools(o, change, commit, b))
+  else if (o.type === 'plot') ({ tools, facts, hint } = plotTools(o, change, commit, b))
   else ({ tools, facts, hint } = moreTools(o, change, commit, b))
   return (
     <div className={`objbar${short ? ' short' : ''}`} onPointerDown={e => e.stopPropagation()}>

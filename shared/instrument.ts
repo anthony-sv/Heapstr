@@ -269,7 +269,9 @@ export function instrument(source: string, skip: Set<number> = new Set(), fold =
   const functionBody = (b: SyntaxNode, name: string, declarator: SyntaxNode | undefined, parent: number, fields: 'this' | null) => {
     const line = lineOf(b.from), own = text(b)
     const short = name !== 'main' && line === lineOf(b.to) && !new RegExp(`\\b(${name}|self)\\b`).test(own)
-    if (short || skip.has(line)) return
+    if (skip.has(line)) return
+    // A one-line function is one step anyway; skipped, it also keeps quiet what it calls.
+    if (short) { if (unseen.has(name)) put(b.from + 1, ` ${H}Hush heapstr_hush_; `); return }
     const id = ++count, main = name === 'main'
     const list = declarator?.name === 'ParameterList' ? declarator : declarator && kid(declarator, 'ParameterList')
     const args = list ? kids(list).filter(d => d.name.endsWith('Declaration')).flatMap(d => (/^auto\b[^,]*\bself$/.test(text(d)) ? [] : named(d).slice(0, 1))) : []

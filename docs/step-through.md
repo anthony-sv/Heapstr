@@ -18,7 +18,7 @@ heap = []  # heapstr: heap min-heap
 
 C# takes the same `//` comments as C++.
 
-`skip` works the other way round, with the function names after it: `// heapstr: skip power` runs `power`, and whatever it calls, without stepping inside it. The line that calls it is one step, with its result.
+`skip` works the other way round, with the function names after it: `// heapstr: skip power` runs `power`, and whatever it calls, without stepping inside it. The line that calls it is one step, with its result. Operators you write yourself, such as `operator+` for a modular number or `operator<` for sorting, always run this way, like the standard library's, and so do `constexpr` functions.
 
 Write the names first, then what they are. Words like *is*, *a*, *has* and *over* can go in between, so `heapstr: p is a union-find` reads as well as `heapstr: p union-find`. Put several hints in one comment with `;` between them. `plain` stops every guess for a variable: `// heapstr: g plain`. Help shows any hint it couldn't read.
 
@@ -43,7 +43,7 @@ The red-black tree is read from the program itself, so its shape and colours are
 
 A union-find array that never joins anything to 0, and has one more place than `n`, is taken to count from 1, and place 0 is left out.
 
-The steps that only read the input are skipped. Reading stops counting as reading once something is printed, or more than four other lines run, between two reads, so a loop that reads a query and answers it is shown from the first query.
+When `main` only reads the input and calls another function, such as `solve` for each test, the recording is about that function. A `main` that computes things itself is shown too. The steps that only read the input are skipped. Reading stops counting as reading once something is printed, or more than four other lines run, between two reads, so a loop that reads a query and answers it is shown from the first query.
 
 ## Long runs
 

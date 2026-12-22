@@ -61,6 +61,11 @@ const setOk = (o: Loose) => str(o.name) && all(o.items, v => str(v) && /^\S{1,30
   && [o.q, o.pick].every(v => v === undefined || (str(v) && (v as string).length <= 30)) && (o.most === undefined || upTo(o.most, 64))
   && (o.its === undefined || (all(o.its, p => rec(p) && str(p.name) && (p.name as string).length <= 8 && upTo(p.i, 64)) && (o.its as unknown[]).length <= 4))
   && (o.tree === undefined || o.tree === true) && (o.log === undefined || (all(o.log, v => str(v) && /^[-+*]\S{1,30}$/.test(v as string)) && (o.log as unknown[]).length <= 400))
+/** A plot: up to four formulas, its window as typed, and its size. */
+const plotOk = (o: Loose) => all(o.fns, f => str(f) && (f as string).length <= 200) && (o.fns as unknown[]).length >= 1 && (o.fns as unknown[]).length <= 4
+  && all(o.range, r => str(r) && (r as string).length <= 40) && (o.range as unknown[]).length === 4 && num(o.w) && num(o.h) && (o.w as number) > 0 && (o.h as number) > 0
+  && (o.pi === undefined || o.pi === true)
+  && (o.slider === undefined || (rec(o.slider) && str(o.slider.name) && (o.slider.name as string).length <= 1 && str(o.slider.min) && str(o.slider.max) && num(o.slider.value)))
 export function cleanObjs(board: unknown): Loose[] {
   const objs = rec(board) ? board.objs : null
   if (!Array.isArray(objs)) return []
@@ -79,6 +84,7 @@ export function cleanObjs(board: unknown): Loose[] {
       case 'flow': return flow(o)
       case 'mask': return mask(o)
       case 'set': return setOk(o)
+      case 'plot': return plotOk(o)
       case 'vars': return all(o.vars, v => all(v, str) && (v as unknown[]).length === 2)
       case 'stroke': return str(o.color) && all(o.points, p => all(p, num) && (p as unknown[]).length >= 2) && (o.points as unknown[]).length > 0
       case 'shape': return drawn(o) && num(o.w) && num(o.h) && ['rect', 'ellipse', 'triangle', 'diamond', 'polygon', 'free'].includes(o.kind as string) && (o.kind !== 'free' || (all(o.points, p => all(p, num) && (p as unknown[]).length === 2) && (o.points as unknown[]).length > 2)) && (o.sides === undefined || (num(o.sides) && (o.sides as number) >= 3 && (o.sides as number) <= 12))

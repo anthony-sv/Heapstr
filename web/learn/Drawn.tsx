@@ -48,7 +48,7 @@ export function DrawnHelp({ code }: { code?: string }) {
       </table>
       <p className="drawn-also">Heaps also take <code>heap</code> and <code>max-heap</code>. Bits take a count or none.</p>
       <p className="drawn-also">A union-find array that never joins anything to 0, and has one more place than <code>n</code>, is taken to count from 1, and place 0 is left out.</p>
-      <p className="drawn-also">The steps that only read the input are skipped. A loop that reads a query and answers it is shown from the first query.</p>
+      <p className="drawn-also">When <code>main</code> only reads the input and calls a function such as <code>solve</code>, the recording is about that function. The steps that only read the input are skipped. A loop that reads a query and answers it is shown from the first query.</p>
       <h3>Long runs</h3>
       <p className="drawn-also">
         A recording holds 3,000 steps. When a run needs more, such as a factorial table up to 10⁶ before the real work, it is recorded again with
@@ -58,7 +58,7 @@ export function DrawnHelp({ code }: { code?: string }) {
       </p>
       <p className="drawn-also">
         <code>// heapstr: skip power</code> runs <code>power</code>, and whatever it calls, without stepping inside: the line that calls it is one step, with its result.
-        Name several functions after <code>skip</code> to skip them all.
+        Name several functions after <code>skip</code> to skip them all. Operators you write, such as <code>operator+</code> or <code>operator&lt;</code>, always run this way, and so do <code>constexpr</code> functions.
       </p>
       <p className="drawn-also">The calls in progress show the values each call was made with, every argument in its place. A list or an object shows as <code>…</code>.</p>
       <h3>Not drawn</h3>

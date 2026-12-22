@@ -159,6 +159,23 @@ test('odd but valid programs print exactly what they print without a recorder', 
   assert.ok(!t.steps.some(s => s.vars.s && s.vars.x && s.vars.y && s.stack.length === 0 && s.line > 40 && s.line < 45), 'comparing stays one step')
 })
 
+test('main that computes with plain numbers keeps its own steps, while one that only reads stays out of the way', opt, async () => {
+  const twice = 'struct Mint { unsigned v = 0; };\nMint twice(Mint a) {\n    Mint b{a.v * 2};\n    return b;\n}\n'
+  const t = await rec(twice + main('Mint a{3};\nMint b = twice(a);\nMint c = twice(b);\ncout << c.v;'))
+  assert.equal(t.out, '12')
+  assert.ok(t.steps.some(s => s.stack.length === 0 && s.vars['c.v']), 'main is shown, with what it computed')
+  const reads = await rec('int solve(int n) {\n    int s = 0;\n    for (int i = 1; i <= n; i++) s += i;\n    return s;\n}\n' + main('int t;\ncin >> t;\nwhile (t--) {\n    int n;\n    cin >> n;\n    cout << solve(n) << "\\n";\n}'), '2\n3\n4\n')
+  assert.equal(reads.out, '6\n10\n')
+  assert.ok(reads.steps.slice(0, -1).every(s => s.stack.length > 0), 'main only reads and hands out the work, so the recording is about solve')
+})
+
+test('skipping a one-line function keeps quiet what it calls', opt, async () => {
+  const fns = 'long long power(long long a, long long e) {\n    long long r = 1;\n    for (; e; e /= 2, a = a * a % 998244353) if (e % 2) r = r * a % 998244353;\n    return r;\n}\nlong long inverse(long long a) { return power(a, 998244351); }\n'
+  const t = await rec(fns + main('long long x = inverse(6);  // heapstr: skip inverse\ncout << x;'))
+  assert.equal(t.out, '166374059')
+  assert.ok(t.steps.every(s => !s.stack.some(f => f.startsWith('power'))), 'power runs inside the skipped inverse, so it is not stepped through')
+})
+
 for (const tc of tools) test(`a loop, step by step: ${tc.label}`, { timeout: 120_000 }, async () => {
   const t = await traceCpp(TOP + main('int n; cin >> n;\nvector<int> a(n);\nfor (int i = 0; i < n; i++)\n    cin >> a[i];\nint best = 0;\nfor (int i = 0; i < n; i++)\n    if (a[i] > best)\n        best = a[i];\ncout << best;'), '3\n4 2 6\n', tc.id)
   assert.equal(t.out, '6')

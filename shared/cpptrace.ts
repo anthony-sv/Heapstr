@@ -51,6 +51,9 @@ function settleValue(v: Raw, to: { rows: number; cols: number } | undefined): Va
 }
 
 /** Turns what a recorded C++ program wrote into the same form the Python recorder gives. Null when it wrote nothing. */
+/** Names a count of tests usually goes by: main that only counts them down is just handing out the work. */
+const TEST_COUNT = /^(t|tt|tc|tests?|testcases?|cases?|q|_+|i)$/i
+
 export function readCppTrace(text: string, from: Pick<Instrumented, 'pointers' | 'reads'>, input: string): Trace | null {
   let raw: RawStep[] = [], end: End | null = null
   for (const l of text.split('\n')) {
@@ -64,9 +67,23 @@ export function readCppTrace(text: string, from: Pick<Instrumented, 'pointers' |
   // When main only reads the number of tests and calls another function, the recording is about that function.
   // Globals can be seen from main too, so what counts is whether main itself ever changes anything big.
   const called = raw.filter(s => !s.main), large = (s: RawStep) => Object.entries(s.vars).filter(([, v]) => v.t !== 'scalar')
+  // Plain numbers count too, except a count of tests and what is read from the input: main that computes with numbers,
+  // or structs of them, is doing the work itself. A step's variables are as they were before its line ran.
+  const same = (a: Raw | undefined, b: Raw | undefined) => JSON.stringify(a) === JSON.stringify(b)
+  /** A variable just declared, whose next change is a read: only a place to read into. */
+  const readInto = (i: number, k: string) => {
+    for (let j = i + 1; j + 1 < raw.length && raw[j]!.main && raw[j + 1]!.main; j++) if (!same(raw[j + 1]!.vars[k], raw[i + 1]!.vars[k])) return from.reads.includes(raw[j]!.line)
+    return false
+  }
+  const own = (i: number) => {
+    const s = raw[i]!, next = raw[i + 1]!
+    if (from.reads.includes(s.line)) return false
+    return Object.entries(next.vars).some(([k, v]) => v.t === 'scalar' && !TEST_COUNT.test(k) && !same(v, s.vars[k]) && (k in s.vars || !readInto(i, k)))
+  }
   const idle = raw.every((s, i) => {
     const next = raw[i + 1]
     if (!next || (!s.main && !next.main)) return true
+    if (s.main && next.main && own(i)) return false
     const was = large(s), now = large(next)
     // Going into a call or out of it, only what both can see says anything.
     return (s.main && next.main ? was.length === now.length : true) && now.every(([k, v]) => (k in s.vars ? JSON.stringify(v) === JSON.stringify(s.vars[k]) : !(s.main && next.main)))

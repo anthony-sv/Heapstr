@@ -52,7 +52,7 @@ export function box(o: Obj): { x: number; y: number; w: number; h: number } {
     case 'array': return { x: o.x, y: o.y, w: Math.max(1, o.cells.length) * CELL, h: CELL + 24 + (o.pointers.length ? 34 : 0) }
     case 'code': case 'shape': case 'image': return { x: o.x, y: o.y, w: o.w, h: o.h }
     case 'grid': return { x: o.x, y: o.y, w: (o.rows[0]?.length ?? 1) * CELL, h: o.rows.length * CELL }
-    case 'seg': case 'dsu': case 'points': case 'trie': case 'flow': case 'mask': case 'set': return structureBox(o)
+    case 'seg': case 'dsu': case 'points': case 'trie': case 'flow': case 'mask': case 'set': case 'plot': return structureBox(o)
     case 'vars': return { x: o.x, y: o.y, w: o.vars.length * 84, h: 36 }
     case 'text': { const l = o.text.split('\n'); return { x: o.x, y: o.y, w: Math.max(...l.map(s => s.length), 4) * 10, h: l.length * 26 } }
     case 'graph': {

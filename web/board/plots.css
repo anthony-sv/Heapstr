@@ -1,0 +1,26 @@
+/* Plots of formulas: the curves take the board's pen colours, in order. */
+.plot { position: relative; background: var(--cell); border: 1px solid var(--line); border-radius: 10px; }
+.plot > svg { position: absolute; left: 0; }
+.plot .k0 { --k: var(--accent); }
+.plot .k1 { --k: var(--bad); }
+.plot .k2 { --k: var(--good); }
+.plot .k3 { --k: var(--amber); }
+.plot-head { height: 30px; display: flex; align-items: center; gap: 14px; padding: 0 12px; overflow: hidden; white-space: nowrap; border-bottom: 1px solid var(--line); }
+.plot-key { display: inline-flex; align-items: center; gap: 7px; font: 13px var(--mono); color: var(--text); overflow: hidden; text-overflow: ellipsis; }
+.plot-key i { flex: none; width: 16px; height: 3px; border-radius: 2px; background: var(--k); }
+.plot-key.bad { color: var(--bad); text-decoration: underline wavy; text-underline-offset: 3px; }
+.plot-grid { stroke: var(--line); stroke-width: 1; }
+.plot-axis { stroke: var(--cell-line-on); stroke-width: 1.5; }
+.plot-tick { font: 11px var(--mono); fill: var(--faint); }
+.plot-note { font: 13px var(--sans, inherit); fill: var(--muted); text-anchor: middle; }
+.plot-line { fill: none; stroke: var(--k); stroke-width: 2.5; stroke-linejoin: round; stroke-linecap: round; }
+.plot-hover { stroke: var(--muted); stroke-width: 1; stroke-dasharray: 3 3; }
+.plot-dot { fill: var(--k); stroke: var(--cell); stroke-width: 2; }
+.plot-read { font: 12px var(--mono); fill: var(--text); paint-order: stroke; stroke: var(--cell); stroke-width: 4px; stroke-linejoin: round; }
+.plot-slider { position: absolute; left: 0; right: 0; height: 44px; display: flex; align-items: center; gap: 12px; padding: 0 12px; border-top: 1px solid var(--line); font: 13px var(--mono); color: var(--text); cursor: default; }
+.plot-slider span { flex: none; min-width: 64px; }
+.plot-slider input { flex: 1; accent-color: var(--accent); height: 28px; }
+.plot-size { position: absolute; right: -9px; bottom: -9px; width: 18px; height: 18px; cursor: nwse-resize; touch-action: none; border: 2px solid var(--muted); border-left: 0; border-top: 0; border-radius: 0 0 5px 0; opacity: 0; }
+.obj.sel .plot-size, .plot-size:hover { opacity: 1; }
+.plot-field { display: inline-flex; align-items: center; gap: 5px; font-size: 13px; color: var(--muted); }
+.plot-field input { font-family: var(--mono); }
