@@ -1005,3 +1005,28 @@ sup { font-size: .68em; line-height: 0; vertical-align: .5em; margin-left: .04em
 .drawn-now .bad { color: var(--bad); }
 .drawn-also { margin: 0; font-size: 13px; color: var(--muted); }
 .run-view { margin-left: 10px; padding: 1px 8px; font: 600 11.5px var(--ui); border-radius: 6px; }
+
+/* Hotkeys and Tab words */
+.hot { margin-bottom: 20px; }
+.hot-head { display: flex; align-items: baseline; gap: 12px; margin-bottom: 6px; min-height: 28px; }
+.hot-head h3 { margin: 0; font-size: 12px; font-weight: 650; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
+.hot-head span { flex: 1; font-size: 13px; }
+.hot-head button { padding: 3px 9px; font-size: 13px; }
+.hot-rows { columns: 2 330px; column-gap: 34px; }
+.hot-rows > div { break-inside: avoid; display: flex; align-items: center; gap: 8px; padding: 3px 0; border-bottom: 1px solid color-mix(in srgb, var(--line) 55%, transparent); }
+.hot-rows > div > span { flex: 1; min-width: 0; line-height: 1.35; }
+.hot-key { min-width: 44px; min-height: 28px; justify-content: center; padding: 2px 5px; border-color: transparent; background: none; font-size: 13px; }
+.hot-key:hover { border-color: var(--line-strong); }
+.hot-key.on { border-color: var(--accent); color: var(--accent); }
+.hot-reset { padding: 1px 6px; border: 0; background: none; color: var(--muted); font-size: 12.5px; }
+.hot-reset:hover { color: var(--text); }
+.words { display: flex; flex-direction: column; }
+.words > button { display: grid; grid-template-columns: 72px minmax(0, 1fr); gap: 12px; padding: 6px 8px; border: 0; border-bottom: 1px solid color-mix(in srgb, var(--line) 55%, transparent); border-radius: 0; background: none; text-align: left; }
+.words > button:hover { background: var(--hover); }
+.words b { font: 600 13px var(--mono); }
+.words code { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 13px var(--mono); color: var(--muted); }
+.words > p { margin: 6px 0; }
+.words-edit { display: flex; flex-direction: column; gap: 8px; padding: 10px; border: 1px solid var(--line-strong); border-radius: 10px; }
+.words-edit input, .words-edit textarea { font: 13px/1.5 var(--mono); tab-size: 4; }
+.words-edit textarea { resize: vertical; }
+.help-start p code { font: .92em var(--mono); }

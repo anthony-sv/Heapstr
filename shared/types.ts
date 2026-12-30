@@ -78,3 +78,6 @@ export type StressEvent =
   | { type: 'progress'; done: number; total: number; shrinking: boolean }
   | { type: 'failure'; input: string; expected: string; actual: string; /** the full size of the actual output, when only its start is kept */ bytes?: number; verdict: Verdict; stderr: string; note?: string; foundAt: number }
   | { type: 'clean'; total: number }
+
+export type FormatStyle = { /** spaces for each level */ tab: number; /** where an opening brace goes: at the end of the line, or on the next */ braces: 'same' | 'next' }
+export type Formatted = { code: string } | { error: string; line?: number } | { /** what has to be installed first */ missing: string }

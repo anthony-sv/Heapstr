@@ -1,15 +1,18 @@
 import { useEffect, useRef } from 'react'
-import { basicSetup } from 'codemirror'
-import { indentWithTab } from '@codemirror/commands'
+import { autocompletion, closeBrackets, closeBracketsKeymap, completionKeymap } from '@codemirror/autocomplete'
+import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirror/commands'
 import { cpp } from '@codemirror/lang-cpp'
 import { java } from '@codemirror/lang-java'
 import { python } from '@codemirror/lang-python'
-import { HighlightStyle, indentUnit, StreamLanguage, syntaxHighlighting } from '@codemirror/language'
+import { bracketMatching, defaultHighlightStyle, foldGutter, foldKeymap, HighlightStyle, indentOnInput, indentUnit, StreamLanguage, syntaxHighlighting } from '@codemirror/language'
 import { csharp } from '@codemirror/legacy-modes/mode/clike'
 import { Compartment, EditorState, Prec } from '@codemirror/state'
-import { EditorView, keymap } from '@codemirror/view'
+import { highlightSelectionMatches, searchKeymap } from '@codemirror/search'
+import { crosshairCursor, drawSelection, dropCursor, EditorView, highlightActiveLine, highlightActiveLineGutter, highlightSpecialChars, keymap, lineNumbers, rectangularSelection } from '@codemirror/view'
 import { tags as t } from '@lezer/highlight'
 import { vim } from '@replit/codemirror-vim'
+import { hotkeys, navigation, others, speaks, tabWords } from './editorCommands.ts'
+import { editorKeys, onEditorKeys } from './editorKeys.ts'
 import { editorPrefs, onEditorPrefs } from './editorSettings.ts'
 import type { Lang } from '../shared/types.ts'
 import { isDark, onTheme } from './theme.ts'
@@ -30,6 +33,10 @@ const theme = (dark: boolean) => EditorView.theme({
   '&.cm-focused': { outline: 'none' },
   '.cm-tooltip, .cm-panels': { backgroundColor: 'var(--raised)', border: '1px solid var(--line)', color: 'var(--text)' },
   '.cm-tooltip-autocomplete ul li[aria-selected]': { backgroundColor: 'var(--accent-deep)', color: '#fff' },
+  '.cm-linked, .cm-linked *': { color: 'var(--accent) !important', textDecoration: 'underline', cursor: 'pointer' },
+  '.cm-arrived': { backgroundColor: 'var(--mark)', borderRadius: '3px' },
+  '.cm-tooltip.cm-said': { padding: '5px 10px', borderRadius: '7px', fontFamily: 'var(--ui)', fontSize: '13px', maxWidth: '360px' },
+  '.cm-snippetField': { backgroundColor: 'var(--hover)' },
   '.cm-foldPlaceholder': { backgroundColor: 'var(--raised)', border: 'none', color: 'var(--muted)' },
 }, { dark })
 /** Font size, tab width and Vim keys, from the settings. Vim goes first, so its keys win. */
@@ -45,19 +52,24 @@ const colors = syntaxHighlighting(HighlightStyle.define([
   { tag: t.invalid, color: 'var(--bad)' },
 ]))
 
+const base = [
+  lineNumbers(), highlightActiveLineGutter(), highlightSpecialChars(), history(), foldGutter(), drawSelection(), dropCursor(), EditorState.allowMultipleSelections.of(true), indentOnInput(),
+  syntaxHighlighting(defaultHighlightStyle, { fallback: true }), bracketMatching(), closeBrackets(), autocompletion(), rectangularSelection(), crosshairCursor(), highlightActiveLine(), highlightSelectionMatches(),
+]
+
 export type Put = { from: number; to: number; text: string }
 /** Where the cursor is: its place, the line's indentation and what comes before it on the line. Null until you click or type in the code. */
 export type Caret = { at: number; indent: string; before: string } | null
 const placed = new WeakSet<Put>()
 
-export function Editor({ lang, initial, onChange, onRun, jump, put, picked, caret, readOnly, focus }: { lang: Lang; initial: string; onChange: (s: string) => void; onRun: () => void; /** a line to go to; a new object goes there again */ jump?: { line: number } | null; /** text to put in, once for each object */ put?: Put | null; /** always holds the selected text */ picked?: { current: string }; /** always holds where the cursor is */ caret?: { current: Caret }; readOnly?: boolean; /** start with the cursor in it */ focus?: boolean }) {
+export function Editor({ lang, initial, onChange, onRun, jump, put, picked, caret, held, readOnly, focus }: { lang: Lang; initial: string; onChange: (s: string) => void; onRun: () => void; /** a line to go to; a new object goes there again */ jump?: { line: number } | null; /** text to put in, once for each object */ put?: Put | null; /** always holds the selected text */ picked?: { current: string }; /** always holds where the cursor is */ caret?: { current: Caret }; /** always holds the editor itself */ held?: { current: EditorView | null }; readOnly?: boolean; /** start with the cursor in it */ focus?: boolean }) {
   const host = useRef<HTMLDivElement>(null)
   const shown = useRef<EditorView>(null)
   const cb = useRef({ onChange, onRun })
   cb.current = { onChange, onRun }
   // The parent remounts this (via key) when the file changes, so the document is only read once.
   useEffect(() => {
-    const look = new Compartment(), prefs = new Compartment(), modal = new Compartment()
+    const look = new Compartment(), prefs = new Compartment(), modal = new Compartment(), hot = new Compartment()
     const view = new EditorView({
       parent: host.current!,
       state: EditorState.create({
@@ -65,7 +77,8 @@ export function Editor({ lang, initial, onChange, onRun, jump, put, picked, care
         extensions: [
           modal.of(keys()),
           Prec.highest(keymap.of([{ key: 'Mod-Enter', run: () => { cb.current.onRun(); return true } }])),
-          basicSetup, keymap.of([indentWithTab]), prefs.of(feel()), LANG[lang](), look.of(theme(isDark())), colors,
+          hot.of(keymap.of(hotkeys(editorKeys(), lang))), base, navigation(lang),
+          keymap.of([...closeBracketsKeymap, ...others([...defaultKeymap, ...searchKeymap, ...historyKeymap, ...foldKeymap]), ...completionKeymap, tabWords(lang), indentWithTab]), prefs.of(feel()), LANG[lang](), look.of(theme(isDark())), colors,
           ...(readOnly ? [EditorState.readOnly.of(true)] : []),
           EditorView.contentAttributes.of({ 'aria-label': 'Code' }),
           EditorView.updateListener.of(u => {
@@ -81,10 +94,13 @@ export function Editor({ lang, initial, onChange, onRun, jump, put, picked, care
       }),
     })
     shown.current = view
+    if (held) held.current = view
+    speaks(view, lang)
     if (focus) view.focus()
     const stop = onTheme(() => view.dispatch({ effects: look.reconfigure(theme(isDark())) }))
     const stopPrefs = onEditorPrefs(() => view.dispatch({ effects: [prefs.reconfigure(feel()), modal.reconfigure(keys())] }))
-    return () => { stop(); stopPrefs(); view.destroy() }
+    const stopKeys = onEditorKeys(() => view.dispatch({ effects: hot.reconfigure(keymap.of(hotkeys(editorKeys(), lang))) }))
+    return () => { stop(); stopPrefs(); stopKeys(); if (held?.current === view) held.current = null; view.destroy() }
   }, [])
   useEffect(() => {
     const view = shown.current

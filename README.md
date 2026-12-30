@@ -40,13 +40,25 @@ After the tests finish, a C++ solution runs every test again with `-fsanitize=ad
 
 When a problem accepts several answers, write a small checker in any of the languages and Heapstr uses it to judge both tests and stress tests. Checkers made with `testlib.h` work too if you put a copy of it in `workspace/`.
 
+## Writing code
+
+![The code of a Fenwick tree solution with Ctrl held: the call under the pointer is underlined, and a click goes to the function](docs/editor.png)
+
+**Go to definition.** Ctrl+click a function, variable, type or macro, or press F12, to go to where it is defined. Alt+← goes back. It works in all four languages, within the file.
+
+**Format** (Shift+Alt+F) tidies the code. C++, C# and Java use clang-format, which comes with LLVM, with Visual Studio's Clang tools and with VS Code's C++ extension; without it only the indentation is fixed. Python needs only Python. Only spaces and line breaks change, and code with a missing bracket is left alone.
+
+**Hotkeys** copy, move, join and delete lines, add cursors, end a line with `;`, or put `// heapstr: skip` around what is selected. Press **?** and click a key to change it.
+
+**Tab words** turn a short word into code: `fori` and Tab writes the loop, and Tab again goes to the next part to fill in. Change them or add your own in **Settings**.
+
 ## A library
 
 60 C++ snippets and a few in Python, from a Fenwick tree to link-cut trees, general matching and polynomial multiplication. **Insert** puts one above `main`, along with anything it needs. The algorithms are tested against slow versions of themselves.
 
 Save your own next to them, or use **Add my folder** to list the code files you already keep somewhere. A snippet of statements, like fast input setup or a loop over test cases, goes where the cursor is instead; a line `// where: cursor` or `// where: top` at the top of a file says which, if the guess is wrong.
 
-**Settings** also has the C++ standard (17, 20 or 23), warnings (`-Wall -Wextra -Wshadow`), the checks, whether `LOCAL` is defined, extra GCC flags, and for the editor the font size, the indent width and Vim keys.
+**Settings** also has the C++ standard (17, 20 or 23), warnings (`-Wall -Wextra -Wshadow`), the checks, whether `LOCAL` is defined, extra GCC flags, and for the editor the font size, the indent width, where the formatter puts braces, your Tab words and Vim keys. In Vim mode `gd` goes to a definition.
 
 New solutions start from your own starting code if you set one in **Settings**, or pick a whole program in the library and press **Use as my starting code**. C++ is compiled with `-O2` and, unless you turn it off, `LOCAL` defined, so `#ifdef LOCAL` debug output works; it goes to the error output and doesn't affect the verdict. They are ordinary files in [`library/`](library) and `workspace/_library/`, so they can be used without Heapstr too.
 
@@ -106,7 +118,7 @@ Heapstr has no account and sends nothing anywhere. It only goes online to fetch 
 
 ## Shortcuts
 
-The **?** button at the bottom left lists them all, and holds the settings: the theme, and which compilers Heapstr found.
+The **?** button at the bottom left lists them all, lets you change those of the code editor, and holds the settings: the theme, and which compilers Heapstr found.
 
 | Anywhere | |
 | --- | --- |
@@ -126,6 +138,11 @@ The **?** button at the bottom left lists them all, and holds the settings: the 
 | Ctrl+Enter | Run |
 | Ctrl+Shift+Enter | Stress test |
 | Alt+T | Start or pause the timer |
+| Ctrl+click, F12 | Go to where a name is defined; Alt+← goes back |
+| Shift+Alt+F | Format the code |
+| Ctrl+; | End the line with `;` and start the next |
+| Shift+Alt+↓, Alt+↓ | Copy or move the line down |
+| Ctrl+D | Select the word, then its next copy too |
 | Double-click a solution's tab | Rename it |
 
 | The board | |

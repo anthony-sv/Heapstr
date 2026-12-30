@@ -166,6 +166,15 @@ const FEATURES: Feature[] = [
     ],
   },
   {
+    id: 'write', kicker: 'Write', title: 'An editor that keeps up with you.',
+    text: <>{MOD}+click a function to go to its code, and {ALT}+← to come back. Type <code>fori</code> and press Tab for the whole loop. One key formats the file.</>,
+    points: ['Copy, move and join lines, add cursors, and end a line with ; from anywhere in it', 'Every one of these hotkeys can be changed', 'Your own words for Tab, in each language', 'Formatting only changes spaces and line breaks, never your code'],
+    shots: [
+      { name: 'definition', label: 'Go to definition', alt: 'The code of a Fenwick tree solution with a call underlined under the pointer, ready to go to the function' },
+      { name: 'hotkeys', label: 'Your hotkeys', alt: 'The list of the code editor’s hotkeys, each with its keys, and one of them waiting for new keys to be pressed' },
+    ],
+  },
+  {
     id: 'reuse', kicker: 'Reuse', title: 'A library you can trust in a contest.',
     text: <>68 snippets, from a Fenwick tree to link-cut trees, general matching and polynomial multiplication. Each one is tested against a slow version of itself. <b>Insert</b> puts it above <code>main</code>, together with anything it needs.</>,
     points: ['Save your own next to them', 'Or list the files you already keep somewhere, without moving them'],
@@ -196,7 +205,7 @@ const SMALL: { icon: IconName; title: string; text: string }[] = [
   { icon: 'timer', title: 'A timer', text: `${ALT}+T starts and pauses it, for virtual contests and upsolving.` },
   { icon: 'check', title: 'Checkers', text: 'For problems that accept many answers, in any language. Floating-point answers compare with a tolerance.' },
   { icon: 'code', title: 'Four languages', text: 'C++ with GCC, inside WSL, or Visual Studio. Python, C# and Java. Heapstr finds the compilers you have.' },
-  { icon: 'keyboard', title: 'Your setup', text: `Your own starting code, the C++ standard and flags, font size, indent, and Vim keys. ${MOD}+K for every command.` },
+  { icon: 'keyboard', title: 'Your setup', text: `Your own starting code, the C++ standard and flags, font size, indent, hotkeys, and Vim mode. ${MOD}+K for every command.` },
   { icon: 'lock', title: 'Yours', text: 'No account and nothing sent anywhere. Your work is plain files on your own computer.' },
 ]
 

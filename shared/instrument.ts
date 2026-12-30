@@ -18,7 +18,7 @@ const NO_NAME = /^(struct|class|union|enum|namespace|do|else|try|return|const|co
  * A copy for the parser, the same length, without the two things it tends to misread: `pair<int, int>` can look
  * like two comparisons, and `x{1, 2}` like a function. They become a plain name and `x=0`.
  */
-function simplify(source: string): string {
+export function simplify(source: string): string {
   // Text in quotes must not be taken for code.
   const src = source.replace(/"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])+'/g, t => (/^'/.test(t) && /[\da-fA-F]'/.test(t.slice(-2)) && t.length > 3 ? t : t[0] + ' '.repeat(t.length - 2) + t[0]))
   let s = src

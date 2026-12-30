@@ -6,6 +6,8 @@ import { Icon } from './icons.tsx'
 import { FormatHelp } from './FormatHelp.tsx'
 import { DrawnHelp } from './learn/Drawn.tsx'
 import { ownTemplate, saveTemplate, useTemplates } from './templates.ts'
+import { useEditorKeys } from './editorKeys.ts'
+import { EditorHotkeys, findCommands, TabWords } from './KeySettings.tsx'
 import type { CompileSettings, Lang, Toolchain } from '../shared/types.ts'
 import { setEditorPrefs, SIZES, useEditorPrefs } from './editorSettings.ts'
 import { setTheme, onTheme } from './theme.ts'
@@ -41,8 +43,14 @@ const KEYS: [string, [string, string][]][] = [
     ['Mod Shift Enter', 'Stress test'],
     ['Alt T', 'Start or pause the timer'],
     ['Double-click a tab', 'Rename a solution'],
-    ['Tab', 'Indent the code'],
     ['← → / ↑ ↓', 'Resize, on a divider. Double-click it to reset'],
+  ]],
+  ['Writing code', [
+    ['Mod + click', 'Go to where a function, variable or type is defined'],
+    ['Alt + click', 'Another cursor'],
+    ['Alt + drag', 'Select a box'],
+    ['Tab', 'Turn a word such as fori into code, or indent. The words are in Settings'],
+    ['F3 / Shift F3', 'Next or previous thing found'],
   ]],
   ['Board tools', [
     ['V', 'Select'],
@@ -110,7 +118,7 @@ const Keys = ({ k }: { k: string }) => (
     {k.split(' / ').map((way, i) => (
       <span key={i}>
         {i > 0 && <span className="help-or">or</span>}
-        {way.split(/ (?:\+ )?/).map((key, j, all) => <span key={j}><kbd>{key === 'Mod' ? MOD : key === 'Alt' ? ALT : key}</kbd>{j < all.length - 1 && way.includes('+') && <span className="help-or">+</span>}</span>)}
+        {way.split(/ (?:\+ )?/).map((key, j, all) => <span key={j}><kbd>{key === 'Mod' ? MOD : key === 'Alt' ? ALT : key}</kbd>{j < all.length - 1 && way.includes(' + ') && <span className="help-or">+</span>}</span>)}
       </span>
     ))}
   </span>
@@ -164,6 +172,10 @@ function EditorSettings() {
       <div className="help-row"><span>Indent</span>
         <div className="help-choice" role="radiogroup" aria-label="Indent width">{([2, 4, 8] as const).map(t => <button key={t} role="radio" aria-checked={p.tab === t} className={p.tab === t ? 'on' : ''} onClick={() => setEditorPrefs({ tab: t })}>{t} spaces</button>)}</div>
       </div>
+      <div className="help-row"><span>Braces</span>
+        <div className="help-choice" role="radiogroup" aria-label="Where the formatter puts an opening brace">{([['same', 'Same line'], ['next', 'Next line']] as const).map(([b, name]) => <button key={b} role="radio" aria-checked={p.braces === b} className={p.braces === b ? 'on' : ''} onClick={() => setEditorPrefs({ braces: b })}>{name}</button>)}</div>
+        <small className="quiet">When you format C++, C# or Java</small>
+      </div>
       <label className="help-check"><input type="checkbox" checked={p.vim} onChange={e => setEditorPrefs({ vim: e.target.checked })} /><span><b>Vim keys</b><small>Normal, insert and visual modes, and <code>:w</code>-style commands. Esc stays in the editor while you type.</small></span></label>
     </div>
   )
@@ -205,14 +217,15 @@ function Panel({ first, code, onClose }: { first: Tab; code?: string; onClose: (
   const dialog = useRef<HTMLDialogElement>(null)
   const [tab, setTab] = useState(first)
   const [q, setQ] = useState('')
+  const hot = useEditorKeys()
   const theme = useSyncExternalStore(onTheme, savedTheme)
   const [tools, setTools] = useState<Toolchain[] | null | 'failed'>(null)
   useEffect(() => { if (tab === 'settings' && !tools) api<Toolchain[]>('GET', 'toolchains').then(setTools, () => setTools('failed')) }, [tab])
   useEffect(() => { const d = dialog.current!; d.showModal(); d.querySelector<HTMLInputElement>('.help-find')?.focus(); return () => d.close() }, [])
+  const words = useMemo(() => q.toLowerCase().split(/\s+/).filter(Boolean), [q])
   const shown = useMemo(() => {
-    const words = q.toLowerCase().split(/\s+/).filter(Boolean)
     return KEYS.map(([group, rows]) => [group, rows.filter(([k, what]) => words.every(w => `${group} ${k.replace(/Mod/g, MOD).replace(/Alt/g, ALT)} ${what}`.toLowerCase().includes(w)))] as const).filter(([, rows]) => rows.length)
-  }, [q])
+  }, [words])
   return (
     <dialog ref={dialog} className="help" aria-label="Help and settings" onClose={onClose} onClick={e => e.target === dialog.current && onClose()}>
       <header className="help-head">
@@ -228,6 +241,7 @@ function Panel({ first, code, onClose }: { first: Tab; code?: string; onClose: (
       {tab === 'drawn' ? <div className="help-body"><DrawnHelp code={code} /></div> : tab === 'format' ? <div className="help-body"><FormatHelp /></div> : tab === 'keys' ? (
         <div className="help-body">
           <input className="help-find" value={q} onChange={e => setQ(e.target.value)} placeholder="Find a shortcut, such as undo or zoom" aria-label="Find a shortcut" spellCheck={false} />
+          <EditorHotkeys words={words} />
           <div className="help-groups">
             {shown.map(([group, rows]) => (
               <section key={group}>
@@ -235,7 +249,7 @@ function Panel({ first, code, onClose }: { first: Tab; code?: string; onClose: (
                 <dl>{rows.map(([k, what]) => <div key={k + what}><dt><Keys k={k} /></dt><dd>{what}</dd></div>)}</dl>
               </section>
             ))}
-            {!shown.length && <p className="quiet">No shortcut for that.</p>}
+            {!shown.length && !findCommands(hot, words).length && <p className="quiet">No shortcut for that.</p>}
           </div>
         </div>
       ) : (
@@ -267,6 +281,10 @@ function Panel({ first, code, onClose }: { first: Tab; code?: string; onClose: (
           <div className="help-setting top">
             <span>Editor</span>
             <EditorSettings />
+          </div>
+          <div className="help-setting top">
+            <span>Tab words</span>
+            <TabWords />
           </div>
           <div className="help-setting top">
             <span>Starting code</span>

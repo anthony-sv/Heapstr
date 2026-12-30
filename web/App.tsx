@@ -20,6 +20,11 @@ import type { Put } from './Editor.tsx'
 import { atCursor, forCursor, isWhole, placeSnippet } from '../shared/snippet.ts'
 import type { Snippet } from '../shared/snippet.ts'
 import { fetchLibrary, Library } from './Library.tsx'
+import type { EditorView } from '@codemirror/view'
+import { keyOf } from '../shared/keys.ts'
+import { runCommand } from './editorCommands.ts'
+import { useEditorKeys } from './editorKeys.ts'
+import { caps } from './KeySettings.tsx'
 import { CHECKERS, GENERATORS, loadTemplates, templates, useTemplates } from './templates.ts'
 import { Icon } from './icons.tsx'
 import { Palette } from './Palette.tsx'
@@ -186,6 +191,7 @@ function Workspace({ id, tools, problems, notify, remove, converted }: OpenProps
   const [put, setPut] = useState<Put & { slot: Slot } | null>(null)
   /** open, and perhaps with code to save as a new snippet */
   const [library, setLibrary] = useState<{ start?: string } | null>(null)
+  const editor = useRef<EditorView | null>(null), hot = useEditorKeys()
   const [snippets, setSnippets] = useState<Snippet[]>([])
   const picked = useRef('')
   const caret = useRef<Caret>(null)
@@ -598,6 +604,7 @@ function Workspace({ id, tools, problems, notify, remove, converted }: OpenProps
     { group: 'Run', icon: 'timer', label: p.timer?.since !== undefined ? 'Pause the timer' : 'Start the timer', hint: 'Alt T', run: toggleTimer },
     ...(p.timer && p.timer.since === undefined && p.timer.ms > 0 ? [{ group: 'Run', icon: 'timer', label: 'Reset the timer to zero', run: () => patch({ timer: null as unknown as undefined }) }] satisfies Action[] : []),
     { group: 'Run', icon: 'sync', label: onSave ? "Don't run the tests when I save in another editor" : 'Run the tests when I save in another editor', run: () => { localStorage.setItem('run-on-save', onSave ? 'off' : 'on'); setOnSave(!onSave) } },
+    { group: 'Code', icon: 'rows', label: 'Format the code', hint: caps(keyOf(hot, 'format')).join(' '), run: () => { if (editor.current) runCommand(editor.current, 'format', lang) } },
     { group: 'Code', icon: 'copy', label: `Copy ${nameOf(current)} into a new solution`, run: () => addSolution(true) },
     { group: 'Code', icon: 'plus', label: 'New solution from the template', run: () => addSolution(false) },
     ...solutions(p).filter(s => s.slot !== slot).map((s): Action => ({ group: 'Code', icon: 'code', label: `Switch to ${s.name}`, run: () => setSlot(s.slot) })),
@@ -663,11 +670,12 @@ function Workspace({ id, tools, problems, notify, remove, converted }: OpenProps
               <i className="tabs-gap" />
               {slots.map(s => <button key={s} className={`tab${slot === s ? ' on' : ''}`} aria-pressed={slot === s} onClick={() => { setJump(null); picked.current = ''; setSlot(s) }}>{NAMES[s]}</button>)}
               <span className="grow" />
+              <button className="tab" title={`Tidy up the spaces and indentation${keyOf(hot, 'format') ? ` (${caps(keyOf(hot, 'format')).join('+')})` : ''}`} onClick={() => { if (editor.current) runCommand(editor.current, 'format', lang) }}>Format</button>
               <button className="tab" title="Ready-made code, and your own" onClick={() => setLibrary({})}>Library</button>
               <button className="tab" title="Open this problem's folder in VS Code" onClick={() => void openInVSCode()}>VS Code</button>
               <select aria-label="Language" value={p.toolchain[slot] || p.toolchain.solution} onChange={e => setTool(e.target.value)}>{tools.map(t => <option key={t.id} value={t.id}>{t.label}</option>)}</select>
             </div>
-            <Editor key={`${slot}:${lang}:${rev}`} lang={lang} initial={text} onChange={setCode} onRun={() => void run()} jump={jump?.slot === slot ? jump : null} put={put?.slot === slot ? put : null} picked={picked} caret={caret} />
+            <Editor key={`${slot}:${lang}:${rev}`} lang={lang} initial={text} onChange={setCode} onRun={() => void run()} jump={jump?.slot === slot ? jump : null} put={put?.slot === slot ? put : null} picked={picked} caret={caret} held={editor} />
           </section>
           <section className="bottom" aria-label="Statement and tests">
             <Divider label="Resize code and statement" share={share} normal={SHARE} box={right} resize={resize} />

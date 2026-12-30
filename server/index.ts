@@ -6,7 +6,8 @@ import { isSlot, isSolution } from '../shared/types.ts'
 import type { Lang, Slot } from '../shared/types.ts'
 import { generateOne, runScratch, runTests, stress } from './judge.ts'
 import { openInEditor } from './open.ts'
-import { readCompile, readLibrary, readTemplates, removeSnippet, saveSnippet, setCompile, setFolder, setTemplate } from './library.ts'
+import { formatCode } from './format.ts'
+import { readCompile, readKeys, readLibrary, readTemplates, removeSnippet, saveSnippet, setCompile, setFolder, setKeys, setTemplate } from './library.ts'
 import { traceCpp, traceCsharp, warmUp } from './record.ts'
 import * as store from './store.ts'
 import { canDebug, cleanup, debugCpp, langOf, listToolchains, tracePython } from './toolchains.ts'
@@ -114,6 +115,15 @@ async function api(req: IncomingMessage, res: ServerResponse, path: string) {
       if (b.extra !== undefined) { if (typeof b.extra !== 'string' || b.extra.length > 500) throw new Bad(400, 'Bad flags'); c.extra = b.extra.trim() }
       try { return json(res, setCompile(c)) } catch (e) { throw new Bad(400, (e as Error).message) }
     }
+  }
+  if (a === 'keys') {
+    if (is('GET')) return json(res, readKeys())
+    if (is('PUT')) return json(res, setKeys(await body(req)))
+  }
+  if (a === 'format' && is('POST')) {
+    const b = await body(req)
+    if (!store.LANGS.includes(b.lang) || typeof b.code !== 'string' || b.code.length > 1_000_000 || ![2, 4, 8].includes(b.tab)) throw new Bad(400, 'Bad code')
+    return json(res, await formatCode(b.lang, b.code, { tab: b.tab, braces: b.braces === 'next' ? 'next' : 'same' }))
   }
   if (a === 'templates') {
     if (!id && is('GET')) return json(res, readTemplates())

@@ -4,6 +4,8 @@ import { EXTENSIONS, readSnippet } from '../shared/snippet.ts'
 import type { Library, Snippet, Where } from '../shared/snippet.ts'
 import { COMPILE_DEFAULTS } from '../shared/types.ts'
 import type { CompileSettings, Lang } from '../shared/types.ts'
+import { cleanKeys } from '../shared/keys.ts'
+import type { EditorKeys } from '../shared/keys.ts'
 import { ROOT } from './store.ts'
 
 // Three places: snippets that come with Heapstr, ones written in the app, and a folder you already have.
@@ -40,7 +42,7 @@ function scan(root: string, from: Snippet['from']): Snippet[] {
   return out
 }
 
-type Settings = { library?: string; /** the code a new solution starts with, per language */ templates?: Partial<Record<Lang, string>>; compile?: Partial<CompileSettings> }
+type Settings = { library?: string; /** the code a new solution starts with, per language */ templates?: Partial<Record<Lang, string>>; compile?: Partial<CompileSettings>; /** hotkeys and words of your own */ editor?: EditorKeys }
 const settings = (): Settings => { try { return JSON.parse(readFileSync(SETTINGS, 'utf8')) ?? {} } catch { return {} } }
 const keep = (s: Settings) => { mkdirSync(ROOT, { recursive: true }); writeFileSync(SETTINGS + '.tmp', JSON.stringify(s, null, 2)); renameSync(SETTINGS + '.tmp', SETTINGS) }
 
@@ -64,6 +66,10 @@ export function setCompile(c: Partial<CompileSettings>): CompileSettings {
   keep({ ...settings(), compile: { ...readCompile(), ...c } })
   return readCompile()
 }
+
+/** The code editor's hotkeys and Tab words, as you set them. */
+export const readKeys = () => cleanKeys(settings().editor)
+export function setKeys(x: unknown): EditorKeys { keep({ ...settings(), editor: cleanKeys(x) }); return readKeys() }
 
 /** Your own starting code, for the languages you set one for. */
 export const readTemplates = (): Partial<Record<Lang, string>> => {
