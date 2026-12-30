@@ -1,8 +1,9 @@
 """Runs a Python program and records what every variable holds before each line.
 
-Reads {"src", "input", "fold", "skip", "lasts"} as JSON on stdin and prints the recording as JSON.
+Reads {"src", "input", "fold", "skip", "quiet", "lasts"} as JSON on stdin and prints the recording as JSON.
 The program itself needs no changes. With fold, each loop is recorded for that many rounds and the
-rest of it runs unrecorded; functions named in skip run without being stepped through.
+rest of it runs unrecorded; functions named in skip run without being stepped through, and each
+pair of lines in quiet runs, with everything in between, in one step.
 """
 import ast
 import io
@@ -106,7 +107,7 @@ def heaps(tree):
     return found
 
 
-def record(src, given, fold=0, skip=(), lasts=()):
+def record(src, given, fold=0, skip=(), lasts=(), quiet=()):
     tree = ast.parse(src, FILE)
     heap_names = heaps(tree)
     # Each loop's lines, and the line where it checks whether to go round again.
@@ -114,6 +115,7 @@ def record(src, given, fold=0, skip=(), lasts=()):
     rounds = {}  # frame -> [[loop, rounds begun, in its body]] for the loops it is in
     folding = None  # [frame, loop, rounds, in its body]: the rest of a loop, running unrecorded
     skipping = None
+    veil = None  # (frame, first line, last line): lines a comment skips, running unrecorded after their first step
     # When loops were cut short before, how many rounds each cut ran, in order: the last round of each is recorded.
     # Cuts inside such a last round weren't in that run, so they aren't counted.
     lasts = [-1 if n is None else n for n in lasts]
@@ -175,19 +177,26 @@ def record(src, given, fold=0, skip=(), lasts=()):
         return skipped
 
     def hook(frame, event, arg):
-        nonlocal folding, skipping, resumed, cuts
+        nonlocal folding, skipping, veil, resumed, cuts
         code = frame.f_code
         if code.co_filename != FILE or (code.co_name.startswith('<') and code.co_name != '<module>'):
             return None
         if event == 'call':
             # Calls made while a loop runs unrecorded, or from a skipped function, aren't followed at all.
-            if folding is not None or skipping is not None:
+            if folding is not None or skipping is not None or veil is not None:
                 return None
             if code.co_name in skip:
                 skipping = frame
                 frame.f_trace_lines = False
                 return skipped
             return hook
+        if veil is not None and frame is veil[0]:
+            if event == 'line' and veil[1] <= frame.f_lineno <= veil[2]:
+                return hook
+            if event in ('line', 'return'):
+                veil = None
+        if event == 'line' and quiet and veil is None:
+            veil = next(((frame, lo, hi) for lo, hi in quiet if lo <= frame.f_lineno <= hi), None)
         if folding is not None and frame is folding[0]:
             lo, hi, check = loops[folding[1]]
             if event == 'line' and lo <= frame.f_lineno <= hi:
@@ -265,7 +274,7 @@ def record(src, given, fold=0, skip=(), lasts=()):
 def main():
     job = json.loads(sys.stdin.buffer.read())
     try:
-        result = record(job['src'], job['input'], job.get('fold', 0), set(job.get('skip', [])), job.get('lasts', []))
+        result = record(job['src'], job['input'], job.get('fold', 0), set(job.get('skip', [])), job.get('lasts', []), job.get('quiet', []))
     except SyntaxError as e:
         result = {'pointers': [], 'steps': [], 'out': '', 'error': {'line': e.lineno, 'text': f'{type(e).__name__}: {e.msg}'}, 'cut': False, 'reads': []}
     sys.stdout.write(json.dumps(result))

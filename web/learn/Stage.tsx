@@ -7,6 +7,7 @@ import { csharp } from '@codemirror/legacy-modes/mode/clike'
 import { pythonLanguage } from '@codemirror/lang-python'
 import { classHighlighter, highlightCode } from '@lezer/highlight'
 import type { Frame, RbShape, RunLang, Trace, Val, Vars } from '../../shared/lesson.ts'
+import { quietAt } from '../../shared/hints.ts'
 import { CELL, R } from '../board/model.ts'
 import type { Node } from '../board/model.ts'
 import { renderNote } from '../markdown.ts'
@@ -260,7 +261,33 @@ export function Fit({ max, reset, children }: { max: number; reset: string; chil
   return <div ref={outer} className="fit-box"><div ref={inner} className="fit-in" style={{ transform: `scale(${z})` }}>{children}</div></div>
 }
 
-export function CodeLines({ code, line, lang }: { code: string; line: number | null; lang?: RunLang }) {
+/** What the program has printed so far, with what this step printed marked. Shown from the start, so its place doesn't jump. */
+function Printed({ out, from, to, lines }: { out: string; from: number; to: number; /** lines of code above it, which set the size of the text */ lines: number }) {
+  const box = useRef<HTMLPreElement>(null)
+  useLayoutEffect(() => { if (box.current) box.current.scrollTop = box.current.scrollHeight }, [to])
+  const was = out.slice(0, from), now = out.slice(from, to)
+  // A step that only prints a space or ends the line would otherwise show nothing.
+  const fresh = now.trim() ? now.trimEnd() : now.replace(/ /g, '␣').replace(/\r?\n/g, '↵\n').trimEnd()
+  return (
+    <div className="run-out" style={{ '--lines': lines } as React.CSSProperties}>
+      <span>{now || was.trim() ? 'Printed' : 'Nothing printed yet'}</span>
+      {(was.trim() || fresh) && <pre ref={box}>{now ? was : was.trimEnd()}{fresh && <mark key={from}>{fresh}</mark>}</pre>}
+    </div>
+  )
+}
+
+/** The program with the line of this step lit, and below it what it printed, which stays in sight however long the program is. */
+export function CodeSide({ t, frame, code, lang, hidden }: { t: Trace; frame: Frame | undefined; code: string; lang?: RunLang; hidden?: boolean }) {
+  const line = frame?.line ?? t.error?.line ?? null
+  return (
+    <>
+      <div className="code-scroll"><CodeLines code={code} lang={lang} line={line} to={frame && quietAt(t.hints?.quiet, frame.line)?.[1]} /></div>
+      {frame && t.out && <Printed out={t.out} from={frame.outBefore} to={hidden ? frame.outBefore : frame.out} lines={code.trimEnd().split('\n').length} />}
+    </>
+  )
+}
+
+export function CodeLines({ code, line, to, lang }: { code: string; line: number | null; /** the last line of a skipped part that starts here */ to?: number; lang?: RunLang }) {
   const lines = useMemo(() => {
     const out: React.ReactNode[][] = [[]]
     highlightCode(code, (lang === 'cpp' ? cppLanguage : lang === 'csharp' ? csharpLanguage : pythonLanguage).parser.parse(code), classHighlighter, (text, cls) => { out.at(-1)!.push(<span key={out.at(-1)!.length} className={cls}>{text}</span>) }, () => { out.push([]) })
@@ -273,10 +300,14 @@ export function CodeLines({ code, line, lang }: { code: string; line: number | n
     const el = at.current, box = el?.parentElement?.parentElement
     if (!el || !box) return
     const a = el.getBoundingClientRect(), b = box.getBoundingClientRect(), zoom = b.height / box.offsetHeight || 1
+    // A scrollbar along the bottom covers what is under it.
+    const bottom = b.top + box.clientHeight * zoom
+    // A skipped part shows whole when it fits, and from its first line when it doesn't.
+    const end = [...el.parentElement!.querySelectorAll('.now')].at(-1)!.getBoundingClientRect().bottom
     if (a.top < b.top) box.scrollTop -= (b.top - a.top) / zoom
-    else if (a.bottom > b.bottom) box.scrollTop += (a.bottom - b.bottom) / zoom
-  }, [line])
-  return <div className="lines" style={{ '--lines': lines.length } as React.CSSProperties}>{lines.map((l, i) => <div key={i} ref={i + 1 === line ? at : undefined} className={i + 1 === line ? 'now' : ''}><i>{i + 1}</i><code>{l.length ? l : ' '}</code></div>)}</div>
+    else if (end > bottom) box.scrollTop += Math.min(end - bottom, a.top - b.top) / zoom
+  }, [line, to])
+  return <div className="lines" style={{ '--lines': lines.length } as React.CSSProperties}>{lines.map((l, i) => <div key={i} ref={i + 1 === line ? at : undefined} className={line !== null && i + 1 >= line && i + 1 <= (to ?? line) ? 'now' : ''}><i>{i + 1}</i><code>{l.length ? l : ' '}</code></div>)}</div>
 }
 
 /** One step, exactly as the audience sees it. */
@@ -286,7 +317,6 @@ export function Stage({ t, frame, code, lang, id, say, ask, hidden, big, side }:
   hidden: boolean; big?: boolean; side?: React.ReactNode
 }) {
   const vars = hidden ? frame.before : frame.after
-  const printed = t.out.slice(0, frame.out).trimEnd()
   return (
     <div className={`stage${big ? ' big' : ''}`}>
       <div className={`stage-draw${frame.ran !== undefined && !hidden ? ' has-fold' : ''}`}>
@@ -294,7 +324,7 @@ export function Stage({ t, frame, code, lang, id, say, ask, hidden, big, side }:
         <Fit max={big ? 2.4 : 1.35} reset={id}><Drawing t={t} vars={vars} changed={hidden ? NOTHING : frame.changed} /></Fit>
         {frame.stack.length > 0 && <Stack calls={frame.stack} />}
       </div>
-      <div className="stage-code">{side ?? <><CodeLines code={code} lang={lang} line={frame.line} />{printed && !hidden && <div className="run-out"><span>Printed</span><pre>{printed}</pre></div>}</>}</div>
+      <div className="stage-code">{side ?? <CodeSide t={t} frame={frame} code={code} lang={lang} hidden={hidden} />}</div>
       {(hidden ? ask : say) && <div className={`stage-say md${hidden ? ' asking' : ''}`} aria-live="polite" dangerouslySetInnerHTML={{ __html: renderNote((hidden ? ask : say)!) }} />}
     </div>
   )

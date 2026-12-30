@@ -18,9 +18,32 @@ heap = []  # heapstr: heap min-heap
 
 C# takes the same `//` comments as C++.
 
-`skip` works the other way round, with the function names after it: `// heapstr: skip power` runs `power`, and whatever it calls, without stepping inside it. The line that calls it is one step, with its result. Operators you write yourself, such as `operator+` for a modular number or `operator<` for sorting, always run this way, like the standard library's, and so do `constexpr` functions.
-
 Write the names first, then what they are. Words like *is*, *a*, *has* and *over* can go in between, so `heapstr: p is a union-find` reads as well as `heapstr: p union-find`. Put several hints in one comment with `;` between them. `plain` stops every guess for a variable: `// heapstr: g plain`. Help shows any hint it couldn't read.
+
+## Skipping code
+
+`skip` on its own runs code in one step, with everything it calls:
+
+```cpp
+build(n);                      // heapstr: skip
+for (int i = 2; i < N; i++) {  // heapstr: skip
+    ...
+}
+
+// heapstr: skip
+sort(a.begin(), a.end());
+fact[0] = 1;
+for (int i = 1; i < N; i++) fact[i] = fact[i - 1] * i % MOD;
+// heapstr: end
+```
+
+- At the end of a line, it skips the statement that starts there: a loop with its whole body, or an `if` with its `else`.
+- On a line of its own, it skips the statement below.
+- Closed with `// heapstr: end`, it skips everything in between.
+
+In Python write `# heapstr: skip` and `# heapstr: end`. The skipped lines light up together as one step, which shows the values they left. When `main` only prepares things in skipped lines and then calls `solve`, the recording starts at `solve`.
+
+With function names after it, `skip` is about those functions: `// heapstr: skip power` runs `power`, and whatever it calls, without stepping inside it. The line that calls it is one step, with its result. Operators you write yourself, such as `operator+` for a modular number or `operator<` for sorting, always run this way, like the standard library's, and so do `constexpr` functions.
 
 ## The drawings
 
@@ -44,6 +67,10 @@ The red-black tree is read from the program itself, so its shape and colours are
 A union-find array that never joins anything to 0, and has one more place than `n`, is taken to count from 1, and place 0 is left out.
 
 When `main` only reads the input and calls another function, such as `solve` for each test, the recording is about that function. A `main` that computes things itself is shown too. The steps that only read the input are skipped. Reading stops counting as reading once something is printed, or more than four other lines run, between two reads, so a loop that reads a query and answers it is shown from the first query.
+
+## What it prints
+
+What the program has printed so far stays below the code, with the part this step printed highlighted. When `main` is left out of the recording and prints what `solve` returns, the print belongs to the last step of `solve`.
 
 ## Long runs
 

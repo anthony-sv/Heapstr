@@ -49,6 +49,7 @@ export type Lesson = { pages: Page[]; about?: string }
 /** One step to show: a line, with the variables before and after it ran. */
 export type Frame = {
   key: string; line: number; before: Vars; after: Vars; changed: Record<string, number[] | true>; stack: string[]; out: number
+  /** how much had been printed before this step: what lies between is what it printed */ outBefore: number
   /** the rest of a long loop, run in one go: how many rounds, when that is known */ ran?: number | null
   /** the loop's last round follows, recorded */ last?: boolean
 }
@@ -132,7 +133,7 @@ export function toFrames(t: Trace, show: RunPage['show'], notes: Record<string, 
     const next = t.steps[i + 1]
     if (i < first) return
     const after = next?.vars ?? s.vars
-    const f: Frame = { key: `${s.line}#${n}`, line: s.line, before: s.vars, after, changed: diff(s.vars, after), stack: next?.stack ?? s.stack, out: next?.out ?? t.out.length }
+    const f: Frame = { key: `${s.line}#${n}`, line: s.line, before: s.vars, after, changed: diff(s.vars, after), stack: next?.stack ?? s.stack, out: next?.out ?? t.out.length, outBefore: s.out }
     if (s.fold) { f.ran = next?.ran ?? null; if (next?.last) f.last = true }
     const note = notes[f.key]
     const last = whole !== null

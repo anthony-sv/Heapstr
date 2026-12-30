@@ -229,7 +229,8 @@ export async function tracePython(src: string, input: string, fold = 0, whole: T
   const exe = (await which('python')) ?? (await which('python3'))
   if (!exe) throw new Error('Stepping through code needs Python, and none was found on this computer.')
   const once = async (lasts: (number | null)[]) => {
-    const job = { src, input, fold, skip: readHints(src).skip, lasts }
+    const { skip, quiet } = readHints(src)
+    const job = { src, input, fold, skip, quiet, lasts }
     const r = await exec(exe, ['-I', '-X', 'utf8', join(import.meta.dirname, 'tracer.py')], { cwd: work, input: JSON.stringify(job), timeout: fold ? FOLD_MS : 15_000 })
     if (whole && r.timedOut) return null
     if (r.timedOut) throw new Error('This ran for over 15 seconds. Try a smaller input.')

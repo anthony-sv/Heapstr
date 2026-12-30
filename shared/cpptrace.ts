@@ -1,5 +1,7 @@
 import type { RbShape, Trace, TraceStep, Val, Vars } from './lesson.ts'
 import type { Instrumented } from './instrument.ts'
+import { quietAt } from './hints.ts'
+import type { Hints } from './hints.ts'
 
 /** A value as recorder.h writes it. Long arrays stop after the last value that differs from what they're filled with. */
 type Raw =
@@ -50,11 +52,11 @@ function settleValue(v: Raw, to: { rows: number; cols: number } | undefined): Va
   return v as Val
 }
 
-/** Turns what a recorded C++ program wrote into the same form the Python recorder gives. Null when it wrote nothing. */
 /** Names a count of tests usually goes by: main that only counts them down is just handing out the work. */
 const TEST_COUNT = /^(t|tt|tc|tests?|testcases?|cases?|q|_+|i)$/i
 
-export function readCppTrace(text: string, from: Pick<Instrumented, 'pointers' | 'reads'>, input: string): Trace | null {
+/** Turns what a recorded C++ or C# program wrote into the same form the Python recorder gives. Null when it wrote nothing. */
+export function readCppTrace(text: string, from: Pick<Instrumented, 'pointers' | 'reads'> & { quiet?: Hints['quiet'] }, input: string): Trace | null {
   let raw: RawStep[] = [], end: End | null = null
   for (const l of text.split('\n')) {
     if (!l) continue
@@ -83,6 +85,8 @@ export function readCppTrace(text: string, from: Pick<Instrumented, 'pointers' |
   const idle = raw.every((s, i) => {
     const next = raw[i + 1]
     if (!next || (!s.main && !next.main)) return true
+    // Lines a comment skips are getting ready for the work, not the work.
+    if (s.main && quietAt(from.quiet, s.line)) return true
     if (s.main && next.main && own(i)) return false
     const was = large(s), now = large(next)
     // Going into a call or out of it, only what both can see says anything.

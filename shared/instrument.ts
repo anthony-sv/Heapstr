@@ -1,12 +1,13 @@
 import { parser } from '@lezer/cpp'
 import { readHints } from './hints.ts'
+import type { Hints } from './hints.ts'
 import { expandMacros } from './macros.ts'
 
 // Adds recording calls to a C++ program. They only ever go between its own words on the same line, so line
 // numbers stay the same. recorder.h has the other half: what the calls do while the program runs.
 
 type SyntaxNode = ReturnType<typeof parser.parse>['topNode']
-export type Instrumented = { code: string; pointers: [list: string, index: string, axis: number][]; reads: number[]; hasMain: boolean }
+export type Instrumented = { code: string; pointers: [list: string, index: string, axis: number][]; reads: number[]; /** lines a comment runs in one step */ quiet: Hints['quiet']; hasMain: boolean }
 
 /** The container an iterator, or a place found with one, comes from: `s` in `s.lower_bound(x)` or `lower_bound(a.begin(), a.end(), x)`. */
 const CONTAINER = /(?<![\w.>:])([A-Za-z_]\w*)\s*\.\s*(?:c?begin|c?end|find|lower_bound|upper_bound|equal_range)\s*\(/
@@ -64,7 +65,7 @@ type Place = {
  */
 export function instrument(source: string, skip: Set<number> = new Set(), fold = 0): Instrumented {
   const src = expandMacros(source)
-  const unseen = new Set(readHints(source).skip)
+  const hints = readHints(source), unseen = new Set(hints.skip)
   /** Each loop's lines, and the line of its check. */
   const loops: [number, number, number][] = []
   const loop = (n: SyntaxNode, check: number) => loops.push([lineOf(n.from), lineOf(n.to), check])
@@ -351,5 +352,6 @@ export function instrument(source: string, skip: Set<number> = new Set(), fold =
   code += src.slice(from)
   // Outer loops first, which is the order the recorder counts them in.
   if (fold && loops.length) code += `\nstatic int heapstr_loops_ = ${H}set_loops({${loops.sort((a, b) => a[0] - b[0] || b[1] - a[1]).map(l => `{${l.join(', ')}}`).join(', ')}}, ${fold});\n`
-  return { code, pointers, reads, hasMain: /\bmain\s*\(/.test(src) }
+  if (hints.quiet.length) code += `\nstatic int heapstr_quiet_ = ${H}set_quiet({${hints.quiet.map(q => `{${q.join(', ')}}`).join(', ')}});\n`
+  return { code, pointers, reads, quiet: hints.quiet, hasMain: /\bmain\s*\(/.test(src) }
 }

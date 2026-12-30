@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { toFrames } from '../../shared/lesson.ts'
 import type { Frame, RunLang, Trace } from '../../shared/lesson.ts'
-import { CodeLines, Drawing, Fit, Folded, Stack } from '../learn/Stage.tsx'
+import { CodeSide, Drawing, Fit, Folded, Stack } from '../learn/Stage.tsx'
 import type { Places } from '../learn/draw.ts'
 import { problemOf } from './fromTrace.ts'
 import { openHelp } from '../Help.tsx'
@@ -25,7 +25,6 @@ export function Recorder({ trace, places, code, lang, input, onPut, onClose }: {
   useEffect(focus, [])
   const frame = frames[at]
   const go = (n: number) => { setAt(Math.max(0, Math.min(frames.length - 1, n))); setSaid(null); focus() }
-  const printed = frame ? trace.out.slice(0, frame.out).trimEnd() : ''
   const problem = useMemo(() => problemOf(trace, input), [trace, input])
   const still = (e: React.PointerEvent) => e.stopPropagation()
   return (
@@ -39,8 +38,7 @@ export function Recorder({ trace, places, code, lang, input, onPut, onClose }: {
           {frame && frame.stack.length > 0 && <Stack calls={frame.stack} most={4} />}
         </div>
         <div className="rec-code">
-          <CodeLines code={code} lang={lang} line={frame?.line ?? trace.error?.line ?? null} />
-          {printed && <div className="run-out"><span>Printed</span><pre>{printed}</pre></div>}
+          <CodeSide t={trace} frame={frame} code={code} lang={lang} />
         </div>
       </div>
       {frame && (

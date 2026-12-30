@@ -81,9 +81,9 @@ export async function traceCpp(code: string, input: string, toolchain?: string):
 export async function traceCsharp(code: string, input: string, fold = 0, whole: Trace | null = null): Promise<Trace> {
   const cs = await csharpRecorder()
   if (!cs) throw new Error('Stepping through C# needs the .NET SDK, and none was found on this computer.')
-  const dir = cs.scratch()
+  const dir = cs.scratch(), { skip, quiet } = readHints(code)
   try {
-    const job = { code, usings: cs.usings, recorder: RECORDER_CS, refs: cs.refs, out: join(dir, 'main.dll'), skip: readHints(code).skip, fold }
+    const job = { code, usings: cs.usings, recorder: RECORDER_CS, refs: cs.refs, out: join(dir, 'main.dll'), skip, quiet, fold }
     const m = await exec(cs.dotnet, [cs.tool], { input: JSON.stringify(job), timeout: 60_000 })
     let made: { ok: true; pointers: Trace['pointers']; reads: number[] } | { ok: false; line?: number | null; text?: string; internal?: string }
     try { made = JSON.parse(m.stdout) } catch { throw new Error(m.timedOut ? 'Getting the C# program ready took too long.' : m.stderr.trim().split('\n')[0] || 'The C# recorder failed.') }
@@ -97,7 +97,7 @@ export async function traceCsharp(code: string, input: string, fold = 0, whole: 
       const r = await exec(cs.dotnet, ['main.dll'], { cwd: dir, input, timeout: fold ? FOLD_MS : RUN_MS })
       if (whole && r.timedOut) return null
       const file = join(dir, 'heapstr-trace.jsonl')
-      const from = { pointers: made.pointers, reads: made.reads }
+      const from = { pointers: made.pointers, reads: made.reads, quiet }
       const t = readCppTrace(existsSync(file) ? readFileSync(file, 'utf8') : '', from, input)
         ?? (r.exit === 0 ? { ...from, steps: [], out: '', error: null, cut: false } : null)
       if (!t) throw new Error(r.timedOut ? `This ran for over ${RUN_MS / 1000} seconds. Try a smaller input, or check for an endless loop.` : r.stderr.trim().split('\n')[0] || 'The recording failed.')

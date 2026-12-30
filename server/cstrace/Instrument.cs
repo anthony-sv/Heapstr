@@ -1,8 +1,8 @@
 // Heapstr's C# recorder, part one: makes a copy of a program with calls added that write down its variables before
 // every line, and compiles it. Recorder.cs is the other half, compiled in with it. Calls only ever go between the
 // program's own words on the same line, so line numbers stay the same. record.ts runs this with a job on stdin:
-// { code, usings, recorder, refs, out, skip, fold } and reads one JSON answer from stdout. skip names functions to run
-// without stepping inside; with fold, each loop is recorded for that many rounds and the rest of it runs unrecorded.
+// { code, usings, recorder, refs, out, skip, quiet, fold } and reads one JSON answer from stdout. skip names functions to run
+// without stepping inside, and quiet the lines to run in one step; with fold, each loop is recorded for that many rounds and the rest of it runs unrecorded.
 
 using System.Collections.Immutable;
 using System.Text;
@@ -46,7 +46,8 @@ static class Tool {
         // The recorder learns where the loops are, how many rounds of each to record, and what to skip.
         var loops = fold > 0 ? made.Loops.OrderBy(l => l.from).ThenByDescending(l => l.to).SelectMany(l => new[] { l.from, l.to, l.check }) : [];
         var recorderText = ((string)job["recorder"]!).Replace("/*LOOPS*/", string.Join(", ", loops)).Replace("/*FOLD*/0", fold.ToString())
-            .Replace("/*SKIP*/", string.Join(", ", skipped.Select(n => $"\"{n}\"")));
+            .Replace("/*SKIP*/", string.Join(", ", skipped.Select(n => $"\"{n}\"")))
+            .Replace("/*QUIET*/", string.Join(", ", (job["quiet"]?.AsArray() ?? []).SelectMany(q => q!.AsArray()).Select(n => (int)n!)));
         var recorder = CSharpSyntaxTree.ParseText(recorderText, Parse, "recorder.cs", Encoding.UTF8);
         var skip = new HashSet<int>();
         for (int round = 0; round < 6; round++) {

@@ -448,6 +448,13 @@ inline size_t cuts = 0;
 /** Inside a function that a `heapstr: skip` hint names. */
 inline int hush = 0;
 struct Hush { Hush() { ++hush; } ~Hush() { --hush; } Hush(const Hush&) = delete; };
+/** Lines a `heapstr: skip` comment covers: the first step in them is recorded, and the rest of them runs unrecorded. */
+struct QuietSpan { int from, to; };
+inline std::vector<QuietSpan>& quiet_spans() { static std::vector<QuietSpan> v; return v; }
+inline int set_quiet(std::initializer_list<QuietSpan> all) { quiet_spans() = all; return 0; }
+/** The call that is inside such lines, by its depth, and which lines those are. */
+inline int veil = -1;
+inline size_t veil_at = 0;
 /** How many rounds a loop that is running has started, in the call it runs in. */
 struct Rounds { size_t loop; int frame; long long n; bool body; };
 inline std::vector<Rounds>& rounds() { static std::vector<Rounds> v; return v; }
@@ -467,6 +474,14 @@ inline bool begins(const LoopSpan& s, int line, bool& body) {
 /** Whether a step is written down. A round starts each time the loop's body begins after its check. */
 inline bool keep(int line) {
     if (hush && line) return false;
+    if (veil >= 0) {
+        // Still in the skipped lines, or in something they call.
+        const auto& v = quiet_spans()[veil_at];
+        if (line && (depth > veil || (depth == veil && line >= v.from && line <= v.to))) return false;
+        veil = -1;
+    }
+    if (line) for (size_t k = 0; k < quiet_spans().size(); k++)
+        if (line >= quiet_spans()[k].from && line <= quiet_spans()[k].to) { veil = depth; veil_at = k; break; }
     if (!fold) return true;
     auto& spans = loop_spans();
     auto in = [&](size_t k) { return line >= spans[k].from && line <= spans[k].to; };

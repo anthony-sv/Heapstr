@@ -449,7 +449,7 @@ textarea.note { font-family: var(--ui); background: none; border: 1px dashed var
 .run-notes textarea { font-family: var(--ui); font-size: 14px; color: var(--text); min-height: 58px; resize: none; }
 .stage { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; border-top: 1px solid var(--line); }
 .stage-draw { position: relative; min-height: 0; padding: 22px; display: flex; background-color: var(--board); background-image: radial-gradient(circle, var(--dots) 1.1px, transparent 1.3px); background-size: 28px 28px; }
-.stage-code { min-width: 0; min-height: 0; overflow: auto; background: var(--panel); border-left: 1px solid var(--line); }
+.stage-code { min-width: 0; min-height: 0; display: flex; flex-direction: column; overflow: auto; background: var(--panel); border-left: 1px solid var(--line); }
 .stage-say { grid-column: 1 / -1; max-height: 34vh; overflow: auto; padding: 14px 22px; border-top: 1px solid var(--line); background: var(--raised); font-size: 17px; }
 .stage-say.asking { color: var(--ask); }
 .stage-say.md { max-width: none; }
@@ -508,9 +508,11 @@ textarea.note { font-family: var(--ui); background: none; border: 1px dashed var
 .tok-number, .tok-bool, .tok-atom { color: var(--code-number); }
 .tok-string, .tok-string2 { color: var(--code-string); }
 .tok-comment { color: var(--code-comment); }
-.run-out { margin: 4px 16px 14px; }
+.code-scroll { flex: 1; min-height: 0; overflow: auto; }
+.run-out { flex: none; padding: 6px 16px 10px; border-top: 1px solid var(--line); }
 .run-out span { color: var(--muted); font-size: .85em; }
-.run-out pre { font-size: 1em; }
+.run-out pre { margin: 2px 0 0; max-height: 7.5em; overflow: auto; font-size: 1em; }
+.run-out mark { border-radius: 3px; background: var(--mark); color: var(--on-mark); }
 .present { position: fixed; inset: 0; z-index: 40; display: flex; flex-direction: column; background: var(--ink); outline: none; }
 .present h1 { margin: 0; padding: 16px 28px 12px; font-size: clamp(24px, 2.6vw, 44px); line-height: 1.1; letter-spacing: -.01em; }
 .present-body { position: relative; flex: 1; min-height: 0; display: grid; }
@@ -896,7 +898,7 @@ sup { font-size: .68em; line-height: 0; vertical-align: .5em; margin-left: .04em
 .help-start .help-choice button { position: relative; }
 .help-dot { position: absolute; top: 4px; right: 4px; width: 6px; height: 6px; border-radius: 50%; background: var(--good); }
 .help-start-code { height: 300px; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; background: var(--board); }
-.help-start-code .cm-editor { height: 100%; }
+.help-start-code .editor, .lib-code .editor { height: 100%; }
 .help-start p { margin: 0; }
 .help-compile { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 10px; }
 .help-compile p { margin: 0; }

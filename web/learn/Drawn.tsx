@@ -38,7 +38,7 @@ export function DrawnHelp({ code }: { code?: string }) {
           <h3>In this code</h3>
           <ul>
             {h.read.map(r => <li key={r}>{r}</li>)}
-            {h.bad.map(b => <li key={b} className="bad">Not understood: <code>heapstr: {b}</code>. Write the names first, then what they are.</li>)}
+            {h.bad.map(b => <li key={b} className="bad">Not understood: <code>heapstr: {b}</code>. {/^end/i.test(b) ? 'It needs a skip on a line of its own above it, with code in between.' : /^(skip|over)$/i.test(b) ? 'There is no code below it to skip.' : 'Write the names first, then what they are.'}</li>)}
           </ul>
         </section>
       )}
@@ -55,6 +55,12 @@ export function DrawnHelp({ code }: { code?: string }) {
         each loop shown for its first 10 rounds and its last round. The rounds in between run in one step that says how many there were.
         A loop written on one line gets no count and no last round, since its steps don't show where each round begins. A loop inside the last round
         of another can be cut short too, and then shows no last round of its own.
+      </p>
+      <h3>Skipping code</h3>
+      <p className="drawn-also">
+        <code>// heapstr: skip</code> at the end of a line runs that statement in one step, with everything it calls: on a <code>for</code> line, the whole loop.
+        On a line of its own it does the same for the statement below. To skip more than one, close it with <code>// heapstr: end</code>, and everything in between is one step.
+        In Python write <code># heapstr: skip</code>. When <code>main</code> only prepares things in skipped lines and then calls <code>solve</code>, the recording starts at <code>solve</code>.
       </p>
       <p className="drawn-also">
         <code>// heapstr: skip power</code> runs <code>power</code>, and whatever it calls, without stepping inside: the line that calls it is one step, with its result.

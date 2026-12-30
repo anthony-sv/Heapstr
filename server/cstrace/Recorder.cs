@@ -66,6 +66,10 @@ internal static class heapstr_R {
     const int Fold = /*FOLD*/0;
     static readonly HashSet<string> Skip = new() { /*SKIP*/ };
     static int hush;
+    /** First and last lines that a `heapstr: skip` comment covers: their first step is recorded, the rest runs unrecorded. */
+    static readonly int[] Quiet = { /*QUIET*/ };
+    /** The call that is inside such lines, by its depth, and which lines those are. */
+    static int veil = -1, veilAt;
     static readonly List<bool> hushed = new();
     /** How many rounds each running loop has started, in the call it runs in: loop, call depth, rounds, in its body. */
     static readonly List<(int loop, int depth, long n, bool body)> rounds = new();
@@ -91,6 +95,13 @@ internal static class heapstr_R {
     /** Whether a step is written down; the same rules as keep() in recorder.h. */
     static bool Keep(int at, string names, object?[] vals) {
         if (hush > 0 && at != 0) return false;
+        if (veil >= 0) {
+            // Still in the skipped lines, or in something they call.
+            if (at != 0 && (calls.Count > veil || (calls.Count == veil && at >= Quiet[2 * veilAt] && at <= Quiet[2 * veilAt + 1]))) return false;
+            veil = -1;
+        }
+        if (at != 0) for (int k = 0; k < Quiet.Length / 2; k++)
+            if (at >= Quiet[2 * k] && at <= Quiet[2 * k + 1]) { veil = calls.Count; veilAt = k; break; }
         if (Fold == 0) return true;
         int depth = calls.Count;
         if (folding.depth >= 0) {
