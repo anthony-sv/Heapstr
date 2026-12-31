@@ -31,6 +31,8 @@ function paint() {
   if (t && colors) { board = colors.board!; for (const [k, v] of Object.entries(colors)) { root.style.setProperty(`--${k}`, v); set.push(`--${k}`) } }
   const font = look().font === 'auto' ? t?.font : look().font
   if (font) { root.style.setProperty('--code-font', `'${font}', var(--mono)`); set.push('--code-font') }
+  if (t?.mono) root.dataset.mono = ''
+  else delete root.dataset.mono
   if (c === 'system') delete root.dataset.theme
   else root.dataset.theme = darkOf(c) ? 'dark' : 'light'
 }

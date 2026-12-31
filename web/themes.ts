@@ -7,10 +7,12 @@ import type { Rgb } from './color.ts'
 //   syn: keyword, type, name, function, string, number, symbol, comment, preprocessor
 
 export type SceneId = 'matrix' | 'newyear' | 'halloween' | 'valentine' | 'xmas'
-export type Theme = { id: string; name: string; group: 'Editors' | 'Modern' | 'Retro' | 'Out there' | 'Hidden'; ui: string; syn: string; light?: boolean; /** the code font that belongs to it */ font?: string; /** backgrounds the lines of code take in turn */ rows?: string[]; scene?: SceneId; /** other words to find it by */ also?: string; /** kept out of the lists until someone searches for this */ hide?: RegExp; say?: string }
+export const GROUPS = ['Editors', 'Modern', 'High contrast', 'Retro', 'Out there', 'Hidden'] as const
+export type Theme = { id: string; name: string; group: (typeof GROUPS)[number]; ui: string; syn: string; light?: boolean; /** the code font that belongs to it */ font?: string; /** backgrounds the lines of code take in turn */ rows?: string[]; scene?: SceneId; /** no colour in the code: bold and slanted letters tell words apart */ mono?: boolean; /** other words to find it by */ also?: string; /** kept out of the lists until someone searches for this */ hide?: RegExp; say?: string }
 export const THEMES: Theme[] = [
   { id: 'turbo', name: 'Turbo', group: 'Retro', ui: '0a1a9a 06105f 5a6bdc ffffff b4c0ff ffe65c 1c1900 c9ccd3 0b0d18 ffe65c d3261b', syn: 'ffffff 5ff0ff ffe65c 8dffb8 ffa6cf ffb878 ffecc4 9fb0f5 8dffb8' },
   { id: 'onedark', name: 'One Dark', group: 'Editors', ui: '282c34 21252b 3e4451 dfe3ea 929aa8 61afef 10202f 21252b c8ced8 e5c07b be3a45', syn: 'c678dd e5c07b e58088 61afef 98c379 d19a66 d5dae3 7f8796 c678dd' },
+  { id: 'onedarker', name: 'One Dark Darker Vivid', group: 'Editors', ui: '14161a 1c1f25 353b45 e6eaf0 959dab 52adff 04182b 0f1114 ccd3de ffcb6b c4323e', syn: 'd55fde ffcb6b f0596f 52adff 8fd975 f0a052 dfe4ec 747e8f 2bc8d4', also: 'atom pro black night' },
   { id: 'vscode', name: 'VS Code Dark+', group: 'Editors', ui: '1e1e1e 252526 3c3c3c e8e8e8 949494 2489db 061622 323233 dddddd dcdcaa c4302b', syn: '569cd6 4ec9b0 9cdcfe dcdcaa ce9178 b5cea8 d4d4d4 6a9955 c586c0' },
   { id: 'vs', name: 'Visual Studio Dark', group: 'Editors', ui: '1f1f1f 2b2b2b 454545 f1f1f1 989898 9d8cf5 17122e 2b2536 e6e0ff d8b4ff c4302b', syn: '569cd6 4ec9b0 dadada dcdcaa d69d85 b5cea8 b4b4b4 57a64a beb7ff' },
   { id: 'vslight', name: 'Visual Studio Light', group: 'Editors', ui: 'ffffff f4f4f8 cccedb 1e1e1e 6b6f7b 5c4bc4 ffffff 5c2d91 ffffff 5c2d91 c42b1c', syn: '0000ff 217a94 1f377f 74531f a31515 098658 1e1e1e 007000 7d5b00', light: true },
@@ -26,6 +28,11 @@ export const THEMES: Theme[] = [
   { id: 'monokai', name: 'Monokai', group: 'Modern', ui: '272822 34352d 57584c f8f8f2 a6a490 a6e22e 172200 1e1f1a f8f8f2 fd971f c4265e', syn: 'ff4f8b 66d9ef f8f8f2 a6e22e e6db74 ae81ff dddcd2 88846f ff4f8b' },
   { id: 'solar', name: 'Solarized Light', group: 'Modern', ui: 'fdf6e3 eee8d5 d3cbb7 073642 55686e 1f76b5 ffffff eee8d5 073642 cb4b16 c9302c', syn: '637000 876100 4a5f67 1c6ca6 1a736d b52c72 3f535a 657b83 b8420f', light: true },
   { id: 'synthwave', name: "Synthwave '84", group: 'Out there', ui: '262335 1b1730 5a4a86 ffffff a49bcb ff7edb 32061f 1b1730 ffffff fede5d d02c50', syn: 'fede5d ff7edb f3d9ff 36f9f6 ff9b5e f97e72 e8e4ff 848bbd 72f1b8' },
+  { id: 'hcdark', name: 'High Contrast Dark', group: 'High contrast', ui: '000000 0c0c0c 6fc3df ffffff d6d6d6 ffd500 000000 000000 ffffff ffd500 b00020', syn: '6db3ff 4ee6c5 ffffff ffee8c ffa98a c3f5a5 ffffff 9ad67f ff9df5', also: 'accessibility a11y black oled' },
+  { id: 'hclight', name: 'High Contrast Light', group: 'High contrast', ui: 'ffffff f4f4f4 292929 000000 333333 0f4a85 ffffff ffffff 000000 7a3e00 a80016', syn: '0f4a85 005a50 000000 5e2cbc 8f1010 0a5a1e 000000 3f4a3f 8a0a6a', light: true, also: 'accessibility a11y white' },
+  { id: 'hcyellow', name: 'Yellow on Black', group: 'High contrast', ui: '000000 111100 b3a100 ffff66 e0d84a ffff00 000000 000000 ffff66 00ffff b00020', syn: 'ffffff 7dffff ffff66 ffd23d 9dff9d ffb3ff ffff66 c9c077 7dffff', also: 'accessibility a11y low vision' },
+  { id: 'mac', name: 'Macintosh', group: 'Retro', ui: 'ffffff f2f2f2 000000 000000 4a4a4a 000000 ffffff ffffff 000000 5a5a5a 000000', syn: '000000 000000 000000 000000 000000 000000 000000 555555 000000', light: true, mono: true, font: 'VT323', also: 'apple 1984 black and white monochrome 1-bit system' },
+  { id: 'vt100', name: 'VT100', group: 'Retro', ui: '000000 121212 6a6a6a f4f4f4 a8a8a8 ffffff 000000 000000 f4f4f4 c8c8c8 5a5a5a', syn: 'ffffff cfcfcf cfcfcf cfcfcf cfcfcf cfcfcf cfcfcf 8f8f8f ffffff', mono: true, font: 'VT323', also: 'black and white monochrome terminal dec' },
   { id: 'phosphor', name: 'Phosphor terminal', group: 'Retro', ui: '04140a 08220f 1c6b34 7dffa0 3aa65c 7dffa0 02180a 04140a 7dffa0 d8ffe2 8f2a1a', syn: 'd8ffe2 7dffa0 7dffa0 b5ffc8 a4ffbb 9dffb6 7dffa0 3aa65c d8ffe2', font: 'VT323' },
   { id: 'gameboy', name: 'Game Boy', group: 'Retro', ui: '0f380f 184618 4d7a1f e3f58a 9bbc0f e3f58a 0f380f 9bbc0f 0f380f e3f58a 7a2a12', syn: 'e3f58a e3f58a e3f58a e3f58a e3f58a e3f58a e3f58a 9bbc0f e3f58a', font: 'Press Start 2P' },
   { id: 'matrix', name: 'Matrix', group: 'Out there', ui: '010a05 04160b 0f5c2b d6ffe0 45b568 00e05a 001a08 020d06 a6ffbf eaffef b3202a', syn: 'f0fff4 5cffa8 4dff85 b8ff6a 4dffd8 dcff5a 8cf7a6 2f8f50 a8ffe0', also: 'neo red pill rain rabbit', scene: 'matrix' },
@@ -45,34 +52,39 @@ export const hexes = (s: string) => s.split(' ').map(c => '#' + c)
 
 const mix = (a: string, b: string, t: number) => { const x = toRgb(a), y = toRgb(b); return toHex(x.map((v, i) => v + (y[i]! - v) * t) as Rgb) }
 const fade = (hex: string, t: number) => hex + Math.round(t * 255).toString(16).padStart(2, '0')
+/** How far text stands out from what it is on: enough for everybody, and more in the high contrast themes. */
+export const AA = 4.5, AAA = 7
+export const leastOf = (t: Theme) => (t.group === 'High contrast' ? AAA : AA)
 const worst = (c: string, on: string[]) => Math.min(...on.map(b => contrast(c, b)))
 /** The colour, or the nearest shade towards `to` (then black or white) that can be read on all of these. */
-export function readable(c: string, on: string[], to: string, least = 4.5): string {
+export function readable(c: string, on: string[], to: string, least = AA): string {
   for (const end of [to, ...['#ffffff', '#000000'].sort((a, b) => worst(b, on) - worst(a, on))]) {
     for (let t = 0; t <= 1.001; t += 0.05) { const m = mix(c, end, Math.min(1, t)); if (worst(m, on) >= least) return m }
   }
   return worst('#ffffff', on) > worst('#000000', on) ? '#ffffff' : '#000000'
 }
+const shade = readable
 /** A background tinted with a colour, as strongly as the text on it allows. */
-function tint(bg: string, c: string, t: number, text: string): string {
-  for (let k = t; k > 0; k -= 0.02) { const m = mix(bg, c, k); if (contrast(text, m) >= 4.5) return m }
+function tintFor(bg: string, c: string, t: number, text: string, least: number): string {
+  for (let k = t; k > 0; k -= 0.02) { const m = mix(bg, c, k); if (contrast(text, m) >= least) return m }
   return bg
 }
 
 /** Every colour in styles.css, for one theme. */
 export function colorsOf(t: Theme, syn = hexes(t.syn)): Record<string, string> {
+  const least = leastOf(t), readable = (c: string, on: string[], to: string) => shade(c, on, to, least), tint = (b: string, c: string, k: number, x: string) => tintFor(b, c, k, x, least)
   const [bg, panel, line, text, soft, acc, onAcc, , , pop] = hexes(t.ui) as [string, string, string, string, string, string, string, string, string, string]
   const deep = t.light ? mix(bg, '#000000', 0.035) : mix(bg, '#000000', 0.28), board = t.light ? bg : mix(bg, '#000000', 0.12)
   const raised = contrast(text, panel) >= 5 ? panel : mix(bg, text, 0.08), all = [bg, deep, board, raised]
   const good = readable(t.light ? '#0b7446' : '#4fd69c', all, text), bad = readable(t.light ? '#bf2438' : '#ff7a86', all, text)
   const accent = readable(acc, all, text), amber = readable(pop, all, text), muted = readable(soft, all, text), faint = readable(mix(soft, bg, 0.12), all, text)
   const cell = mix(board, raised, 0.6), mark = tint(bg, pop, 0.3, text), within = tint(bg, acc, 0.3, text), node = tint(bg, acc, 0.16, text), now = tint(bg, acc, 0.24, text), warn = tint(bg, pop, 0.2, text)
-  const wall = mix(bg, soft, 0.5), rows = (t.rows ?? []).map(c => '#' + c), code = (c: string) => readable(c, [bg, board, ...rows], text)
-  const onAccent = contrast(onAcc, acc) >= 4.5 ? onAcc : readable(onAcc, [acc], '#000000')
+  const wall = mix(bg, soft, least > AA && !t.light ? 0.35 : 0.5), rows = (t.rows ?? []).map(c => '#' + c), code = (c: string) => readable(c, [bg, board, ...rows], text)
+  const onAccent = contrast(onAcc, acc) >= least ? onAcc : readable(onAcc, [acc], '#000000')
   const [keyword, type, name, fn, string, number, symbol, comment, meta] = syn.map(code) as [string, string, string, string, string, string, string, string, string]
   return {
     ink: deep, board, panel: bg, raised, line, 'line-strong': mix(line, text, 0.25), text, muted, faint,
-    accent, 'accent-deep': acc, 'accent-hover': [0.14, 0.08, 0].map(k => mix(acc, onAccent === '#000000' || contrast(onAccent, '#000000') < contrast(onAccent, '#ffffff') ? '#ffffff' : '#000000', k)).find(c => contrast(onAccent, c) >= 4.5) ?? acc, 'on-accent': onAccent,
+    accent, 'accent-deep': acc, 'accent-hover': [0.14, 0.08, 0].map(k => mix(acc, onAccent === '#000000' || contrast(onAccent, '#000000') < contrast(onAccent, '#ffffff') ? '#ffffff' : '#000000', k)).find(c => contrast(onAccent, c) >= least) ?? acc, 'on-accent': onAccent,
     amber, 'amber-fill': pop, 'on-amber': readable(mix(pop, '#000000', 0.85), [pop], '#000000'), good, bad, 'bad-tint': fade(bad, 0.18),
     hover: fade(acc, 0.16), glow: fade(acc, 0.5), shadow: t.light ? 'rgb(0 0 0 / 18%)' : 'rgb(0 0 0 / 50%)', scrim: t.light ? 'rgb(0 0 0 / 35%)' : 'rgb(0 0 0 / 60%)', dots: mix(board, line, 0.6),
     cell, 'cell-line': mix(line, soft, 0.4), 'cell-line-on': mix(line, acc, 0.65), mark, 'on-mark': readable(pop, [mark], text), within, wall, 'on-wall': readable(text, [wall], '#ffffff'),

@@ -71,6 +71,9 @@
   --ui: 'Figtree Variable', system-ui, sans-serif;
   --mono: 'JetBrains Mono Variable', ui-monospace, monospace;
 }
+/* Themes with no colour in the code. */
+:root[data-mono] { --mono-bold: .45px; --mono-slant: italic; }
+:root[data-mono][data-theme=dark] { --mono-bold: .15px; }
 :root[data-theme=light] { color-scheme: light; }
 :root[data-theme=dark] { color-scheme: dark; }
 * { box-sizing: border-box; }
@@ -513,10 +516,10 @@ textarea.note { font-family: var(--ui); background: none; border: 1px dashed var
 .lines .now { background: var(--now); border-color: var(--amber); }
 .lines i { flex: 0 0 2.6em; padding-right: 1em; text-align: right; font-style: normal; color: var(--faint); }
 .lines code { font: inherit; font-variant-ligatures: none; white-space: pre; }
-.tok-keyword, .tok-operatorKeyword { color: var(--code-keyword); }
+.tok-keyword, .tok-operatorKeyword { color: var(--code-keyword); -webkit-text-stroke: var(--mono-bold, 0); }
 .tok-number, .tok-bool, .tok-atom { color: var(--code-number); }
 .tok-string, .tok-string2 { color: var(--code-string); }
-.tok-comment { color: var(--code-comment); }
+.tok-comment { color: var(--code-comment); font-style: var(--mono-slant, inherit); }
 .code-scroll { flex: 1; min-height: 0; overflow: auto; }
 .run-out { flex: none; padding: 6px 16px 10px; border-top: 1px solid var(--line); }
 .run-out span { color: var(--muted); font-size: .85em; }

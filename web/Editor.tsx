@@ -61,7 +61,7 @@ const stripes = (rows: string[] | undefined): Extension => (!rows ? [] : ViewPlu
 /** Font size, tab width and Vim keys, from the settings. Vim goes first, so its keys win. */
 const feel = () => { const p = editorPrefs(), l = look(), scale = FONTS.find(f => f[0] === codeFont())?.[1] ?? 1; return [EditorView.theme({ '&': { fontSize: `${p.size * scale}px` }, '.cm-content, .cm-gutters': { lineHeight: String(1.6 / scale) } }), EditorView.editorAttributes.of({ class: `caret-${l.caret}${l.glide ? ' caret-glide' : ''}` }), stripes(currentTheme()?.rows), indentUnit.of(' '.repeat(p.tab)), EditorState.tabSize.of(p.tab)] }
 const keys = () => (editorPrefs().vim ? [vim()] : [])
-const colors = syntaxHighlighting(HighlightStyle.define(COLORS.map(c => ({ tag: c.tag, color: `var(${c.color})` }))))
+const colors = syntaxHighlighting(HighlightStyle.define(COLORS.map(c => ({ tag: c.tag, color: `var(${c.color})`, ...c.style }))))
 
 const base = [
   lineNumbers(), highlightActiveLineGutter(), highlightSpecialChars(), history(), foldGutter(), drawSelection(), dropCursor(), EditorState.allowMultipleSelections.of(true), indentOnInput(),

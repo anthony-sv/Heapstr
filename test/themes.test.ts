@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { contrast, parseHex } from '../web/color.ts'
-import { colorsOf, hexes, readable, themeById, THEMES } from '../web/themes.ts'
+import { colorsOf, hexes, leastOf, readable, themeById, THEMES } from '../web/themes.ts'
 
 const CODE = ['keyword', 'type', 'name', 'function', 'string', 'number', 'symbol', 'comment', 'meta'].map(k => `code-${k}`)
 const READ: [string, string[]][] = [
@@ -19,8 +19,8 @@ test('every theme is complete and its own', () => {
 })
 test('text can be read in every theme', () => {
   for (const t of THEMES) {
-    const c = colorsOf(t)
-    for (const [text, on] of READ) for (const b of on) assert.ok(contrast(c[text]!, c[b]!) >= 4.5, `${t.id}: ${text} on ${b} is ${contrast(c[text]!, c[b]!).toFixed(2)}`)
+    const c = colorsOf(t), least = leastOf(t)
+    for (const [text, on] of READ) for (const b of on) assert.ok(contrast(c[text]!, c[b]!) >= least, `${t.id}: ${text} on ${b} is ${contrast(c[text]!, c[b]!).toFixed(2)}`)
     for (const r of t.rows ?? []) for (const k of CODE) assert.ok(contrast(c[k]!, `#${r}`) >= 4.5, `${t.id}: ${k} on a line of code`)
   }
 })

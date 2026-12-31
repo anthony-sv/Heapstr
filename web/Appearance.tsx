@@ -5,7 +5,7 @@ import { calm, FONTS, setLook, useLook } from './look.ts'
 import type { Look } from './look.ts'
 import { onTheme, savedTheme, setTheme, shownThemes } from './theme.ts'
 import type { Choice } from './theme.ts'
-import { colorsOf, THEMES } from './themes.ts'
+import { colorsOf, GROUPS, THEMES } from './themes.ts'
 import type { Theme } from './themes.ts'
 
 function Pick<T extends string | number>({ label, value, of, set }: { label: string; value: T; of: readonly (readonly [T, string])[]; set: (v: T) => void }) {
@@ -18,7 +18,7 @@ const COLORS = new Map(THEMES.map(t => [t.id, colorsOf(t)]))
 /** A theme as a few lines of code in its own colours. */
 function Card({ t, on }: { t: Theme; on: boolean }) {
   const c = COLORS.get(t.id)!, bg = c.panel, line = c.line, ink = c.text, [kw, type, name, fn, str, num, sym, com] = ['keyword', 'type', 'name', 'function', 'string', 'number', 'symbol', 'comment'].map(k => c[`code-${k}`])
-  const s = (color: string | undefined, x: string) => <span style={{ color }}>{x}</span>
+  const s = (color: string | undefined, x: string) => <span style={{ color, ...(t.mono && (x === 'int' ? { fontWeight: 700 } : color === com && x.startsWith('//') ? { fontStyle: 'italic' } : {})) }}>{x}</span>
   const rows = [<>{s(com, '// ' + (t.scene ? 'moves behind your code' : 'sum of a range'))}</>, <>{s(type, 'vector')}{s(sym, '<')}{s(kw, 'int')}{s(sym, '> ')}{s(name, 'a')}{s(sym, '(')}{s(num, '100')}{s(sym, ');')}</>, <>{s(name, 'cout')}{s(sym, ' << ')}{s(fn, 'sum')}{s(sym, '(')}{s(name, 'a')}{s(sym, ') << ')}{s(str, "'\\n'")}{s(sym, ';')}</>]
   return (
     <button role="radio" aria-checked={on} className={on ? 'on' : ''} style={{ background: bg, color: ink, borderColor: on ? undefined : line }} onClick={() => setTheme(t.id)}>
@@ -36,7 +36,7 @@ export function Appearance() {
   return (
     <div className="help-body looks">
       <div className="help-setting"><span>Theme</span><Pick label="Theme" value={chosen} of={PLAIN} set={setTheme} /></div>
-      {(['Editors', 'Modern', 'Retro', 'Out there', 'Hidden'] as const).map(g => { const all = themes.filter(t => t.group === g); return all.length > 0 && <section key={g}><h3>{g}</h3><div className="theme-cards" role="radiogroup" aria-label={g}>{all.map(t => <Card key={t.id} t={t} on={chosen === t.id} />)}</div></section> })}
+      {GROUPS.map(g => { const all = themes.filter(t => t.group === g); return all.length > 0 && <section key={g}><h3>{g}</h3><div className="theme-cards" role="radiogroup" aria-label={g}>{all.map(t => <Card key={t.id} t={t} on={chosen === t.id} />)}</div></section> })}
       {still && <p className="quiet">Your system asks for less movement, so backgrounds stand still and particles and shaking stay off.</p>}
       <div className="help-setting top"><span>Backgrounds</span><div className="help-compile"><Pick label="Moving backgrounds" value={l.scene} of={[['full', 'Full'], ['dim', 'Dim'], ['off', 'Off']]} set={set('scene')} /><small className="quiet">For Matrix, New Year, Halloween, Valentine and Christmas. Typing drives them.</small></div></div>
       <div className="help-setting top"><span>Code</span><div className="help-compile">
