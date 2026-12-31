@@ -4,6 +4,15 @@
 .cm-tip > * + * { margin-top: 9px; padding-top: 9px; border-top: 1px solid var(--line); }
 .cm-tip p, .cm-completionInfo p { margin: 6px 0 0; }
 .cm-tip code, .cm-tip pre, .cm-completionInfo code, .cm-completionInfo pre { font: 12.5px/1.55 var(--code-font); overflow-wrap: anywhere; white-space: pre-wrap; }
+.tip-type p code, .tip-notes li code, .tip-notes dd code { padding: 0 3px; border-radius: 4px; background: var(--board); }
+.tip-notes ul { margin: 6px 0 0; padding-left: 18px; }
+.tip-notes dl { display: grid; grid-template-columns: fit-content(130px) minmax(0, 1fr); gap: 3px 12px; margin: 9px 0 0; }
+.tip-notes dt { color: var(--muted); overflow-wrap: anywhere; }
+.tip-notes dd { margin: 0; }
+.tip-math { display: block; overflow-x: auto; overflow-y: hidden; }
+.tip-notes a { color: var(--accent); }
+.tip-type details { margin-top: 4px; }
+.tip-type summary { color: var(--accent); cursor: pointer; }
 .tip-type > :first-child { margin-top: 0; }
 .tip-facts { margin-top: 3px; color: var(--muted); font-size: 13px; }
 .tip-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 14px; }

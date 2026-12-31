@@ -15,6 +15,7 @@ import { vim } from '@replit/codemirror-vim'
 import { COLORS } from './codeColors.ts'
 import { cppHelp, tabSuggestion } from './cppHelp.ts'
 import { hotkeys, navigation, others, speaks, suggestWords, tabWords } from './editorCommands.ts'
+import { codeMenu } from './editorMenu.ts'
 import { editorKeys, onEditorKeys } from './editorKeys.ts'
 import { editorPrefs, onEditorPrefs } from './editorSettings.ts'
 import type { Lang } from '../shared/types.ts'
@@ -87,7 +88,7 @@ export function Editor({ lang, initial, onChange, onRun, jump, put, picked, care
         extensions: [
           modal.of(keys()),
           Prec.highest(keymap.of([{ key: 'Mod-Enter', run: () => { cb.current.onRun(); return true } }])),
-          hot.of(keymap.of(hotkeys(editorKeys(), lang))), base, navigation(lang), finding(),
+          hot.of(keymap.of(hotkeys(editorKeys(), lang))), base, navigation(lang), codeMenu(lang), finding(),
           keymap.of([...findKeys, ...closeBracketsKeymap, ...others([...defaultKeymap, ...searchKeymap, ...historyKeymap, ...foldKeymap]), ...completionKeymap, tabWords(lang), tabSuggestion, indentWithTab]), prefs.of(feel()), LANG[lang](), shade.of(theme(isDark())), colors,
           small.of(minimap(!!lively && editorPrefs().minimap)), ...(readOnly ? [] : [suggestWords(lang)]),
           ...(lang === 'cpp' ? [cppHelp(!!lively, !!readOnly)] : []),

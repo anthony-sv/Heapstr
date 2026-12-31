@@ -1,5 +1,8 @@
+import { plainName, readDoc } from './doc.ts'
+import type { Doc } from './doc.ts'
+
 /** What clangd says about a place, in parts. */
-export type Hover = { kind: string; name: string; type?: string; returns?: string; value?: string; size?: string; align?: string; offset?: string; padding?: string; code?: string; doc?: string }
+export type Hover = { kind: string; name: string; type?: string; returns?: string; value?: string; size?: string; align?: string; offset?: string; padding?: string; code?: string; doc?: Doc }
 /** Something that wouldn't compile. Lines and columns count from 0. */
 export type Problem = { line: number; from: number; toLine: number; to: number; message: string }
 
@@ -63,9 +66,22 @@ export function readClangd(md: string): Hover | null {
   if (offset) h.offset = offset
   const code = /```cpp\n([\s\S]*?)```/.exec(md)?.[1]?.trim()
   if (code) h.code = code
-  // Your own comment above it: what is left once everything known is taken out.
-  const doc = md.replace(/```[\s\S]*?```/g, '').split('\n').filter(l => !/^(#|---|→|provided by|Type:|Size:|Offset:|Value|Parameters:|- `)/.test(l.trim())).join('\n').trim()
-  if (doc) h.doc = doc.replace(/\\([^\w\s])/g, '$1').slice(0, 1500)
+  // The comment above it: what is left once everything known is taken out.
+  const library = /^provided by/m.test(md) || /[@\\](?:ingroup|headerfile)\b|\b_Tp\b/.test(md), left = md.replace(/^Parameters:\n+(?:- `.*\n?)+/m, '').replace(/\n---\n```[\s\S]*$/, '').split('\n').filter(l => !/^(?:### |---$|→ `|provided by|(?:Type|Size|Offset|Value): |Value = )/.test(l)).join('\n')
+  const doc = readDoc(left.replace(/\\([^A-Za-z0-9\s])/g, '$1').slice(0, 6000), library)
+  if (doc) h.doc = doc
+  if (library && h.code && !/^(?:auto|decltype)/.test(h.name)) {
+    // What the library's code needs and yours doesn't: template <>, inline, and the types spelled out before the brackets.
+    const one = tidyCode(h.code.split('\n').filter(l => !/^\s*\/\//.test(l)).join(' ')).replace(/\btemplate <> |\b(?:inline|constexpr|extern) /g, '')
+    const at = one.search(new RegExp(`(?<!\\w)${h.name.replace(/[^\w]/g, '\\$&')}\\s*<[^()]*>\\s*\\(`)), short = at < 0 ? one : one.slice(0, at) + h.name + one.slice(one.indexOf('(', at))
+    h.code = tidyType(short).replace(/\b_\w+/g, w => (w === h.name ? w : plainName(w))).replace(/\s([*&]+)(?=\w)/g, '$1 ')
+  }
+  // Behind auto there is only a type.
+  if (/^(?:auto|decltype\(auto\))$/.test(h.name) && h.code) {
+    const [mine, real] = h.code.replace(/\n\s*\/\/ ?/g, ' ').split(/\s*\/\/ aka: /)
+    h.type = /\(lambda/.test(mine!) ? 'a lambda' : tidyType(real && tidyType(real) !== tidyType(mine!) ? `${mine} (aka ${real})` : mine!)
+    delete h.code
+  }
   return h
 }
 /** Its signature on one line, without the comment that says where it is, or nothing when it only repeats the type. */
@@ -74,3 +90,27 @@ export function signature(h: Hover): string {
   return tidyCode(h.code.split('\n').filter(l => !/^\s*\/\//.test(l)).join(' ')).replace(/\s*\{\}$/, '')
 }
 const tidyCode = (s: string) => s.replace(/\b(?:std|__cxx11|__gnu_cxx)::/g, '').replace(/^(?:public|private|protected): /, '').replace(/\s+/g, ' ').replace(/\( /g, '(').trim()
+
+/** Something that can be written at a place, as clangd suggests it. */
+export type Name = { name: string; kind: 'method' | 'function' | 'variable' | 'property' | 'class' | 'constant' | 'namespace' | 'keyword'; /** its type, or what it gives */ type: string; /** what it takes, when it is called */ args?: string; doc?: Doc; /** replaces from here instead, as when a . has to be -> */ from?: number; put?: string }
+const NAME_KIND: Record<number, Name['kind']> = { 2: 'method', 3: 'function', 4: 'class', 5: 'property', 6: 'variable', 7: 'class', 8: 'class', 9: 'namespace', 10: 'property', 13: 'class', 14: 'keyword', 20: 'constant', 21: 'constant', 22: 'class', 25: 'class' }
+/** clangd's list without what nobody writes by hand: operators, destructors and the library's own insides. */
+export function readNames(items: any[], at: (p: { line: number; character: number }) => number): Name[] {
+  const out: Name[] = [], seen = new Set<string>()
+  for (const i of [...items].sort((a, b) => (a.sortText < b.sortText ? -1 : 1))) {
+    const label = String(i.label).trim(), name = /^[A-Za-z]\w*/.exec(String(i.filterText ?? label))?.[0], kind = NAME_KIND[i.kind as number]
+    if (!name || !kind || kind === 'keyword' || seen.has(name) || /^operator\b/.test(name) || /^[~•]/.test(label)) continue
+    seen.add(name)
+    const text = String(i.textEdit?.newText ?? i.insertText ?? name), calls = /\(/.test(text), detail = String(i.detail ?? ''), more = /^\[\d+ overloads\]$/.test(detail)
+    const swap = /^(?:->|\.)/.exec(text)?.[0], near = (i.additionalTextEdits ?? []).find((e: any) => /^(?:->|\.)$/.test(e.newText))
+    const doc = i.documentation ? readDoc(String(i.documentation.value ?? i.documentation).slice(0, 6000), /[@\\]brief|\b__\w/.test(String(i.documentation.value ?? i.documentation))) : null
+    out.push({
+      name, kind, type: more ? '' : tidyType(detail),
+      ...(calls ? { args: /\((.*)\)[^)]*$/.exec(label)?.[1]?.replace(/\b_\w+/g, plainName) ?? '' } : {}),
+      ...(calls && more ? { type: detail.slice(1, -1) } : {}),
+      ...(doc ? { doc } : {}),
+      ...(swap ? { from: at(i.textEdit.range.start), put: swap } : near ? { from: at(near.range.start), put: near.newText as string } : {}),
+    })
+  }
+  return out
+}

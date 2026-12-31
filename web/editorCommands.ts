@@ -11,7 +11,7 @@ import type { ChangeSpec, Extension } from '@codemirror/state'
 import { Decoration, EditorView, showTooltip } from '@codemirror/view'
 import type { Command, KeyBinding, Tooltip } from '@codemirror/view'
 import { Vim } from '@replit/codemirror-vim'
-import { definitionAt } from '../shared/define.ts'
+import { definitionAt, namesAt } from '../shared/define.ts'
 import { skipEdits, spaceEdits } from '../shared/edits.ts'
 import { COMMANDS, expansion, keyOf, WORDS } from '../shared/keys.ts'
 import type { CommandId, EditorKeys } from '../shared/keys.ts'
@@ -20,6 +20,7 @@ import { api } from './api.ts'
 import { editorKeys } from './editorKeys.ts'
 import { editorPrefs } from './editorSettings.ts'
 import { openFind, openGoto } from './find.ts'
+import { extract, refactoring, rename } from './refactor.ts'
 
 // ---- a word by the cursor, for what has no other place to show ----
 
@@ -35,7 +36,7 @@ const spoken = StateField.define<Tooltip | null>({
 export function say(view: EditorView, text: string) {
   const tip: Tooltip = { pos: view.state.selection.main.head, above: true, create: () => { const dom = document.createElement('div'); dom.className = 'cm-said'; dom.setAttribute('role', 'status'); dom.textContent = text; return { dom } } }
   view.dispatch({ effects: speak.of(tip) })
-  setTimeout(() => { if (view.dom.isConnected && view.state.field(spoken, false) === tip) view.dispatch({ effects: speak.of(null) }) }, 2600)
+  setTimeout(() => { if (view.dom.isConnected && view.state.field(spoken, false) === tip) view.dispatch({ effects: speak.of(null) }) }, Math.max(2600, text.length * 55))
 }
 
 // ---- going to a definition, and back ----
@@ -196,7 +197,7 @@ const expand = (lang: Lang): Command => view => {
 /** Your snippets among the suggestions, with what each one writes. */
 export const suggestWords = (lang: Lang): Extension => {
   // Always the same list: a new one each time would start the asking over.
-  const sources = [{ autocomplete: (cx: CompletionContext) => wordsAt(cx, lang) }]
+  const sources = [{ autocomplete: (cx: CompletionContext) => wordsAt(cx, lang) }, ...(lang === 'python' ? [] : [{ autocomplete: (cx: CompletionContext) => mineAt(cx, lang) }])]
   return EditorState.languageData.of(() => sources)
 }
 function wordsAt(cx: CompletionContext, lang: Lang): CompletionResult | null {
@@ -210,12 +211,27 @@ function wordsAt(cx: CompletionContext, lang: Lang): CompletionResult | null {
   }) } : null
 }
 
+/** Whether a word is being typed where your own names make sense, and which are in reach. Python's own support has them already. */
+function mineAt(cx: CompletionContext, lang: Lang): CompletionResult | null {
+  if (!editorPrefs().suggest && !cx.explicit) return null
+  const typed = cx.matchBefore(/[A-Za-z_]\w*/), before = cx.state.sliceDoc(cx.state.doc.lineAt(cx.pos).from, typed?.from ?? cx.pos)
+  if (!typed || (typed.text.length < 2 && !cx.explicit) || /(?:\.|->|::|["'#\w]|\/\/.*)$/.test(before)) return null
+  // After a type, a new name is on its way.
+  if (!cx.explicit && /(?:[\w>\]]|[\w>] ?[&*]+)\s+$/.test(before) && !/\b(?:return|else|case|and|or|not|in|do|new|throw)\s+$/.test(before)) return null
+  const all = namesAt(cx.state.doc.toString(), lang, typed.from, cx.pos), low = typed.text.toLowerCase()
+  if (all.some(n => n.name === typed.text)) return null
+  const fits = all.filter(n => n.name.toLowerCase().startsWith(low))
+  return fits.length ? { from: typed.from, filter: false, options: fits.map(n => ({ label: n.name, detail: n.type, type: n.kind, ...(n.kind === 'function' && cx.state.sliceDoc(cx.pos, cx.pos + 1) !== '(' ? { apply: snippet(`${n.name}(\${})`) } : {}) })) } : null
+}
+
 // ---- all of it ----
 
 /** Those that only look around also work in code that can't be changed. */
 const LOOKS = new Set<CommandId>(['definition', 'back', 'next', 'every', 'cursorDown', 'cursorUp', 'line', 'wider', 'find', 'replace', 'goto', 'bracket', 'fold', 'unfold'])
 const RUNS: Record<CommandId, (lang: Lang) => Command> = {
-  format: lang => view => { void format(view, lang); return true }, definition: lang => view => goToDefinition(view, lang), back: () => goBack, skip: skipLines, finish: finishLine,
+  format: lang => view => { void format(view, lang); return true }, definition: lang => view => goToDefinition(view, lang),
+  rename: lang => view => { void rename(view, lang); return true }, extractVariable: lang => view => { void extract(view, lang, 'variable'); return true }, extractFunction: lang => view => { void extract(view, lang, 'function'); return true },
+  back: () => goBack, skip: skipLines, finish: finishLine,
   comment: () => toggleComment, blockComment: () => view => toggleBlockComment(view) || toggleComment(view), below: () => insertBlankLine, above: () => newLineAbove,
   copyDown: () => copyLineDown, copyUp: () => copyLineUp, moveDown: () => moveLineDown, moveUp: () => moveLineUp, deleteLine: () => deleteLine, join: () => joinLines, indent: () => indentMore, dedent: () => indentLess,
   next: () => selectNextOccurrence, every: () => selectSelectionMatches, cursorDown: () => addCursorBelow, cursorUp: () => addCursorAbove, line: () => selectLine, wider: () => selectParentSyntax,
@@ -243,4 +259,4 @@ export const speaks = (view: EditorView, lang: Lang) => { LANG_OF.set(view, lang
 Vim.defineAction('heapstrDefinition', (cm: { cm6: EditorView }) => { goToDefinition(cm.cm6, LANG_OF.get(cm.cm6) ?? 'cpp') })
 Vim.mapCommand('gd', 'action', 'heapstrDefinition', {}, { context: 'normal' })
 
-export const navigation = (lang: Lang): Extension => [spoken, trail, arrivedAt, linked, links(lang)]
+export const navigation = (lang: Lang): Extension => [spoken, refactoring, trail, arrivedAt, linked, links(lang)]

@@ -6,6 +6,9 @@ import type { Lang } from './types.ts'
 export const COMMANDS = [
   { id: 'format', group: 'Code', label: 'Format the code', key: 'Shift-Alt-f' },
   { id: 'definition', group: 'Code', label: 'Go to where a name is defined', key: 'F12' },
+  { id: 'rename', group: 'Code', label: 'Rename a variable, function or type', key: 'F2' },
+  { id: 'extractVariable', group: 'Code', label: 'Turn the selected expression into a variable', key: 'Mod-Alt-v' },
+  { id: 'extractFunction', group: 'Code', label: 'Turn the selected lines into a function (C++)', key: 'Mod-Alt-m' },
   { id: 'back', group: 'Code', label: 'Go back to where you were', key: 'Alt-ArrowLeft' },
   { id: 'comment', group: 'Code', label: 'Comment lines, or uncomment them', key: 'Mod-/' },
   { id: 'blockComment', group: 'Code', label: 'Comment what is selected', key: 'Shift-Alt-a' },

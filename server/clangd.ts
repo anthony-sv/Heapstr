@@ -4,8 +4,11 @@ import { existsSync, mkdirSync, readdirSync, renameSync, rmSync, writeFileSync }
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { readClangd } from '../shared/hover.ts'
-import type { Hover, Problem } from '../shared/hover.ts'
+import { NAME } from '../shared/extract.ts'
+import type { Edit, Extracted } from '../shared/extract.ts'
+import { readClangd, readNames } from '../shared/hover.ts'
+import type { Hover, Name, Problem } from '../shared/hover.ts'
+import type { FormatStyle } from '../shared/types.ts'
 import { exec } from './exec.ts'
 import { readCompile } from './library.ts'
 import { cppHome, visualStudio, which } from './toolchains.ts'
@@ -69,15 +72,15 @@ async function flags(): Promise<string[]> {
   return [...own, ...(win ? ['--target=x86_64-w64-mingw32'] : []), ...(dirs.length ? ['-nostdinc++', ...dirs.flatMap(d => ['-isystem', d])] : [])]
 }
 
-type Running = { ask(method: string, params: unknown): Promise<any>; tell(method: string, params: unknown): void; stop(): void; /** what is wrong with a version, or null when newer code came in between */ checked(version: number): Promise<any[] | null>; dead: boolean; key: string }
+type Running = { /** the last change it asked for */ asked: any; /** it has read the headers, so answers come at once */ warm(): boolean; ask(method: string, params: unknown): Promise<any>; tell(method: string, params: unknown): void; stop(): void; /** what is wrong with a version, or null when newer code came in between */ checked(version: number): Promise<any[] | null>; dead: boolean; key: string }
 
 function start(exe: string, key: string): Running {
-  const child: ChildProcessWithoutNullStreams = spawn(exe, ['--log=error', '--background-index=false', '--clang-tidy=false', '--header-insertion=never', '--pch-storage=memory', '--enable-config=false', '-j=2'], { windowsHide: true, cwd: tmpdir() })
+  const child: ChildProcessWithoutNullStreams = spawn(exe, ['--log=error', '--background-index=false', '--clang-tidy=false', '--header-insertion=never', '--pch-storage=memory', '--completion-style=bundled', '--function-arg-placeholders=0', '--limit-results=0', '--enable-config=false', '-j=2'], { windowsHide: true, cwd: tmpdir() })
   const waiting = new Map<number, { ok: (v: any) => void; no: (e: Error) => void }>(), checks = new Map<number, (d: any[] | null) => void>()
   let rest: Buffer = Buffer.alloc(0), id = 0, last: { version: number; found: any[] } | null = null
   const send = (m: object) => { const b = Buffer.from(JSON.stringify({ jsonrpc: '2.0', ...m })); child.stdin.write(`Content-Length: ${b.length}\r\n\r\n`); child.stdin.write(b) }
   const got = (m: any) => {
-    if (m.id !== undefined && m.method) return send({ id: m.id, result: null })
+    if (m.id !== undefined && m.method) { if (m.method === 'workspace/applyEdit') run.asked = m.params.edit; return send({ id: m.id, result: m.method === 'workspace/applyEdit' ? { applied: true } : null }) }
     if (m.id !== undefined) { const w = waiting.get(m.id); waiting.delete(m.id); if (m.error) w?.no(new Error(m.error.message)); else w?.ok(m.result) }
     if (m.method === 'textDocument/publishDiagnostics') { last = { version: m.params.version, found: m.params.diagnostics }; for (const [v, f] of checks) if (v <= last.version) { checks.delete(v); f(v === last.version ? last.found : null) } }
   }
@@ -97,7 +100,7 @@ function start(exe: string, key: string): Running {
   child.on('close', over)
   child.on('error', over)
   const run: Running = {
-    key, dead: false,
+    key, dead: false, asked: null, warm: () => last !== null,
     ask: (method, params) => new Promise((ok, no) => {
       if (run.dead) return no(new Error('clangd stopped'))
       const n = ++id, t = setTimeout(() => { waiting.delete(n); no(new Error('clangd took too long')) }, ANSWER), end = <T,>(f: (x: T) => void) => (x: T) => { clearTimeout(t); f(x) }
@@ -125,7 +128,7 @@ const boot = async (key: string): Promise<Running | null> => {
   if (!path) return null
   const args = await flags(), s = start(path, key)
   shown = { version: 0, code: null }
-  await s.ask('initialize', { processId: process.pid, rootUri: null, capabilities: { textDocument: { hover: { contentFormat: ['markdown'] }, publishDiagnostics: { versionSupport: true } } }, initializationOptions: { fallbackFlags: args } })
+  await s.ask('initialize', { processId: process.pid, rootUri: null, capabilities: { textDocument: { hover: { contentFormat: ['markdown'] }, publishDiagnostics: { versionSupport: true }, completion: { completionItem: { snippetSupport: true, documentationFormat: ['plaintext'] }, editsNearCursor: true }, codeAction: { codeActionLiteralSupport: { codeActionKind: { valueSet: ['refactor'] } } } } }, initializationOptions: { fallbackFlags: args } })
   s.tell('initialized', {})
   return (now = s)
 }
@@ -183,4 +186,80 @@ export async function checkCpp(code: string): Promise<{ problems: Problem[] | nu
   // A header that wasn't found makes everything after it look wrong.
   if (all.some(d => d.code === 'pp_file_not_found' || /file not found/.test(d.message))) return { problems: [] }
   return { problems: all.slice(0, 50).map(d => ({ line: d.range.start.line, from: d.range.start.character, toLine: d.range.end.line, to: d.range.end.character, message: String(d.message).split('\n')[0]!.replace(/ \(fix(es)? available\)$/, '') })) }
+}
+
+// ---- names, renaming and extracting: places here count from the start of the code ----
+
+const placing = (code: string) => {
+  const starts = [0]
+  for (let i = code.indexOf('\n'); i >= 0; i = code.indexOf('\n', i + 1)) starts.push(i + 1)
+  return {
+    at: (p: { line: number; character: number }) => Math.min(code.length, (starts[p.line] ?? code.length) + p.character),
+    of: (i: number) => { let line = starts.length - 1; while (starts[line]! > i) line--; return { line, character: i - starts[line]! } },
+  }
+}
+const editsIn = (code: string, edit: any): Edit[] => {
+  const { at } = placing(code)
+  return ((edit?.changes?.[FILE] ?? Object.values(edit?.changes ?? {})[0] ?? []) as any[]).map(e => ({ from: at(e.range.start), to: at(e.range.end), text: String(e.newText) }))
+}
+/** Everything that fits at a place. Null while it is still reading the headers, so that nobody waits for that. */
+export async function namesCpp(code: string, pos: number): Promise<Name[] | null> {
+  const s = await ready()
+  if (!s) return null
+  open(s, code)
+  if (!s.warm()) return null
+  const { at, of } = placing(code)
+  const r = await s.ask('textDocument/completion', { textDocument: { uri: FILE }, position: of(pos), context: { triggerKind: 1 } }).catch(() => null)
+  return r ? readNames(r.items ?? r, at) : null
+}
+const readable = (e: unknown) => (e as Error).message.replace(/^invalid name: /, '').replace(/ in \S*?:(\d+):\d+$/, (_, l: string) => ` on line ${l}`)
+/** The places to change to rename what is at `pos`, or why it can't have that name. Null without clangd, or when it doesn't know the thing. */
+export async function renameCpp(code: string, pos: number, name: string): Promise<{ places: { from: number; to: number }[] } | { error: string } | null> {
+  const s = await ready()
+  if (!s) return null
+  open(s, code)
+  const position = placing(code).of(pos), textDocument = { uri: FILE }
+  // First a name nobody has: if that fails, the thing itself is the reason.
+  const free = await s.ask('textDocument/rename', { textDocument, position, newName: NAME }).catch(() => null)
+  if (!free) return null
+  const places = editsIn(code, free).map(({ from, to }) => ({ from, to })).sort((a, b) => a.from - b.from)
+  if (name === NAME) return { places }
+  try { await s.ask('textDocument/rename', { textDocument, position, newName: name }); return { places } } catch (e) {
+    const said = readable(e), line = /conflict with the symbol on line (\d+)/.exec(said)?.[1]
+    return { error: line ? `There is already a ${name} on line ${line}, and they would get mixed up.` : said[0]!.toUpperCase() + said.slice(1) }
+  }
+}
+const REFUSED = 'Select one or more whole statements inside a function. They can’t have a break or a continue that leaves them, or declare something used further down. Lambdas and templates don’t work either.'
+/** Takes the selected lines out into a function. Its name is NAME until you choose one. */
+export async function extractCpp(code: string, from: number, to: number, how: FormatStyle): Promise<Extracted> {
+  const s = await ready()
+  if (!s) return { error: 'This needs clangd, which comes with LLVM and with Visual Studio’s Clang tools.' }
+  // It wants more than one simple statement. An empty block in front makes it two, and goes again afterwards.
+  const pad = '{}', first = await tweak(s, code, from, to, 'ExtractFunction'), padded = !Array.isArray(first) && first === ''
+  const edits = padded ? await tweak(s, code.slice(0, from) + pad + code.slice(from), from, to + pad.length, 'ExtractFunction') : first
+  if (!Array.isArray(edits)) return { error: `${REFUSED}${edits ? ` (${edits})` : ''}` }
+  // It also tidies the lines around the call its own way. Those stay as you wrote them: only the function and the call are used.
+  const made = edits.find(e => /\bextracted\s*\([^;]*\{/.test(e.text)), call = edits.filter(e => e !== made).map(e => /(?:return\s+)?\bextracted\([^;]*\)/.exec(e.text)?.[0]).find(Boolean)
+  if (!made || !call || made.from > from) return { error: REFUSED }
+  // Nothing more and nothing less than what was selected.
+  const bare = (t: string) => t.replace(/[\s;]/g, '')
+  if (bare(made.text.slice(made.text.indexOf('{', made.text.indexOf('extracted')) + 1).trimEnd().slice(0, -1)) !== (padded ? pad : '') + bare(code.slice(from, to))) return { error: REFUSED }
+  const name = (t: string) => t.replace(/\bextracted\b/, NAME), startOf = (i: number) => code.lastIndexOf('\n', i - 1) + 1, indentAt = (i: number) => /^[ \t]*/.exec(code.slice(startOf(i)))![0]
+  const head = name(made.text.slice(0, made.text.indexOf('{', made.text.indexOf('extracted')))).trim().replace(/ ([*&]+)(?=\w)/g, '$1 '), line = startOf(made.from), alone = !code.slice(line, made.from).trim()
+  // The lines stay the way they were written, only as deep as they are now. In a struct it is a member, as deep as the function it came from.
+  const lead = indentAt(alone ? /\S/.exec(code.slice(line))!.index + line : made.from), was = indentAt(from).length, at = alone ? line : made.from
+  const body = code.slice(from, to).split('\n').map((l, k) => { const x = k ? l.slice(Math.min(was, /^[ \t]*/.exec(l)![0].length)) : l; return x.trim() ? lead + ' '.repeat(how.tab) + x : '' }).join('\n')
+  const text = `${head}${how.braces === 'next' ? `\n${lead}` : ' '}{\n${body}${/[;}]$/.test(body) ? '' : ';'}\n${lead}}\n`
+  return { edits: [{ from: at, to: at, text: alone ? `${lead}${text}${lead ? '' : '\n'}` : ` ${text}${lead}` }, { from, to, text: `${name(call)}${/[;}]$/.test(code.slice(from, to)) ? ';' : ''}` }] }
+}
+/** One of clangd's changes, worked out but not made. Text says why not; empty when it doesn't offer it here. */
+async function tweak(s: Running, code: string, from: number, to: number, id: string): Promise<Edit[] | string> {
+  open(s, code)
+  const { of } = placing(code)
+  const all = await s.ask('textDocument/codeAction', { textDocument: { uri: FILE }, range: { start: of(from), end: of(to) }, context: { diagnostics: [], only: ['refactor'] } }).catch(() => [])
+  const action = (all ?? []).map((a: any) => (typeof a.command === 'object' ? a.command : a)).find((c: any) => c?.arguments?.[0]?.tweakID === id)
+  if (!action) return ''
+  s.asked = null
+  try { await s.ask('workspace/executeCommand', { command: action.command, arguments: action.arguments }) } catch (e) { return readable(e).replace(/\.$/, '') }
+  return editsIn(code, s.asked)
 }

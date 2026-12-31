@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react'
 import type { ReactNode } from 'react'
+import { setEditorPrefs, useEditorPrefs } from './editorSettings.ts'
 import { calm, FONTS, setLook, useLook } from './look.ts'
 import type { Look } from './look.ts'
 import { onTheme, savedTheme, setTheme, shownThemes } from './theme.ts'
@@ -29,7 +30,7 @@ function Card({ t, on }: { t: Theme; on: boolean }) {
 const PLAIN: [Choice, string][] = [['light', 'Light'], ['dark', 'Dark'], ['system', 'Same as the system']]
 
 export function Appearance() {
-  const chosen = useSyncExternalStore(onTheme, savedTheme), l = useLook(), themes = shownThemes()
+  const chosen = useSyncExternalStore(onTheme, savedTheme), l = useLook(), { minimap } = useEditorPrefs(), themes = shownThemes()
   const set = <K extends keyof Look>(k: K) => (v: Look[K]) => setLook({ [k]: v } as Partial<Look>)
   const still = calm()
   return (
@@ -42,6 +43,7 @@ export function Appearance() {
         <Row name="Font"><select value={l.font} aria-label="Code font" onChange={e => setLook({ font: e.target.value })}><option value="auto">The theme's own</option>{FONTS.map(([f]) => <option key={f}>{f}</option>)}</select></Row>
         <Row name="Cursor"><Pick label="Cursor" value={l.caret} of={[['bar', 'Bar'], ['block', 'Block'], ['under', 'Underline']]} set={set('caret')} /></Row>
         <Check on={l.glide} set={set('glide')} name="Glide">The cursor slides to where it goes.</Check>
+        <Check on={minimap} set={v => setEditorPrefs({ minimap: v })} name="Minimap">The whole file in small beside your solution, with matches and errors marked. Click or drag to go there. Hidden when the code is narrow.</Check>
       </div></div>
       <div className="help-setting top"><span>Power Mode</span><div className="help-compile">
         <Check on={l.power} set={set('power')} name="Power Mode">Particles as you type and a count of keys in a row. It starts again after 10 seconds without one.</Check>

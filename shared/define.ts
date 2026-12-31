@@ -27,8 +27,18 @@ const last = <T,>(a: T[]) => a[a.length - 1]
 const blank = (s: string) => s.replace(/[^\n]/g, ' ')
 /** The code with comments and text in quotes blanked out, everything else in its place. */
 function bare(code: string, lang: Lang): string {
+  // f"{n}" and $"{n}" have code in them: only the text around it goes. The + keeps two of them from reading as one thing.
+  const text = (s: string) => {
+    if (!(lang === 'python' ? /^[rR]?[fF]/ : /^@?\$/).test(s)) return blank(s)
+    return s.replace(/\{\{|\}\}|\{((?:[^{}\n]|\{[^{}\n]*\})*)\}|[^{}\n]/g, (m, e: string | undefined) => {
+      if (e === undefined) return ' '.repeat(m.length)
+      const code = /^(?:"[^"]*"|'[^']*'|\([^()]*\)|\[[^\]]*\]|!=|[^:!"'([])*/.exec(e)![0]
+      return `+${bare(code, lang)}${e.slice(code.length).replace(/\{(\w+)\}|./g, (x, w: string | undefined) => (w ? `+${w}+` : ' '))}+`
+    })
+  }
+  if (lang === 'csharp') return code.replace(/\/\/[^\n]*|\/\*[\s\S]*?\*\/|(?:\$@|@\$|@)"(?:""|[^"])*"|\$?"(?:\\.|[^"\\\n])*"|(?<![0-9a-fA-F])'(?:\\.|[^'\\\n])*'/g, text)
   return lang === 'python'
-    ? code.replace(/'''[\s\S]*?'''|"""[\s\S]*?"""|"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'|#[^\n]*/g, blank)
+    ? code.replace(/(?:\b[rR]?[fF][rR]?)(?:'''[\s\S]*?'''|"""[\s\S]*?"""|"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*')|'''[\s\S]*?'''|"""[\s\S]*?"""|"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'|#[^\n]*/g, text)
     : code.replace(/\/\/[^\n]*|\/\*[\s\S]*?\*\/|"(?:\\.|[^"\\\n])*"|(?<![0-9a-fA-F])'(?:\\.|[^'\\\n])*'/g, blank)
 }
 
@@ -350,4 +360,90 @@ export function definitionAt(code: string, lang: Lang, pos: number): Definition 
   const size = Math.min(...seen.map(d => d.scope[1] - d.scope[0])), near = seen.filter(d => d.scope[1] - d.scope[0] === size)
   if (near.some(d => d.fn)) return go(best(near))
   return go(lang === 'python' ? near[0] : last(near.filter(d => d.from < start)) ?? near[0])
+}
+
+// ---- every place that means the same thing ----
+
+const PY_FN = /^(?:async\s+)?def\s+/
+/** Names in Python are assigned again and again; the first time stands for all of them. */
+function same(code: string, lang: Lang, at: number): number {
+  if (lang !== 'python') return at
+  const { defs, src } = read(code, lang), d = defs.find(x => x.from === at)
+  if (!d) return at
+  if (d.owner) return Math.min(...defs.filter(x => x.name === d.name && x.owner === d.owner).map(x => x.from))
+  let scope = d.scope
+  // global n and nonlocal n say it belongs further out.
+  if (scope[1] - scope[0] < code.length && new RegExp(`\\b(?:global|nonlocal)\\b[^\\n]*\\b${d.name}\\b`).test(src.slice(...scope))) {
+    const out = defs.filter(x => x.name === d.name && !x.owner && x.scope[0] <= scope[0] && x.scope[1] >= scope[1] && x.scope[1] - x.scope[0] > scope[1] - scope[0]).sort((a, b) => (a.scope[1] - a.scope[0]) - (b.scope[1] - b.scope[0]))[0]
+    if (out) scope = out.scope
+  }
+  return Math.min(...defs.filter(x => x.name === d.name && !x.owner && x.scope[0] === scope[0] && x.scope[1] === scope[1]).map(x => x.from))
+}
+/** The function called around a place, when the name there is `name=` in Python or `name:` in C#. */
+function keywordOf(src: string, lang: Lang, from: number, to: number): number | null {
+  if (!(lang === 'python' ? /^\s*=(?!=)/ : lang === 'csharp' ? /^\s*:(?!:)/ : /(?!)/).test(src.slice(to, to + 40)) || !/[(,]\s*$/.test(src.slice(Math.max(0, from - 200), from))) return null
+  let depth = 0, i = from - 1
+  for (; i >= 0; i--) { if (')]}'.includes(src[i]!)) depth++; else if ('([{'.includes(src[i]!) && --depth < 0) break }
+  if (i < 0 || src[i] !== '(') return null
+  const m = /([A-Za-z_]\w*)\s*$/.exec(src.slice(Math.max(0, i - 200), i))
+  return m && !(lang === 'python' && PY_FN.test(src.slice(src.lastIndexOf('\n', i) + 1, i).trim())) ? i - m[0].length : null
+}
+/** Where the thing at one occurrence of a name is defined, or -1. */
+function meaning(code: string, lang: Lang, at: number, word: string): number {
+  const { defs, src } = read(code, lang), called = keywordOf(src, lang, at, at + word.length)
+  if (called !== null) {
+    // f(k=3) means f's own k, whatever else k is here.
+    const f = definitionAt(code, lang, called)?.target
+    const p = f && defs.find(d => d.name === word && !d.fn && (lang === 'python' ? d.scope[0] + (PY_FN.exec(src.slice(d.scope[0], d.scope[0] + 60))?.[0].length ?? -1) === f.from : d.scope[0] >= f.to && !/[;{}]/.test(src.slice(f.to, d.scope[0]))))
+    return p ? p.from : -1
+  }
+  const t = definitionAt(code, lang, at)?.target
+  return t ? same(code, lang, t.from) : -1
+}
+/** Where the thing named at a place is defined, or -1; and the code without its comments and text. */
+export const meaningAt = (code: string, lang: Lang, at: number) => { const w = /^[A-Za-z_]\w*/.exec(code.slice(at, at + 200)); return w ? meaning(code, lang, at, w[0]) : -1 }
+export const plainOf = (code: string, lang: Lang) => read(code, lang).src
+export type Places = { word: string; from: number; to: number; /** every place, in order; none when it isn't defined in this file */ places: { from: number; to: number }[] }
+/** Every place that means the same as the name at `pos`. Another variable with that name isn't one of them. */
+export function placesOf(code: string, lang: Lang, pos: number): Places | null {
+  const d = definitionAt(code, lang, pos)
+  if (!d) return null
+  const out: Places = { word: d.word, from: d.from, to: d.to, places: [] }, { src } = read(code, lang), what = meaning(code, lang, d.from, d.word)
+  if (what < 0) return out
+  for (const m of src.matchAll(new RegExp(`(?<!\\w)${d.word}(?!\\w)`, 'g'))) if (meaning(code, lang, m.index, d.word) === what) out.places.push({ from: m.index, to: m.index + d.word.length })
+  return out
+}
+/** The comments that steer step-through name variables too. They go along when the name means only this one thing. */
+export function notesOf(code: string, lang: Lang, p: Places): { from: number; to: number }[] {
+  const { src } = read(code, lang), word = new RegExp(`(?<!\\w)${p.word}(?!\\w)`, 'g')
+  if ([...src.matchAll(word)].length !== p.places.length) return []
+  return [...code.matchAll(/(?:\/\/|#)[ \t]*heapstr:[^\n]*/g)].flatMap(c => [...c[0].matchAll(word)].filter(m => m.index > c[0].indexOf(':')).map(m => ({ from: c.index + m.index, to: c.index + m.index + p.word.length })))
+}
+export const putName = (code: string, places: { from: number; to: number }[], name: string) => { let out = '', at = 0; for (const p of places) { out += code.slice(at, p.from) + name; at = p.to } return out + code.slice(at) }
+/** Words no variable can be called, in each language. */
+const WORDS: Record<Lang, RegExp> = {
+  cpp: /^(?:alignas|alignof|and|asm|auto|bool|break|case|catch|char|class|co_await|co_return|co_yield|concept|const|consteval|constexpr|constinit|const_cast|continue|decltype|default|delete|do|double|dynamic_cast|else|enum|explicit|export|extern|false|float|for|friend|goto|if|inline|int|long|mutable|namespace|new|noexcept|not|nullptr|operator|or|private|protected|public|register|reinterpret_cast|requires|return|short|signed|sizeof|static|static_assert|static_cast|struct|switch|template|this|thread_local|throw|true|try|typedef|typeid|typename|union|unsigned|using|virtual|void|volatile|while|xor)$/,
+  java: /^(?:abstract|assert|boolean|break|byte|case|catch|char|class|const|continue|default|do|double|else|enum|extends|final|finally|float|for|goto|if|implements|import|instanceof|int|interface|long|native|new|null|package|private|protected|public|return|short|static|strictfp|super|switch|synchronized|this|throw|throws|transient|try|void|volatile|while|true|false|_)$/,
+  csharp: /^(?:abstract|as|base|bool|break|byte|case|catch|char|checked|class|const|continue|decimal|default|delegate|do|double|else|enum|event|explicit|extern|false|finally|fixed|float|for|foreach|goto|if|implicit|in|int|interface|internal|is|lock|long|namespace|new|null|object|operator|out|override|params|private|protected|public|readonly|ref|return|sbyte|sealed|short|sizeof|stackalloc|static|string|struct|switch|this|throw|true|try|typeof|uint|ulong|unchecked|unsafe|ushort|using|virtual|void|volatile|while)$/,
+  python: /^(?:False|None|True|and|as|assert|async|await|break|class|continue|def|del|elif|else|except|finally|for|from|global|if|import|in|is|lambda|nonlocal|not|or|pass|raise|return|try|while|with|yield)$/,
+}
+/** Why something can't be a name, or null. */
+export const badName = (name: string, lang: Lang): string | null => (!name ? 'Type a name.' : !/^[A-Za-z_]\w*$/.test(name) ? 'Letters, digits and _ only, and no digit first.' : WORDS[lang].test(name) ? `${name} is a word of the language.` : null)
+/** Whether a name already stands for something at a place, or will further down the same block. */
+export const taken = (code: string, lang: Lang, pos: number, name: string): boolean => read(code, lang).defs.some(d => d.name === name && !d.owner && d.scope[0] <= pos && pos <= d.scope[1])
+/** Why a new name would change what the code means, or null when every place still finds its own. */
+export function clash(code: string, lang: Lang, p: Places, name: string): string | null {
+  const after = putName(code, p.places, name), grow = name.length - p.word.length, k = p.places.findIndex(x => x.from === p.from)
+  const now = placesOf(after, lang, p.places[Math.max(0, k)]!.from + Math.max(0, k) * grow)?.places.map(x => x.from).join(), want = p.places.map((x, i) => x.from + i * grow).join()
+  return now === want ? null : `There is already a ${name} here, and they would get mixed up.`
+}
+/** Your own names that can be used at a place, the nearest first. The word being typed, up to `to`, is not one of them. */
+export function namesAt(code: string, lang: Lang, pos: number, to = pos): { name: string; kind: 'function' | 'variable' | 'class'; type: string }[] {
+  if (code.length > 400_000) return []
+  const { defs } = read(code, lang), out = new Map<string, { name: string; kind: 'function' | 'variable' | 'class'; type: string }>()
+  for (const d of defs.filter(d => !(d.from <= to && d.to >= pos) && d.scope[0] <= pos && pos <= d.scope[1] && (!d.late || d.from < pos)).sort((a, b) => (a.scope[1] - a.scope[0]) - (b.scope[1] - b.scope[0]) || b.from - a.from)) {
+    const type = d.type && !/^auto\b/.test(d.type) ? d.type.replace(/\s+/g, ' ').slice(0, 60) : '', lambda = /^auto\s*=\s*\[/.test(d.type ?? '')
+    if (!out.has(d.name)) out.set(d.name, { name: d.name, kind: (d.fn && !d.type) || lambda ? 'function' : d.type || d.fn ? 'variable' : 'class', type })
+  }
+  return [...out.values()]
 }

@@ -28,6 +28,7 @@ import { Stl } from './Stl.tsx'
 import { insertStl, openLine } from './stlInsert.ts'
 import type { EditorView } from '@codemirror/view'
 import { asSnippet, keyOf } from '../shared/keys.ts'
+import type { CommandId } from '../shared/keys.ts'
 import { runCommand } from './editorCommands.ts'
 import { setEditorPrefs, useEditorPrefs } from './editorSettings.ts'
 import { useEditorKeys } from './editorKeys.ts'
@@ -621,14 +622,17 @@ function Workspace({ id, tools, problems, notify, remove, converted }: OpenProps
   }
 
   // Once the list has closed: until then it keeps the focus.
-  const fromList = (id: 'replace' | 'goto') => setTimeout(() => { if (editor.current) runCommand(editor.current, id, lang) })
+  const fromList = (id: CommandId) => setTimeout(() => { if (editor.current) runCommand(editor.current, id, lang) })
   const actions: Action[] = [
     { group: 'Run', icon: 'play', label: 'Run tests', hint: 'Ctrl Enter', run: () => void run() },
     { group: 'Run', icon: 'bolt', label: 'Stress test against brute force', hint: 'Ctrl Shift Enter', run: () => void startStress() },
     { group: 'Run', icon: 'timer', label: p.timer?.since !== undefined ? 'Pause the timer' : 'Start the timer', hint: 'Alt T', run: toggleTimer },
     ...(p.timer && p.timer.since === undefined && p.timer.ms > 0 ? [{ group: 'Run', icon: 'timer', label: 'Reset the timer to zero', run: () => patch({ timer: null as unknown as undefined }) }] satisfies Action[] : []),
     { group: 'Run', icon: 'sync', label: onSave ? "Don't run the tests when I save in another editor" : 'Run the tests when I save in another editor', run: () => { localStorage.setItem('run-on-save', onSave ? 'off' : 'on'); setOnSave(!onSave) } },
-    { group: 'Code', icon: 'search', label: 'Find and replace in the code', also: 'search rename', hint: caps(keyOf(hot, 'replace')).join(' '), run: () => fromList('replace') },
+    { group: 'Code', icon: 'search', label: 'Find and replace in the code', also: 'search', hint: caps(keyOf(hot, 'replace')).join(' '), run: () => fromList('replace') },
+    { group: 'Code', icon: 'text', label: 'Rename the variable, function or type at the cursor', also: 'refactor symbol', hint: caps(keyOf(hot, 'rename')).join(' '), run: () => fromList('rename') },
+    ...(picked.current.trim() ? [{ group: 'Code', icon: 'braces', label: 'Extract the selected code to a variable', also: 'refactor', hint: caps(keyOf(hot, 'extractVariable')).join(' '), run: () => fromList('extractVariable') }] satisfies Action[] : []),
+    ...(picked.current.trim() && lang === 'cpp' ? [{ group: 'Code', icon: 'code', label: 'Extract the selected code to a function', also: 'refactor', hint: caps(keyOf(hot, 'extractFunction')).join(' '), run: () => fromList('extractFunction') }] satisfies Action[] : []),
     { group: 'Code', icon: 'arrow', label: 'Go to a line', also: 'jump number', hint: caps(keyOf(hot, 'goto')).join(' '), run: () => fromList('goto') },
     { group: 'Code', icon: 'rows', label: 'Format the code', hint: caps(keyOf(hot, 'format')).join(' '), run: () => { if (editor.current) runCommand(editor.current, 'format', lang) } },
     { group: 'Code', icon: 'copy', label: `Copy ${nameOf(current)} into a new solution`, run: () => addSolution(true) },

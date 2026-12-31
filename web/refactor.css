@@ -1,0 +1,12 @@
+/* Renaming, extracting, and the menu of a right click in the code. */
+.cm-tooltip.cm-name { display: flex; align-items: center; gap: 10px; max-width: min(620px, 90vw); margin-top: 5px; padding: 5px 12px 5px 5px; border-color: var(--accent); border-radius: 9px; box-shadow: 0 10px 34px var(--shadow); font: 13px/1.4 var(--ui); z-index: 30; }
+.cm-name > input { min-width: 0; max-width: 40ch; padding: 4px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--ink); color: var(--text); font: 13px var(--code-font); outline: none; }
+.cm-name-note { color: var(--muted); overflow-wrap: anywhere; }
+.cm-name label { display: flex; align-items: center; gap: 6px; flex: none; cursor: pointer; }
+.cm-name label input { margin: 0; accent-color: var(--accent-deep); }
+.cm-name-note.bad { color: var(--bad); }
+.cm-renaming { border-radius: 3px; background: var(--mark); outline: 1px solid var(--amber); }
+.code-menu { position: fixed; z-index: 60; min-width: 230px; font-size: 13.5px; }
+.code-menu button { display: grid; grid-template-columns: auto 1fr auto; align-items: center; min-height: 0; padding: 5px 10px; text-align: left; }
+.code-menu button[aria-disabled] { opacity: .45; cursor: default; }
+.code-menu-key { padding-left: 22px; color: var(--muted); font-size: 12px; }

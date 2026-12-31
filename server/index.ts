@@ -8,7 +8,7 @@ import { generateOne, runScratch, runTests, stress } from './judge.ts'
 import { openInEditor } from './open.ts'
 import { formatCode } from './format.ts'
 import { readCompile, readKeys, readLibrary, readTemplates, removeSnippet, saveSnippet, setCompile, setFolder, setKeys, setTemplate } from './library.ts'
-import { checkCpp, hoverCpp, stopClangd, warmClangd } from './clangd.ts'
+import { checkCpp, extractCpp, hoverCpp, namesCpp, renameCpp, stopClangd, warmClangd } from './clangd.ts'
 import { traceCpp, traceCsharp, warmUp } from './record.ts'
 import * as store from './store.ts'
 import { canDebug, cleanup, debugCpp, langOf, listToolchains, tracePython } from './toolchains.ts'
@@ -132,6 +132,9 @@ async function api(req: IncomingMessage, res: ServerResponse, path: string) {
     if (id === 'warm') return json(res, await warmClangd(b.code))
     if (id === 'check') return json(res, await checkCpp(b.code))
     if (id === 'hover' && place(b.line) && place(b.column)) return json(res, { hover: await hoverCpp(b.code, b.line, b.column) })
+    if (id === 'names' && place(b.at)) return json(res, { names: await namesCpp(b.code, b.at) })
+    if (id === 'rename' && place(b.at) && typeof b.name === 'string') return json(res, { found: await renameCpp(b.code, b.at, b.name.slice(0, 200)) })
+    if (id === 'extract' && place(b.from) && place(b.to) && [2, 4, 8].includes(b.tab)) return json(res, await extractCpp(b.code, b.from, b.to, { tab: b.tab, braces: b.braces === 'next' ? 'next' : 'same' }))
   }
   if (a === 'templates') {
     if (!id && is('GET')) return json(res, readTemplates())

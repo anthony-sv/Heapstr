@@ -3,6 +3,7 @@ import { StateEffect, StateField } from '@codemirror/state'
 import type { EditorState, Extension, SelectionRange } from '@codemirror/state'
 import { Decoration, EditorView, runScopeHandlers, showPanel } from '@codemirror/view'
 import type { KeyBinding, Panel, ViewUpdate } from '@codemirror/view'
+import { longestFirst } from '../shared/pattern.ts'
 import { readGoto } from '../shared/goto.ts'
 import { keyOf } from '../shared/keys.ts'
 import type { CommandId } from '../shared/keys.ts'
@@ -77,6 +78,8 @@ const onMatch = (m: Matches, { from, to }: SelectionRange) => m.all.findIndex(r 
 
 /** How you last looked for something. The next file starts with it too. */
 const last = { text: '', replace: '', caseSensitive: false, wholeWord: false, regexp: false, replacing: false }
+/** What is looked for. In a list of words like Print|Println the longer one goes first, or it would never be found. */
+const written = (text: string) => (last.regexp ? longestFirst(text) : text)
 type Switch = 'caseSensitive' | 'wholeWord' | 'regexp'
 
 class FindBar implements Panel {
@@ -122,7 +125,7 @@ class FindBar implements Panel {
     this.draw()
   }
   commit() {
-    const q = new SearchQuery({ search: last.text, replace: last.replace, caseSensitive: last.caseSensitive, wholeWord: last.wholeWord, regexp: last.regexp, literal: !last.regexp, test: this.view.state.field(scope) ? inScope : undefined })
+    const q = new SearchQuery({ search: written(last.text), replace: last.replace, caseSensitive: last.caseSensitive, wholeWord: last.wholeWord, regexp: last.regexp, literal: !last.regexp, test: this.view.state.field(scope) ? inScope : undefined })
     this.view.dispatch({ effects: setSearchQuery.of(q) })
   }
   /** Looks again, and shows the first match from where you were. */
@@ -184,7 +187,7 @@ class FindBar implements Panel {
     // Moving in the code, or to another match, is where the next search starts from.
     if (u.docChanged) this.origin = u.changes.mapPos(this.origin)
     if (u.selectionSet && !this.moving) this.origin = u.state.selection.main.from
-    if (u.transactions.some(t => t.effects.some(e => e.is(setSearchQuery)))) { const q = getSearchQuery(u.state); if (q.search !== this.field.value) this.field.value = last.text = q.search }
+    if (u.transactions.some(t => t.effects.some(e => e.is(setSearchQuery)))) { const q = getSearchQuery(u.state); if (q.search !== written(this.field.value)) this.field.value = last.text = q.search }
     if (asked || u.docChanged) this.found = matches(u.state)
     if (asked || u.docChanged || u.selectionSet) this.draw()
   }

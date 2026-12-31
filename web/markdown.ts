@@ -5,7 +5,7 @@ import katex from 'katex'
 // HTML stays off, KaTeX runs untrusted, and images (remote requests) are disabled.
 const md = new MarkdownIt({ html: false, breaks: true, linkify: false }).disable('image')
 
-const math = (tex: string, displayMode: boolean) =>
+export const math = (tex: string, displayMode: boolean) =>
   katex.renderToString(tex.trim(), { displayMode, throwOnError: false, errorColor: 'var(--bad)', trust: false, strict: false, maxExpand: 200, maxSize: 20 })
 
 md.inline.ruler.before('escape', 'math', (state, silent) => {
