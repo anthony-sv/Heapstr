@@ -115,3 +115,7 @@ test('only whole statements can become a function', () => {
   for (const s of ['int main() {\n  «for (int i = 0; i < s.size(); i++) {\n    x++;\n  }»\n}', 'int main() {\n«  x++;\n  y++;\n»}', 'int main() { «f(x)»; }', 'int main() { if (a) { «x = 1;» } }', 'int main() { «vector<int> a(n);\n// all of them\nfor (auto& x : a) cin >> x;» }']) assert.ok(can(s), s)
   for (const s of ['int main() { x = «a + b»; }', 'int main() { «for (int i = 0; i < n; i++)» x++; }', 'int main() { x«++; y++;» }', 'int main() { « » }', '«int main() { }»', 'int main() { auto f = [&] { «x++;» }; }', 'template <class T> void f(T a) { «a++;» }', '«int» n;']) assert.ok(!can(s), s)
 })
+test('the list of a range-based loop is the variable from above', () => {
+  const code = 'int main() {\n  vector<int> a;\n  for (auto x : a) x;\n  for (const auto& [p, q] : a) p;\n  for (std::pair<int, int> y : a) y;\n  a[0];\n}'
+  assert.equal(placesOf(code, 'cpp', code.indexOf('a;'))!.places.length, 5); assert.equal(placesOf(code, 'cpp', code.indexOf('y :'))!.places.length, 2)
+})

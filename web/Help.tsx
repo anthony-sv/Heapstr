@@ -181,6 +181,7 @@ function EditorSettings() {
       <h4>C++</h4>
       <label className="help-check"><input type="checkbox" checked={p.docs} onChange={e => setEditorPrefs({ docs: e.target.checked })} /><span><b>Explain what I point at</b><small>What a function of the standard library does and costs, and with clangd also types, sizes and alignment.</small></span></label>
       <label className="help-check"><input type="checkbox" checked={p.errors} onChange={e => setEditorPrefs({ errors: e.target.checked })} /><span><b>Underline what won't compile</b><small>When you stop typing. Needs clangd, which comes with LLVM and with Visual Studio's Clang tools.</small></span></label>
+      <label className="help-check"><input type="checkbox" checked={p.copies} onChange={e => setEditorPrefs({ copies: e.target.checked })} /><span><b>Point out copies I may not want</b><small>A forgotten <code>&amp;</code>: a change that only reaches a copy, or a whole container copied for nothing. Add <code>// heapstr: copy</code> to a line to keep one.</small></span></label>
     </div>
   )
 }

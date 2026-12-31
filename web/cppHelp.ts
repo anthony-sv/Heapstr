@@ -13,6 +13,7 @@ import type { Hover, Name, Problem } from '../shared/hover.ts'
 import { formsOf, kindOf, knownAt, STL, varsIn } from '../shared/stl.ts'
 import type { Entry, Known, Member } from '../shared/stl.ts'
 import { api } from './api.ts'
+import { copyAt, copyCard, copyWarnings } from './copies.ts'
 import { cppStd } from './cppStd.ts'
 import { editorPrefs, onEditorPrefs } from './editorSettings.ts'
 import { math } from './markdown.ts'
@@ -84,27 +85,29 @@ function facts(h: Hover, known: boolean): HTMLElement | null {
 }
 
 const hovers = (sheet: boolean): Extension => hoverTooltip(async (view, pos): Promise<Tooltip | null> => {
-  if (!editorPrefs().docs) return null
-  const { state } = view, code = state.doc.toString(), line = state.doc.lineAt(pos), word = state.wordAt(pos)
-  if (!word && !wrongAt(state, pos)) return null
+  const { state } = view, copied = copyAt(state, pos)
+  if (!editorPrefs().docs) return copied && { pos: copied.from, end: copied.to, above: true, create: () => { const dom = el('div', 'cm-tip'); dom.append(copyCard(view, copied)); return { dom } } }
+  const code = state.doc.toString(), line = state.doc.lineAt(pos), word = state.wordAt(pos)
+  if (!word && !wrongAt(state, pos) && !copied) return null
   const known = knownAt(code, pos), wrong = wrongAt(state, pos)
   const asked = sheet && word ? api<{ hover: Hover | null }>('POST', 'clangd/hover', { code, line: line.number - 1, column: Math.min(pos, word.to - 1) - line.from }).then(r => r.hover, () => null) : null
   // The first answer can take a while. What is known already doesn't wait for it.
-  const h = known || wrong ? null : await asked
+  const h = known || wrong || copied ? null : await asked
   const own = h && facts(h, false)
-  if (!known && !own && !wrong) return null
+  if (!known && !own && !wrong && !copied) return null
   // auto that turns out to be a stack gets the card of a stack.
   const behind = own && /^auto$/.test(h!.name) && !/::\w+$/.test(h!.type ?? '') ? STL.find(e => e.kind && e.name === /^(?:const )?(\w+)/.exec(h!.type ?? '')?.[1]) : undefined
   return {
-    pos: known?.from ?? word?.from ?? pos, end: known?.to ?? word?.to ?? pos, above: true,
+    pos: known?.from ?? word?.from ?? pos, end: (copied && !known ? copied.to : null) ?? known?.to ?? word?.to ?? pos, above: true,
     create: () => {
       const dom = el('div', 'cm-tip')
       if (wrong) dom.append(el('p', 'tip-wrong', wrong.message))
+      if (copied) dom.append(copyCard(view, copied))
       if (own && !behind) dom.append(own)
       if (behind) { const { doc: _, ...type } = h!; dom.append(facts(type, false)!) }
       if (behind) dom.append(about({ entry: behind }, sheet))
       if (known) dom.append(about(known, sheet))
-      if (known || wrong) void asked?.then(x => { const more = x && dom.isConnected && facts(x, !!known); if (more) { dom.querySelector('.tip-doc')?.before(more) ?? dom.append(more); view.requestMeasure() } })
+      if (known || wrong || copied) void asked?.then(x => { const more = x && dom.isConnected && facts(x, !!known); if (more) { dom.querySelector('.tip-doc')?.before(more) ?? dom.append(more); view.requestMeasure() } })
       return { dom }
     },
   }
@@ -227,7 +230,7 @@ const checks = ViewPlugin.fromClass(class {
 export const cppHelp = (live: boolean, readOnly: boolean): Extension => [
   hovers(live),
   ...(readOnly ? [] : [cppLanguage.data.of({ autocomplete: complete })]),
-  ...(live && !readOnly ? [wrong, checks] : []),
+  ...(live && !readOnly ? [wrong, checks, copyWarnings] : []),
 ]
 /** Tab takes the suggestion too, after your own Tab words had their turn. */
 export const tabSuggestion = { key: 'Tab', run: acceptCompletion }

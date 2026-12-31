@@ -101,7 +101,7 @@ function cppDefs(code: string): Def[] {
       if (!d || !DECLARES.test(d.name)) return
       const lambda = up(n, /^(LambdaExpression|ParameterList)$/)
       if (n.name === 'TypeIdentifier' && d.name !== 'TypeDefinition') return
-      if (d.name === 'ForRangeLoop' || d.name === 'ConditionClause') { const colon = kid(d, ':'); if (at.name === n.name && d.name === 'ConditionClause') return; if (colon && at.from > colon.from) return }
+      if (d.name === 'ForRangeLoop' || d.name === 'ConditionClause') { const colon = kid(d, ':'); if (at.name === n.name && d.name === 'ConditionClause') return; if (colon ? at.from > colon.from : d.name === 'ForRangeLoop' && src.slice(d.from, at.from).replace(/::/g, '').includes(':')) return }
       // The first thing in a declaration is its type, unless something was in front of it.
       const front = kids(d).filter(c => !/^(const|static|\(|for|typedef|TypeQualifier|StorageClassSpecifier|virtual|inline)$/.test(c.name))
       if (n.name !== 'ScopedIdentifier' && at === n && front[0]?.from === n.from) return

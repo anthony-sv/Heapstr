@@ -66,6 +66,8 @@ In C++, **STL** above the code opens a sheet of the standard library as contests
 
 **Point at a name** to read the same thing right there. With clangd you also see the library's own notes or the comment above your function, with its parameters and what it returns, and types, what is behind `auto`, and the size, alignment and offsets of your structs. Names are suggested as you type, and after `s.` everything that `s` has: with clangd that also works for your own structs, `v[0].` and `auto`. What won't compile is underlined when you stop typing. Each of these can be turned off in **Settings**.
 
+**A forgotten `&`** gets a dashed line. In `auto st = c == 'b' ? l : U; st.pop();` only a copy changes, and a function that takes a `string` or a `vector<vector<int>>` by value copies all of it on every call. Point at the line to turn it into a reference, or to keep the copy with `// heapstr: copy`. Copies that you change and then use, or that keep an old value, are left alone. This works without clangd.
+
 clangd comes with LLVM and with Visual Studio's Clang tools. Heapstr gives it the headers of the GCC that compiles your code; for GCC in WSL it copies them once, about 11 MB, to your temporary folder. It stops after ten minutes without use. Errors come from Clang, so now and then it may disagree with GCC, and GCC decides when you run.
 
 ## A library

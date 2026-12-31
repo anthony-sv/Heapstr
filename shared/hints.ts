@@ -105,6 +105,8 @@ export function readHints(code: string): Hints {
   }
   for (const m of code.matchAll(COMMENT)) for (const said of m[1]!.split(';').map(s => s.trim()).filter(Boolean)) {
     const words = said.split(/[\s,]+/).filter(Boolean)
+    // This one is for the editor: a copy that is wanted.
+    if (/^copy$/i.test(said)) continue
     if (/^(skip|over|end|end skip)$/i.test(said)) {
       const line = code.slice(0, m.index).split('\n').length, python = m[0].startsWith('#')
       if (/^end/i.test(said)) {

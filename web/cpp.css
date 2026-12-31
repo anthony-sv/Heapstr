@@ -24,6 +24,10 @@
 .tip-doc .link { margin-top: 8px; padding: 0; }
 .tip-wrong { margin: 0; color: var(--bad); }
 .cm-wrong { text-decoration: underline wavy var(--bad); text-decoration-skip-ink: none; text-underline-offset: 3px; }
+.cm-copied { text-decoration: underline dashed var(--amber); text-decoration-skip-ink: none; text-underline-offset: 4px; }
+.tip-copy p { margin: 0; }
+.tip-copy p code { padding: 0 3px; border-radius: 4px; background: var(--board); }
+.tip-copy .row { flex-wrap: wrap; gap: 8px; margin-top: 9px; }
 .cm-tooltip.cm-completionInfo { width: 380px; max-width: 380px; padding: 10px 13px; font: 13.5px/1.5 var(--ui); border-radius: 8px; }
 .cm-tooltip-autocomplete .cm-completionDetail { margin-left: 1.4em; font-style: normal; color: var(--muted); }
 .cm-tooltip-autocomplete li[aria-selected] .cm-completionDetail { color: inherit; opacity: .8; }

@@ -5,7 +5,7 @@ struct HLD {
     vector<vector<int>> g;
     vector<int> par, size, dep, head, at;
     int timer = 0;
-    HLD(vector<vector<int>> tree, int root = 0) : g(tree), par(g.size(), -1), size(g.size(), 1), dep(g.size()), head(g.size(), root), at(g.size()) {
+    HLD(const vector<vector<int>>& tree, int root = 0) : g(tree), par(g.size(), -1), size(g.size(), 1), dep(g.size()), head(g.size(), root), at(g.size()) {
         measure(root), place(root);
     }
     void measure(int u) {

@@ -83,17 +83,28 @@ const STATEMENT = /Statement$|^(?:LocalVariable)?Declaration$|^ForRangeLoop$/
 /** Asking twice gives two answers. */
 const FRESH = /\b(?:input|rand\w*|rng|next\w*|[rR]ead\w*|getchar|getline|pop\w*|poll|now|Dequeue|Pop|Next\w*|random\w*|choice|shuffle|time)\s*\(/
 /** What only looks. Any other method may change what it is called on. */
-const LOOKS = /^(?:size|length|empty|begin|end|rbegin|rend|cbegin|cend|front|back|top|find\w*|count\w*|at|substr\w*|contains\w*|lower_bound|upper_bound|equal_range|starts_with|ends_with|rfind|compare|c_str|test|any|none|all|to_\w+|first|last|get\w*|charAt|isEmpty|indexOf|lastIndexOf|peek\w*|index|startswith|endswith|items|keys|values|join|split|strip|lower|upper|Contains\w*|IndexOf|Substring|ToString|toString|Peek|Max|Min|Sum|Any|All|order_of_key|find_by_order)$/
+export const LOOKS = /^(?:size|length|empty|begin|end|rbegin|rend|cbegin|cend|front|back|top|find\w*|count\w*|at|substr\w*|contains\w*|lower_bound|upper_bound|equal_range|starts_with|ends_with|rfind|compare|c_str|test|any|none|all|to_\w+|first|last|get\w*|charAt|isEmpty|indexOf|lastIndexOf|peek\w*|index|startswith|endswith|items|keys|values|join|split|strip|lower|upper|Contains\w*|IndexOf|Substring|ToString|toString|Peek|Max|Min|Sum|Any|All|order_of_key|find_by_order)$/
 /** Library functions that change what they are given. */
-const CHANGES = /^(?:(?:stable_|partial_)?sort|reverse|rotate|swap|swap_ranges|iter_swap|iota|fill\w*|generate\w*|copy\w*|move\w*|nth_element|next_permutation|prev_permutation|shuffle|unique|remove\w*|replace\w*|transform|partial_sum|inclusive_scan|exclusive_scan|adjacent_difference|exchange|getline|scanf|memset|memcpy|\w+_heap|merge|inplace_merge|partition|erase\w*|heappush|heappop|heapify|Sort|Reverse|Fill)$/
+export const CHANGES = /^(?:(?:stable_|partial_)?sort|reverse|rotate|swap|swap_ranges|iter_swap|iota|fill\w*|generate\w*|copy\w*|move\w*|nth_element|next_permutation|prev_permutation|shuffle|unique|remove\w*|replace\w*|transform|partial_sum|inclusive_scan|exclusive_scan|adjacent_difference|exchange|getline|scanf|memset|memcpy|\w+_heap|merge|inplace_merge|partition|erase\w*|heappush|heappop|heapify|Sort|Reverse|Fill)$/
 
 const bracketEnd = (s: string, open: number) => { let d = 0; for (let i = open; i < s.length; i++) { if ('([{'.includes(s[i]!)) d++; else if (')]}'.includes(s[i]!) && --d === 0) return i } return s.length }
 /** Of these only the size matters, which stays when an element changes or they are sorted. */
 const sized = (expr: string, names: Iterable<string>) => new Set([...names].filter(w => !new RegExp(`(?<![\\w.])${w}(?!\\w)`).test(expr.replace(new RegExp(`(?<![\\w.])${w}\\s*\\.\\s*(?:size|length|empty|isEmpty|Length|Count)(?!\\w)|\\b(?:ssize|size|len)\\s*\\(\\s*${w}\\s*\\)`, 'g'), ' '))))
 /** Library functions that give the whole thing another value, and so maybe another size. */
 const RESIZES = /^(?:swap|exchange|getline|move|erase\w*|heappush|heappop)$/
+/** At the commas that aren't inside brackets. */
+const split = (s: string) => { const out = ['']; let d = 0; for (const c of s) { if ('<([{'.includes(c)) d++; else if ('>)]}'.includes(c)) d--; if (c === ',' && !d) out.push(''); else out[out.length - 1] += c } return out }
+/** Whether a C++ function takes one of these by a reference that it can change. */
+function takes(params: string, args: string, given: string[]): boolean {
+  const all = params.replace(/const\s+[^,()]*&/g, '')
+  if (!all.includes('&')) return false
+  const open = params.indexOf('('), list = open < 0 ? [] : split(params.slice(open + 1, bracketEnd(params, open))), put = split(args)
+  // Without the same number on both sides it can't tell which is which.
+  if (/[<>]\s*[\w(]/.test(args) || list.length < put.length || /\.\.\./.test(params)) return true
+  return put.some((a, i) => given.some(w => new RegExp(`(?<![\\w.])${w}(?!\\w)`).test(a)) && /&/.test(list[i]!) && !/\bconst\b/.test(list[i]!))
+}
 /** Whether a stretch of code may change one of the names. When it can't tell, it says yes. */
-function changes(code: string, lang: Lang, from: number, to: number, names: Iterable<string>, size: Set<string>, assigning = true, seen = new Set<number>()): boolean {
+export function changes(code: string, lang: Lang, from: number, to: number, names: Iterable<string>, size: Set<string>, assigning = true, seen = new Set<number>()): boolean {
   const all = plainOf(code, lang), src = all.slice(from, to), list = [...names]
   for (const w of list) {
     const only = size.has(w), name = `(?<![\\w.]|->)${w}(?!\\w)`, chain = `(?:\\s*(?:\\[(?:[^\\[\\]]|\\[[^\\[\\]]*\\])*\\]|(?:\\.|->)\\s*\\w+(?!\\s*\\(|\\w)))*`
@@ -115,11 +126,12 @@ function changes(code: string, lang: Lang, from: number, to: number, names: Iter
     const at = from + m.index + m[0].lastIndexOf(m[1]!), open = from + m.index + m[0].length - 1, args = all.slice(open + 1, bracketEnd(all, open))
     const given = list.filter(w => new RegExp(`(?<![\\w.])${w}(?!\\w)${lang === 'cpp' && !size.has(w) ? '' : '\\s*(?=[,]|$)'}`).test(args)), own = meaningAt(code, lang, at)
     if (own < 0) { if (given.some(w => (size.has(w) ? RESIZES : CHANGES).test(m[1]!))) return true; continue }
-    if (own === at || seen.has(own)) continue
-    seen.add(own)
+    if (own === at) continue
     // One of yours: what it takes by reference, and what it does to variables that aren't its own.
     const brace = lang === 'python' ? -1 : all.indexOf('{', own), params = all.slice(own, brace < 0 ? all.indexOf('\n', own) : brace).replace(/\[&\]|\[=\]/, '')
-    if (given.length && (lang === 'cpp' ? /&/.test(params.replace(/const\s+[^,()]*&/g, '')) : true)) return true
+    if (given.length && (lang === 'cpp' ? takes(params, args, given) : true)) return true
+    if (seen.has(own)) continue
+    seen.add(own)
     const stop = lang === 'python' ? own + (/\n(?=\S)/.exec(all.slice(own))?.index ?? all.length) : brace < 0 ? own : bracketEnd(all, brace)
     if (changes(code, lang, brace < 0 ? all.indexOf('\n', own) : brace, stop, list, size, true, seen)) return true
   }

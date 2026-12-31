@@ -5,6 +5,7 @@ import { extractVariable, notLines, trimmed } from '../shared/extract.ts'
 import { keyOf } from '../shared/keys.ts'
 import type { CommandId } from '../shared/keys.ts'
 import type { Lang } from '../shared/types.ts'
+import { copyAt, keepCopy, makeReference } from './copies.ts'
 import { runCommand, say } from './editorCommands.ts'
 import { editorKeys } from './editorKeys.ts'
 import { PATHS } from './icons.tsx'
@@ -37,8 +38,10 @@ function items(view: EditorView, lang: Lang): Item[] {
   const { from, to } = trimmed(code, main.from, main.to), d = !some || /^\w+$/.test(code.slice(from, to)) ? definitionAt(code, lang, from) : null
   const word = !d ? 'Click on a name first' : d.target ? undefined : `${d.word} isn't defined in this file`
   const pulled = some ? extractVariable(code, lang, from, to) : { error: 'Select an expression first' }
+  const copied = write ? copyAt(state, main.head) : null
   return [
-    cmd('definition', 'Go to definition', 'arrow', { off: word ?? (d?.here ? 'This is the definition' : undefined) }),
+    ...(copied ? [...(copied.copy.fix ? [{ label: copied.copy.fix.label, icon: 'check', run: () => makeReference(view, copied) } satisfies Item] : []), { label: 'Keep the copy', icon: 'copy', run: () => keepCopy(view, copied) } satisfies Item] : []),
+    cmd('definition', 'Go to definition', 'arrow', { apart: !!copied, off: word ?? (d?.here ? 'This is the definition' : undefined) }),
     ...(write ? [
       cmd('rename', 'Rename', 'text', { off: word }),
       cmd('extractVariable', 'Extract to a variable', 'braces', { apart: true, off: 'error' in pulled ? pulled.error : undefined }),
