@@ -675,7 +675,7 @@ function Workspace({ id, tools, problems, notify, remove, converted }: OpenProps
               <button className="tab" title="Open this problem's folder in VS Code" onClick={() => void openInVSCode()}>VS Code</button>
               <select aria-label="Language" value={p.toolchain[slot] || p.toolchain.solution} onChange={e => setTool(e.target.value)}>{tools.map(t => <option key={t.id} value={t.id}>{t.label}</option>)}</select>
             </div>
-            <Editor key={`${slot}:${lang}:${rev}`} lang={lang} initial={text} onChange={setCode} onRun={() => void run()} jump={jump?.slot === slot ? jump : null} put={put?.slot === slot ? put : null} picked={picked} caret={caret} held={editor} />
+            <Editor key={`${slot}:${lang}:${rev}`} lang={lang} initial={text} onChange={setCode} onRun={() => void run()} lively jump={jump?.slot === slot ? jump : null} put={put?.slot === slot ? put : null} picked={picked} caret={caret} held={editor} />
           </section>
           <section className="bottom" aria-label="Statement and tests">
             <Divider label="Resize code and statement" share={share} normal={SHARE} box={right} resize={resize} />

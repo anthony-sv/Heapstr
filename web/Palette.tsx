@@ -3,18 +3,23 @@ import { CALC_HELP } from '../shared/calc.ts'
 import { quick } from '../shared/calculator.ts'
 import { Icon } from './icons.tsx'
 import type { IconName } from './icons.tsx'
-import { setTheme } from './theme.ts'
+import { look, setLook } from './look.ts'
+import { hiddenTheme, setTheme, shownThemes, unlock } from './theme.ts'
 import { openHelp } from './Help.tsx'
 import { LAB, STATS } from './common.ts'
 import type { Meta } from '../shared/types.ts'
 
 /** Actions with the same group are listed together under its name, which counts when searching too. */
-export type Action = { group: string; label: string; icon: IconName; hint?: string; run: () => void }
+export type Action = { group: string; label: string; icon: IconName; hint?: string; /** more words to find it by */ also?: string; run: () => void }
 
-const THEMES: Action[] = [
+const THEMES = (q: string): Action[] => [
+  ...[hiddenTheme(q)].flatMap(t => (t ? [{ group: 'Theme', label: `${q.trim()}? ${t.say}`, icon: 'palette', run: () => unlock(t) } satisfies Action] : [])),
   { group: 'Theme', label: 'Light', icon: 'sun', run: () => setTheme('light') },
   { group: 'Theme', label: 'Dark', icon: 'moon', run: () => setTheme('dark') },
   { group: 'Theme', label: 'Same as the system', icon: 'screen', run: () => setTheme('system') },
+  ...shownThemes().map((t): Action => ({ group: 'Theme', label: t.name, icon: 'palette', also: `${t.group} ${t.also ?? ''}`, run: () => setTheme(t.id) })),
+  { group: 'Fun', label: look().power ? 'Turn Power Mode off' : 'Turn Power Mode on', icon: 'bolt', run: () => setLook({ power: !look().power }) },
+  { group: 'Help', label: 'Appearance', icon: 'palette', run: () => openHelp('look') },
   { group: 'Help', label: 'Keyboard shortcuts', icon: 'keyboard', hint: '?', run: () => openHelp('keys') },
   { group: 'Help', label: 'Settings', icon: 'sliders', run: () => openHelp('settings') },
   { group: 'Help', label: 'What step-through draws', icon: 'braces', run: () => openHelp('drawn') },
@@ -43,7 +48,7 @@ export function search(actions: Action[], q: string): { name: string; items: Act
   const words = q.toLowerCase().split(/\s+/).filter(Boolean)
   const groups = new Map<string, { a: Action; r: number }[]>()
   for (const a of actions) {
-    const text = `${a.group} ${a.label} ${ALSO[a.group] ?? ''}`.toLowerCase()
+    const text = `${a.group} ${a.label} ${ALSO[a.group] ?? ''} ${a.also ?? ''}`.toLowerCase()
     if (words.every(w => text.includes(w))) groups.set(a.group, [...groups.get(a.group) ?? [], { a, r: rank(a, words) }])
   }
   const most = words.length ? MANY : FEW
@@ -62,7 +67,7 @@ export function Palette({ actions, onClose }: { actions: Action[]; onClose: () =
   const [copied, setCopied] = useState(false)
   useEffect(() => { const d = dialog.current!; d.showModal(); return () => d.close() }, [])
   const result = useMemo(() => quick(q), [q])
-  const groups = search([...actions, ...THEMES], q)
+  const groups = search([...actions, ...THEMES(q)], q)
   const found = groups.flatMap(g => g.items)
   const copy = () => { if (result) void navigator.clipboard.writeText(result.value).then(() => setCopied(true)) }
   const pick = (a?: Action) => { if (a) { onClose(); a.run() } }

@@ -10,14 +10,13 @@ import { useEditorKeys } from './editorKeys.ts'
 import { EditorHotkeys, findCommands, TabWords } from './KeySettings.tsx'
 import type { CompileSettings, Lang, Toolchain } from '../shared/types.ts'
 import { setEditorPrefs, SIZES, useEditorPrefs } from './editorSettings.ts'
-import { setTheme, onTheme } from './theme.ts'
-import type { Choice } from './theme.ts'
+import { Appearance } from './Appearance.tsx'
 
 const OPEN = 'heapstr-help'
 /** Opens the help from anywhere, such as the commands. */
 export const openHelp = (tab: Tab = 'keys', code?: string) => window.dispatchEvent(new CustomEvent(OPEN, { detail: { tab, code } }))
 
-type Tab = 'keys' | 'settings' | 'drawn' | 'format'
+type Tab = 'keys' | 'look' | 'settings' | 'drawn' | 'format'
 type Opened = { tab: Tab; /** the code being stepped through, for what its hints say */ code?: string }
 const MAC = /Mac|iPhone|iPad/.test(navigator.platform)
 const MOD = MAC ? '⌘' : 'Ctrl', ALT = MAC ? '⌥' : 'Alt'
@@ -210,15 +209,11 @@ function StartingCode() {
   )
 }
 
-const savedTheme = (): Choice => { const v = localStorage.getItem('theme'); return v === 'light' || v === 'dark' ? v : 'system' }
-const THEME_NAMES: [Choice, string][] = [['light', 'Light'], ['dark', 'Dark'], ['system', 'Same as the system']]
-
 function Panel({ first, code, onClose }: { first: Tab; code?: string; onClose: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null)
   const [tab, setTab] = useState(first)
   const [q, setQ] = useState('')
   const hot = useEditorKeys()
-  const theme = useSyncExternalStore(onTheme, savedTheme)
   const [tools, setTools] = useState<Toolchain[] | null | 'failed'>(null)
   useEffect(() => { if (tab === 'settings' && !tools) api<Toolchain[]>('GET', 'toolchains').then(setTools, () => setTools('failed')) }, [tab])
   useEffect(() => { const d = dialog.current!; d.showModal(); d.querySelector<HTMLInputElement>('.help-find')?.focus(); return () => d.close() }, [])
@@ -231,14 +226,15 @@ function Panel({ first, code, onClose }: { first: Tab; code?: string; onClose: (
       <header className="help-head">
         <div className="help-tabs" role="tablist">
           <Glide on="button.on" line />
-          <button role="tab" aria-selected={tab === 'keys'} className={tab === 'keys' ? 'on' : ''} onClick={() => setTab('keys')}><Icon name="keyboard" size={16} />Keyboard shortcuts</button>
-          <button role="tab" aria-selected={tab === 'drawn'} className={tab === 'drawn' ? 'on' : ''} onClick={() => setTab('drawn')}><Icon name="braces" size={16} />What step-through draws</button>
+          <button role="tab" aria-selected={tab === 'keys'} className={tab === 'keys' ? 'on' : ''} onClick={() => setTab('keys')}><Icon name="keyboard" size={16} />Shortcuts</button>
+          <button role="tab" aria-selected={tab === 'drawn'} className={tab === 'drawn' ? 'on' : ''} onClick={() => setTab('drawn')}><Icon name="braces" size={16} />Step-through</button>
           <button role="tab" aria-selected={tab === 'format'} className={tab === 'format' ? 'on' : ''} onClick={() => setTab('format')}><Icon name="rows" size={16} />Input format</button>
+          <button role="tab" aria-selected={tab === 'look'} className={tab === 'look' ? 'on' : ''} onClick={() => setTab('look')}><Icon name="palette" size={16} />Appearance</button>
           <button role="tab" aria-selected={tab === 'settings'} className={tab === 'settings' ? 'on' : ''} onClick={() => setTab('settings')}><Icon name="sliders" size={16} />Settings</button>
         </div>
         <button className="help-close" aria-label="Close" title="Close (Esc)" onClick={onClose}>×</button>
       </header>
-      {tab === 'drawn' ? <div className="help-body"><DrawnHelp code={code} /></div> : tab === 'format' ? <div className="help-body"><FormatHelp /></div> : tab === 'keys' ? (
+      {tab === 'look' ? <Appearance /> : tab === 'drawn' ? <div className="help-body"><DrawnHelp code={code} /></div> : tab === 'format' ? <div className="help-body"><FormatHelp /></div> : tab === 'keys' ? (
         <div className="help-body">
           <input className="help-find" value={q} onChange={e => setQ(e.target.value)} placeholder="Find a shortcut, such as undo or zoom" aria-label="Find a shortcut" spellCheck={false} />
           <EditorHotkeys words={words} />
@@ -254,12 +250,6 @@ function Panel({ first, code, onClose }: { first: Tab; code?: string; onClose: (
         </div>
       ) : (
         <div className="help-body">
-          <div className="help-setting">
-            <span>Theme</span>
-            <div className="help-choice" role="radiogroup" aria-label="Theme">
-              {THEME_NAMES.map(([c, name]) => <button key={c} role="radio" aria-checked={theme === c} className={theme === c ? 'on' : ''} onClick={() => setTheme(c)}>{name}</button>)}
-            </div>
-          </div>
           <div className="help-setting top">
             <span>Languages</span>
             <div className="help-langs">

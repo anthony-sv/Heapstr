@@ -1,0 +1,13 @@
+// Code fonts to choose from. The browser only loads the one in use, from Heapstr itself.
+import '@fontsource/fira-code/latin-400.css'
+import '@fontsource/fira-code/latin-700.css'
+import '@fontsource/cascadia-code/latin-400.css'
+import '@fontsource/cascadia-code/latin-700.css'
+import '@fontsource/ibm-plex-mono/latin-400.css'
+import '@fontsource/ibm-plex-mono/latin-700.css'
+import '@fontsource/source-code-pro/latin-400.css'
+import '@fontsource/source-code-pro/latin-700.css'
+import '@fontsource/comic-neue/latin-400.css'
+import '@fontsource/comic-neue/latin-700.css'
+import '@fontsource/vt323/latin-400.css'
+import '@fontsource/press-start-2p/latin-400.css'

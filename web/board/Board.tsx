@@ -31,7 +31,7 @@ import { droppedAddress, fetchPicture, isPicture, pictureAddress, startSize, upl
 import type { IconName } from '../icons.tsx'
 import { canPickPixel, ColorPicker, pickPixel } from '../ColorPicker.tsx'
 import { renderLabel } from '../markdown.ts'
-import { markColor as markPaint, penColor, PENS, recentColors, usedColor } from '../theme.ts'
+import { markColor as markPaint, penColor, PENS, recentColors, usedColor, useTheme } from '../theme.ts'
 
 export type BoardHandle = {
   /** draws a test; `keep` leaves the test already there in place, as your own, and draws this one beside it */
@@ -87,6 +87,7 @@ function getComputedHex(preset: string): string {
 }
 
 const Ink = memo(function Ink({ s, selected, live, onDown }: { s: StrokeObj; selected: boolean; /** still being drawn */ live: boolean; onDown: (e: RPointer, s: InkObj) => void }) {
+  useTheme()
   const d = useMemo(() => strokePath(s.points, !live, s.hl), [s.points, s.hl, live])
   const b = box(s), pad = MARK + 6
   const area = { x: b.x - s.x - pad, y: b.y - s.y - pad, width: b.w + pad * 2, height: b.h + pad * 2 }
@@ -127,6 +128,7 @@ function LabelEditor({ o, done }: { o: ArrowObj | ShapeObj; done: (text: string)
 }
 
 const Arrow = memo(function Arrow({ o, selected, typing, onDown, born }: { o: ArrowObj; selected: boolean; /** its text is being edited */ typing: boolean; onDown: (e: RPointer, s: InkObj) => void; /** just added: a solid line draws itself from its start */ born?: boolean }) {
+  useTheme()
   const c = useMemo(() => curveOf(o), [o])
   const draws = born && !o.line
   return (
@@ -140,6 +142,7 @@ const Arrow = memo(function Arrow({ o, selected, typing, onDown, born }: { o: Ar
 })
 
 const Figure = memo(function Figure({ o, selected, typing, onDown }: { o: ShapeObj; selected: boolean; typing: boolean; onDown: (e: RPointer, s: InkObj) => void }) {
+  useTheme()
   const d = useMemo(() => outline(o), [o]), t = textArea(o)
   return (
     <g data-id={o.id} transform={`translate(${o.x} ${o.y})`} className={`figure${o.fill ? ' filled' : ''}${selected ? ' sel' : ''}${o.locked ? ' locked' : ''}`} style={{ '--c': penColor(o.color) } as React.CSSProperties} onPointerDown={e => onDown(e, o)}>
@@ -193,6 +196,7 @@ export const Board = forwardRef<BoardHandle, { tools: Toolchain[] | null; initia
   function Board({ tools, initial, onSave, onMakeTest, canMakeTest, fitFirst, fitMax = 1.1, onError = console.warn }, handle) {
     const [data, setData] = useState<BoardData>(() => (initial && Array.isArray(initial.objs) ? initial : emptyBoard()))
     const [tool, setTool] = useState<Tool>('select')
+    useTheme()
     const [color, setColorRaw] = useState(() => parseHex(localStorage.getItem('pen') ?? '') ?? PENS[0]!)
     // The highlighter keeps a colour of its own: the pen's is usually too dark or too pale for it.
     const [markColor, setMarkColor] = useState(() => parseHex(localStorage.getItem('mark') ?? '') ?? PENS[2]!)

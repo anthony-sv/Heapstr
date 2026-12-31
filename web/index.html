@@ -6,7 +6,7 @@
     <meta name="color-scheme" content="light dark" />
     <!-- Heapstr has its own light and dark themes, so recolouring extensions should leave it alone. -->
     <meta name="darkreader-lock" />
-    <script>try { const t = localStorage.getItem('theme'); if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t } catch {}</script>
+    <script>try { const t = localStorage.getItem('theme'); const r = document.documentElement; if (t === 'light' || t === 'dark') r.dataset.theme = t; else if (t) { const p = JSON.parse(localStorage.getItem('theme-paint')); r.dataset.theme = p.light ? 'light' : 'dark'; if (location.hash.length > 1) r.style.cssText = p.css } } catch {}</script>
     <link rel="icon" href="/logo.svg" type="image/svg+xml" />
     <title>Heapstr</title>
   </head>

@@ -59,4 +59,4 @@
 .calc-tools h3 { margin: 8px 0 5px; font-size: 12.5px; font-weight: 600; color: var(--muted); }
 .calc-tools section > div { display: flex; flex-wrap: wrap; gap: 5px; }
 .calc-tools button { min-height: 28px; padding: 0 9px; font-size: 13px; }
-.calc-tools button[aria-pressed=true] { background: var(--accent-deep); border-color: var(--accent-deep); color: #fff; }
+.calc-tools button[aria-pressed=true] { background: var(--accent-deep); border-color: var(--accent-deep); color: var(--on-accent); }

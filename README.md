@@ -62,6 +62,12 @@ Save your own next to them, or use **Add my folder** to list the code files you 
 
 New solutions start from your own starting code if you set one in **Settings**, or pick a whole program in the library and press **Use as my starting code**. C++ is compiled with `-O2` and, unless you turn it off, `LOCAL` defined, so `#ifdef LOCAL` debug output works; it goes to the error output and doesn't affect the verdict. They are ordinary files in [`library/`](library) and `workspace/_library/`, so they can be used without Heapstr too.
 
+![Four themes side by side: Tokyo Night, Synthwave, Turbo and a light one, with sparks and a count of 65 keys in a row while typing](docs/themes.webp)
+
+**Appearance**, next to **Settings**, has 27 themes for the whole app, from One Dark and Catppuccin to Turbo C++ and Game Boy. Text stays readable in all of them, and Ctrl+K changes the theme by name. A few are hidden; search Ctrl+K for a certain rival language. Matrix, New Year, Halloween, Valentine and Christmas have backgrounds that move as you type. You can also choose the code font and the shape of the cursor.
+
+**Power Mode** adds sparks, fireworks, flames or flying letters as you type, with a count of keys in a row, and a shake and key sounds if you want them. It is off until you turn it on. When your system asks for less movement, particles and shaking stay off and backgrounds stand still.
+
 ## Just a whiteboard
 
 A board doesn't need a problem. Use one to work out an idea or explain it to someone. Arrows hold on to nodes, cells and figures, and follow them when you move things. Notes and labels take Markdown and LaTeX, and code blocks run where they stand.
@@ -124,11 +130,11 @@ Heapstr has no account and sends nothing anywhere. It only goes online to fetch 
 
 ## Shortcuts
 
-The **?** button at the bottom left lists them all, lets you change those of the code editor, and holds the settings: the theme, and which compilers Heapstr found.
+The **?** button at the bottom left lists them all, lets you change those of the code editor, and holds the settings, the themes, and which compilers Heapstr found.
 
 | Anywhere | |
 | --- | --- |
-| Ctrl+K | Commands, light and dark mode, and quick answers: `2^31 - 1`, `inv 3 998244353`, `C 50 25`, `factor 360360` |
+| Ctrl+K | Commands, themes, and quick answers: `2^31 - 1`, `inv 3 998244353`, `C 50 25`, `factor 360360` |
 | ? | All the shortcuts |
 
 | CP Lab | |
@@ -203,4 +209,4 @@ Each problem is a folder in `workspace/problems/` containing ordinary files such
 
 ## License
 
-[MIT](LICENSE)
+[MIT](LICENSE). The fonts that come with it are under the [SIL Open Font License](https://openfontlicense.org).

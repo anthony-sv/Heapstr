@@ -12,6 +12,7 @@
   --faint: light-dark(#5f6b8c, #7a87b0);
   --accent: light-dark(#1463c8, #5eb0ff);
   --accent-deep: light-dark(#3450f0, #3d5bff);
+  --on-accent: #fff;
   --accent-hover: light-dark(#2139c9, #5270ff);
   --amber: light-dark(#955600, #ffb547);
   --amber-fill: light-dark(#ffc04f, #ffb547);
@@ -53,6 +54,9 @@
   --code-number: light-dark(#9a4900, #ffc27a);
   --code-comment: light-dark(#5f6b89, #7f8bad);
   --code-function: light-dark(#7430c2, #d6bcff);
+  --code-name: var(--text);
+  --code-symbol: var(--text);
+  --code-meta: var(--code-comment);
   --code-select: light-dark(rgb(52 80 240 / 20%), rgb(94 140 255 / 28%));
   --code-line: light-dark(rgb(52 80 240 / 5%), rgb(130 160 255 / 5%));
   --pen-0: light-dark(#19203c, #e8ecf8);
@@ -60,6 +64,10 @@
   --pen-2: light-dark(#c97a00, #ffb547);
   --pen-3: light-dark(#0d8a55, #4fd69c);
   --pen-4: light-dark(#cf3045, #ff7a86);
+  --glass: light-dark(rgb(246 249 255 / 46%), rgb(34 46 96 / 40%));
+  --glass-solid: light-dark(rgb(248 250 255 / 86%), rgb(22 31 68 / 86%));
+  --folder: light-dark(rgb(226 234 255 / 75%), rgb(78 100 190 / 30%));
+  --code-font: var(--mono);
   --ui: 'Figtree Variable', system-ui, sans-serif;
   --mono: 'JetBrains Mono Variable', ui-monospace, monospace;
 }
@@ -75,7 +83,7 @@ button {
 }
 button:hover:not(:disabled) { border-color: var(--line-strong); }
 button:disabled { opacity: .5; cursor: default; }
-button.primary { background: var(--accent-deep); border-color: var(--accent-deep); color: #fff; font-weight: 600; }
+button.primary { background: var(--accent-deep); border-color: var(--accent-deep); color: var(--on-accent); font-weight: 600; }
 button.primary:hover:not(:disabled) { background: var(--accent-hover); }
 button.link { padding: 0; border: 0; background: none; color: var(--accent); }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
@@ -546,7 +554,7 @@ textarea.note { font-family: var(--ui); background: none; border: 1px dashed var
 .glass-filter { position: absolute; }
 .glass-pane {
   position: absolute; inset: 0; border-radius: inherit;
-  background: light-dark(rgb(246 249 255 / 46%), rgb(34 46 96 / 40%));
+  background: var(--glass);
   -webkit-backdrop-filter: blur(14px) saturate(170%); backdrop-filter: blur(14px) saturate(170%);
   box-shadow: inset 0 1px 1px light-dark(#fff, rgb(255 255 255 / 34%)), inset 0 -1px 1px light-dark(rgb(255 255 255 / 70%), rgb(255 255 255 / 12%)),
     inset 0 0 0 1px light-dark(rgb(120 142 200 / 34%), rgb(190 206 255 / 17%)), 0 10px 34px var(--shadow);
@@ -566,7 +574,7 @@ textarea.note { font-family: var(--ui); background: none; border: 1px dashed var
 }
 .orb:hover:not(:disabled) .orb-face { background: light-dark(#fff, rgb(255 255 255 / 17%)); }
 .orb.tint .orb-face { color: var(--accent); }
-.orb.on .orb-face, .orb.on:hover .orb-face { background: var(--accent-deep); color: #fff; box-shadow: inset 0 1px 1px rgb(255 255 255 / 45%); }
+.orb.on .orb-face, .orb.on:hover .orb-face { background: var(--accent-deep); color: var(--on-accent); box-shadow: inset 0 1px 1px rgb(255 255 255 / 45%); }
 .orb:disabled { opacity: 1; }
 .orb:disabled .orb-face { color: var(--muted); opacity: .45; }
 .orb-tip { position: absolute; left: 50%; bottom: calc(100% + 24px); transform: translateX(-50%); display: none; align-items: center; gap: 7px; padding: 4px 10px; border-radius: 8px; background: var(--text); color: var(--ink); font-size: 13px; font-weight: 600; pointer-events: none; }
@@ -592,7 +600,7 @@ textarea.note { font-family: var(--ui); background: none; border: 1px dashed var
 .orb.paint.any .orb-face, .orb.paint.any:hover .orb-face { background: radial-gradient(circle, var(--c) 0 48%, transparent 50%), conic-gradient(from 90deg, #ff5a5f, #ffb547, #f6e84a, #4fd69c, #48b4ff, #7a5cff, #ff5fb8, #ff5a5f); }
 .orb.paint.any.on .orb-face { outline-color: var(--accent); }
 .picker.glass { border-radius: 24px; }
-.picker .glass-pane { background: light-dark(rgb(248 250 255 / 86%), rgb(22 31 68 / 86%)); }
+.picker .glass-pane { background: var(--glass-solid); }
 .picker-in { position: relative; width: 300px; display: flex; flex-direction: column; gap: 12px; padding: 14px; }
 .picker-square { position: relative; height: 150px; border-radius: 14px; cursor: crosshair; touch-action: none; background: linear-gradient(transparent, #000), linear-gradient(90deg, #fff, var(--hue)); box-shadow: inset 0 0 0 1px rgb(255 255 255 / 22%); }
 .picker-square i { position: absolute; width: 20px; height: 20px; margin: -10px; border: 3px solid #fff; border-radius: 50%; box-shadow: 0 1px 5px rgb(0 0 0 / 55%); pointer-events: none; }
@@ -607,7 +615,7 @@ textarea.note { font-family: var(--ui); background: none; border: 1px dashed var
 .picker-values input[aria-invalid=true] { border-color: var(--bad); }
 .pill.picker-drop { justify-content: center; box-shadow: inset 0 0 0 1px light-dark(rgb(110 132 195 / 30%), rgb(200 214 255 / 15%)); background: light-dark(rgb(255 255 255 / 70%), rgb(255 255 255 / 10%)); }
 .pill { min-height: 34px; padding: 0 14px; border: 0; border-radius: 17px; background: none; color: var(--text); }
-.pill.on { background: var(--accent-deep); color: #fff; }
+.pill.on { background: var(--accent-deep); color: var(--on-accent); }
 
 .board { container: board / inline-size; }
 .board-dock { position: absolute; left: 0; right: 0; bottom: 14px; z-index: 14; display: flex; flex-direction: column; align-items: center; gap: 10px; pointer-events: none; }
@@ -616,7 +624,7 @@ textarea.note { font-family: var(--ui); background: none; border: 1px dashed var
 @container board (max-width: 740px) { .dock-set.recent { display: none; } }
 @container board (max-width: 560px) { .board-dock .orb-face { width: 36px; height: 36px; } .board-dock .dock-row { gap: 3px; padding: 7px; } .board-dock .dock-row > i { margin: 0 2px; } }
 @container board (max-width: 480px) { .board-dock .orb-face { width: 31px; height: 31px; } .board-dock .dock-row { gap: 2px; } }
-.ghost { position: absolute; z-index: 20; left: 0; top: 0; width: 54px; height: 54px; margin: -27px; display: grid; place-items: center; border-radius: 50%; background: var(--accent-deep); color: #fff; box-shadow: 0 10px 26px var(--shadow); pointer-events: none; }
+.ghost { position: absolute; z-index: 20; left: 0; top: 0; width: 54px; height: 54px; margin: -27px; display: grid; place-items: center; border-radius: 50%; background: var(--accent-deep); color: var(--on-accent); box-shadow: 0 10px 26px var(--shadow); pointer-events: none; }
 .board-view { z-index: 13; left: 12px; top: 12px; }
 .board-view .view-row { position: relative; display: flex; align-items: center; padding: 3px 5px; }
 .board-view button { min-height: 32px; padding: 0 9px; border: 0; background: none; color: var(--muted); }
@@ -720,7 +728,7 @@ textarea.note { font-family: var(--ui); background: none; border: 1px dashed var
 .help-setting > span { width: 110px; font-weight: 600; }
 .help-choice { display: flex; gap: 4px; padding: 3px; border: 1px solid var(--line); border-radius: 10px; }
 .help-choice button { border: 0; background: none; color: var(--muted); padding: 6px 12px; border-radius: 7px; }
-.help-choice button.on { background: var(--accent-deep); color: #fff; }
+.help-choice button.on { background: var(--accent-deep); color: var(--on-accent); }
 @media (max-width: 500px) { .help-button { bottom: 104px; left: 10px; } }
 /* Lessons have their pages down the left, so it moves to the board beside them. */
 body:has(.lesson) .help-button { left: 224px; }
@@ -812,7 +820,7 @@ sup { font-size: .68em; line-height: 0; vertical-align: .5em; margin-left: .04em
 .cards li.folder .card { cursor: pointer; }
 .folder-shape { position: relative; display: block; aspect-ratio: 16 / 10; padding-top: 7%; transition: transform .15s ease-out; }
 .folder-tab, .folder-body {
-  background: light-dark(rgb(226 234 255 / 75%), rgb(78 100 190 / 30%));
+  background: var(--folder);
   -webkit-backdrop-filter: blur(12px) saturate(160%); backdrop-filter: blur(12px) saturate(160%);
   box-shadow: inset 0 1px 1px light-dark(#fff, rgb(255 255 255 / 28%)), inset 0 0 0 1px light-dark(rgb(120 142 200 / 34%), rgb(190 206 255 / 18%));
 }

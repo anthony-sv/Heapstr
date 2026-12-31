@@ -102,7 +102,7 @@ export function CodeBlock({ o, objs, picked, put, tools, tool, zoom, change, com
           return skipped.length ? `${skipped.join(', ')} ${skipped.length > 1 ? 'are' : 'is'} too big to draw` : made.length ? 'Added' : 'Nothing to add'
         }} /></div> : <>
       <div className="code-body" onPointerDown={hold}>
-        <Editor key={`${lang}:${rev}`} lang={lang} initial={code} focus={back.current} onRun={() => void run()}
+        <Editor key={`${lang}:${rev}`} lang={lang} initial={code} lively focus={back.current} onRun={() => void run()}
           onChange={text => { typed.current = text; change({ ...now.current, lang, codes: { ...now.current.codes, [lang]: text } }, true) }} />
       </div>
       <div className="code-io" onPointerDown={hold}>

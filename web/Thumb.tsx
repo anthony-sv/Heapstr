@@ -12,7 +12,7 @@ import { hashTable, ROWH, setLayout, sortedOf } from './board/sets.ts'
 import { seqLayout } from './board/seqs.ts'
 import { formulas, HEAD, plotHeight, sliderOf, windowOf } from './board/plots.ts'
 import { sample } from '../shared/plot.ts'
-import { markColor, penColor } from './theme.ts'
+import { markColor, penColor, useTheme } from './theme.ts'
 
 /** Formulas and Markdown as plain words; nobody reads them at this size. */
 const plain = (s: string) => s
@@ -175,6 +175,7 @@ const size = (o: Obj) => {
 
 /** A small picture of what's inside, drawn from the real thing. */
 export const Thumb = memo(function Thumb({ p }: { p: Preview }) {
+  useTheme()
   if (p?.kind === 'board') {
     const objs = p.objs as Obj[], b = bounds(objs, o => outer(o, size))
     if (b) {
