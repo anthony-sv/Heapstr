@@ -1,0 +1,52 @@
+/* Find, replace and go to a line, in a bar above the code. */
+.editor .cm-panels { container: find / inline-size; z-index: 20; border: 0; background: var(--panel); }
+.editor .cm-panels-top { border-bottom: 1px solid var(--line); }
+.find-bar { display: grid; grid-template-columns: auto minmax(120px, 1fr) auto; align-items: center; gap: 6px; padding: 6px 10px 6px 6px; font: 14px/1.4 var(--ui); }
+.find-field { display: flex; align-items: center; gap: 2px; min-width: 0; height: 32px; padding: 0 3px 0 0; border: 1px solid var(--line); border-radius: 7px; background: var(--ink); }
+.find-field:focus-within { border-color: var(--accent); }
+.find-bar .find-input { flex: 1; min-width: 0; height: 100%; padding: 0 9px; border: 0; border-radius: 7px; background: none; color: var(--text); font: 13px var(--code-font); outline: none; }
+.find-input::placeholder { color: var(--faint); font-family: var(--ui); }
+.find-bar button { display: inline-flex; align-items: center; justify-content: center; flex: none; height: 28px; min-height: 0; border: 1px solid transparent; border-radius: 6px; background: none; color: var(--muted); }
+.find-bar button[hidden] { display: none; }
+.find-bar button:hover:not(:disabled) { background: var(--hover); color: var(--text); border-color: transparent; }
+.find-bar button:disabled { opacity: .4; }
+.find-bar .find-icon { width: 28px; padding: 0; font-size: 17px; }
+.find-bar .find-switch { height: 24px; min-width: 26px; padding: 0 4px; font: 600 12px var(--code-font); font-variant-ligatures: none; }
+.find-bar .find-word { text-decoration: underline; text-underline-offset: 3px; }
+.find-bar button[aria-pressed=true] { background: var(--hover); border-color: var(--accent); color: var(--accent); }
+.find-bar button[aria-expanded] svg { rotate: -90deg; transition: rotate .12s; }
+.find-bar button[aria-expanded=true] svg { rotate: 0deg; }
+.find-tools { display: flex; align-items: center; gap: 2px; }
+.find-count { min-width: 82px; padding: 0 6px; color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.find-count.none, .goto-about.none { color: var(--bad); }
+.find-swap { display: none; }
+.replacing .find-swap { display: flex; }
+.find-field.find-swap { grid-column: 2; }
+.find-bar .find-text { padding: 0 10px; border-color: var(--line); color: var(--text); font-size: 13px; }
+.find-tools.find-swap { gap: 6px; padding-left: 6px; }
+.goto-bar { grid-template-columns: auto 110px minmax(0, 1fr) auto; padding-left: 14px; gap: 10px; }
+.goto-name { font-weight: 600; white-space: nowrap; }
+.goto-about { overflow: hidden; color: var(--muted); font-size: 13px; text-overflow: ellipsis; white-space: nowrap; }
+.cm-line.goto-line { background: var(--hover); box-shadow: inset 2px 0 0 var(--accent); }
+.find-scope { background: color-mix(in srgb, var(--accent) 9%, transparent); }
+.editor .cm-searchMatch { border-radius: 3px; background: var(--mark); }
+.editor .cm-searchMatch-selected { outline: 1.5px solid var(--amber); }
+.editor .cm-searchMatch .cm-selectionMatch { background: none; }
+/* While you are looking for something, only its matches are marked. */
+.cm-editor:has(.find-bar) .cm-selectionMatch { background: none; }
+@container find (max-width: 540px) {
+  .find-bar:not(.goto-bar) { grid-template-columns: auto minmax(0, 1fr) auto; }
+  .find-field:not(.find-swap, .goto-bar *), .find-tools:not(.find-swap) { grid-column: 2 / -1; }
+  .find-tools.find-swap { padding-left: 0; }
+  .find-count { flex: 1; padding-left: 2px; }
+}
+
+/* The whole file in small, beside the code. */
+.minimap { position: sticky; right: 0; top: 0; z-index: 4; flex: none; width: 92px; overflow: hidden; border-left: 1px solid var(--line); background: var(--board); cursor: default; user-select: none; touch-action: none; }
+.minimap canvas { display: block; width: 92px; }
+.minimap-seen { position: absolute; left: 0; right: 0; background: color-mix(in srgb, var(--text) 16%, transparent); opacity: .7; transition: opacity .12s; }
+.minimap:hover .minimap-seen, .minimap.held .minimap-seen { opacity: 1; }
+.editor:has(.minimap) .combo, .code:has(.minimap) .combo { right: 112px; }
+
+.words-edit { container-type: inline-size; }
+.words-edit > .row { gap: 8px; }

@@ -168,13 +168,15 @@ const FEATURES: Feature[] = [
   },
   {
     id: 'write', kicker: 'Write', title: 'An editor that keeps up with you.',
-    text: <>{MOD}+click a function to go to its code, and {ALT}+← to come back. Type <code>fori</code> and press Tab for the whole loop. One key formats the file.</>,
-    points: ['Copy, move and join lines, add cursors, and end a line with ; from anywhere in it', 'Every one of these hotkeys can be changed', 'Your own words for Tab, in each language', 'Formatting only changes spaces and line breaks, never your code', '27 themes, and a Power Mode with sparks and a combo counter, if that is your thing'],
+    text: <>{MOD}+click a function to go to its code, and {ALT}+← to come back. Type <code>fori</code> and press Tab for the whole loop. One key formats the file, and {MOD}+H renames a variable in just the lines you selected.</>,
+    points: ['Copy, move and join lines, add cursors, and end a line with ; from anywhere in it', 'Every one of these hotkeys can be changed', 'Your own snippets for Tab, in each language, made from code you select', 'Formatting only changes spaces and line breaks, never your code', 'An optional minimap, with matches and errors marked on it', '27 themes, and a Power Mode with sparks and a combo counter, if that is your thing'],
     shots: [
       { name: 'definition', label: 'Go to definition', alt: 'The code of a Fenwick tree solution with a call underlined under the pointer, ready to go to the function' },
+      { name: 'find', label: 'Find', alt: 'The bar for find and replace above the code: six matches of the variable i, marked only inside the function that was selected, about to become at' },
+      { name: 'minimap', label: 'Minimap', alt: 'A long solution with its minimap beside it: the whole file in small, with the part on screen and the matches of a search marked' },
       { name: 'power', label: 'Power Mode', alt: 'Code being typed with sparks flying from the cursor and a count of keys in a row in the corner' },
       { name: 'themes', label: 'Themes', alt: 'The list of themes, each shown as a few lines of code in its own colours' },
-      { name: 'hotkeys', label: 'Your hotkeys', alt: 'The list of the code editor’s hotkeys, each with its keys, and one of them waiting for new keys to be pressed' },
+      { name: 'hotkeys', label: 'Hotkeys', alt: 'The list of the code editor’s hotkeys, each with its keys, and one of them waiting for new keys to be pressed' },
     ],
   },
   {
@@ -182,6 +184,15 @@ const FEATURES: Feature[] = [
     text: <>68 snippets, from a Fenwick tree to link-cut trees, general matching and polynomial multiplication. Each one is tested against a slow version of itself. <b>Insert</b> puts it above <code>main</code>, together with anything it needs.</>,
     points: ['Save your own next to them', 'Or list the files you already keep somewhere, without moving them'],
     shot: 'library', alt: 'The library beside the code: snippets grouped by topic, with one opened to show its code',
+  },
+  {
+    id: 'stl', kicker: 'Look up', title: 'The STL, without leaving your code.',
+    text: <>Search by name or by what you want, like “first greater than x”. Every entry says what it does, what it costs and how it goes wrong, and <b>Insert</b> writes it with your own variables in it.</>,
+    points: ['Point at a function to read about it, or at a struct to see its size and alignment', 'Names are suggested as you type, and what won’t compile is underlined', 'It fits your standard: ranges for C++20 and 23, iterators for 17'],
+    shots: [
+      { name: 'stl', label: 'The sheet', alt: 'The STL sheet open on priority_queue: ways to declare it, a warning about its comparison, an example with its result, and what each member function costs' },
+      { name: 'hover', label: 'In the code', alt: 'The mouse on upper_bound in the code, with a card that says what it does, that it takes O(log n), and an example' },
+    ],
   },
   {
     id: 'teach', kicker: 'Teach', title: 'Lessons that run.',

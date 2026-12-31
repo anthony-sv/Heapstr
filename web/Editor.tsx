@@ -11,12 +11,15 @@ import type { Extension } from '@codemirror/state'
 import { highlightSelectionMatches, searchKeymap } from '@codemirror/search'
 import type { DecorationSet, ViewUpdate } from '@codemirror/view'
 import { crosshairCursor, Decoration, drawSelection, ViewPlugin, dropCursor, EditorView, highlightActiveLine, highlightActiveLineGutter, highlightSpecialChars, keymap, lineNumbers, rectangularSelection } from '@codemirror/view'
-import { tags as t } from '@lezer/highlight'
 import { vim } from '@replit/codemirror-vim'
-import { hotkeys, navigation, others, speaks, tabWords } from './editorCommands.ts'
+import { COLORS } from './codeColors.ts'
+import { cppHelp, tabSuggestion } from './cppHelp.ts'
+import { hotkeys, navigation, others, speaks, suggestWords, tabWords } from './editorCommands.ts'
 import { editorKeys, onEditorKeys } from './editorKeys.ts'
 import { editorPrefs, onEditorPrefs } from './editorSettings.ts'
 import type { Lang } from '../shared/types.ts'
+import { finding, findKeys } from './find.ts'
+import { minimap } from './minimap.ts'
 import { FONTS, look, onLook } from './look.ts'
 import { power } from './power.ts'
 import { codeFont, currentTheme, isDark, onTheme } from './theme.ts'
@@ -57,18 +60,7 @@ const stripes = (rows: string[] | undefined): Extension => (!rows ? [] : ViewPlu
 /** Font size, tab width and Vim keys, from the settings. Vim goes first, so its keys win. */
 const feel = () => { const p = editorPrefs(), l = look(), scale = FONTS.find(f => f[0] === codeFont())?.[1] ?? 1; return [EditorView.theme({ '&': { fontSize: `${p.size * scale}px` }, '.cm-content, .cm-gutters': { lineHeight: String(1.6 / scale) } }), EditorView.editorAttributes.of({ class: `caret-${l.caret}${l.glide ? ' caret-glide' : ''}` }), stripes(currentTheme()?.rows), indentUnit.of(' '.repeat(p.tab)), EditorState.tabSize.of(p.tab)] }
 const keys = () => (editorPrefs().vim ? [vim()] : [])
-const colors = syntaxHighlighting(HighlightStyle.define([
-  { tag: [t.keyword, t.modifier, t.controlKeyword], color: 'var(--code-keyword)' },
-  { tag: [t.typeName, t.className, t.standard(t.name)], color: 'var(--code-type)' },
-  { tag: [t.string, t.character, t.special(t.string)], color: 'var(--code-string)' },
-  { tag: [t.number, t.bool, t.null], color: 'var(--code-number)' },
-  { tag: t.comment, color: 'var(--code-comment)' },
-  { tag: [t.meta, t.processingInstruction], color: 'var(--code-meta)' },
-  { tag: [t.variableName, t.propertyName], color: 'var(--code-name)' },
-  { tag: [t.operator, t.punctuation, t.bracket], color: 'var(--code-symbol)' },
-  { tag: [t.function(t.variableName), t.function(t.propertyName)], color: 'var(--code-function)' },
-  { tag: t.invalid, color: 'var(--bad)' },
-]))
+const colors = syntaxHighlighting(HighlightStyle.define(COLORS.map(c => ({ tag: c.tag, color: `var(${c.color})` }))))
 
 const base = [
   lineNumbers(), highlightActiveLineGutter(), highlightSpecialChars(), history(), foldGutter(), drawSelection(), dropCursor(), EditorState.allowMultipleSelections.of(true), indentOnInput(),
@@ -87,7 +79,7 @@ export function Editor({ lang, initial, onChange, onRun, jump, put, picked, care
   cb.current = { onChange, onRun }
   // The parent remounts this (via key) when the file changes, so the document is only read once.
   useEffect(() => {
-    const shade = new Compartment(), prefs = new Compartment(), modal = new Compartment(), hot = new Compartment()
+    const shade = new Compartment(), prefs = new Compartment(), modal = new Compartment(), hot = new Compartment(), small = new Compartment()
     const view = new EditorView({
       parent: host.current!,
       state: EditorState.create({
@@ -95,8 +87,10 @@ export function Editor({ lang, initial, onChange, onRun, jump, put, picked, care
         extensions: [
           modal.of(keys()),
           Prec.highest(keymap.of([{ key: 'Mod-Enter', run: () => { cb.current.onRun(); return true } }])),
-          hot.of(keymap.of(hotkeys(editorKeys(), lang))), base, navigation(lang),
-          keymap.of([...closeBracketsKeymap, ...others([...defaultKeymap, ...searchKeymap, ...historyKeymap, ...foldKeymap]), ...completionKeymap, tabWords(lang), indentWithTab]), prefs.of(feel()), LANG[lang](), shade.of(theme(isDark())), colors,
+          hot.of(keymap.of(hotkeys(editorKeys(), lang))), base, navigation(lang), finding(),
+          keymap.of([...findKeys, ...closeBracketsKeymap, ...others([...defaultKeymap, ...searchKeymap, ...historyKeymap, ...foldKeymap]), ...completionKeymap, tabWords(lang), tabSuggestion, indentWithTab]), prefs.of(feel()), LANG[lang](), shade.of(theme(isDark())), colors,
+          small.of(minimap(!!lively && editorPrefs().minimap)), ...(readOnly ? [] : [suggestWords(lang)]),
+          ...(lang === 'cpp' ? [cppHelp(!!lively, !!readOnly)] : []),
           ...(readOnly ? [EditorState.readOnly.of(true)] : lively ? [power()] : []),
           EditorView.contentAttributes.of({ 'aria-label': 'Code' }),
           EditorView.updateListener.of(u => {
@@ -116,7 +110,7 @@ export function Editor({ lang, initial, onChange, onRun, jump, put, picked, care
     speaks(view, lang)
     if (focus) view.focus()
     const stop = onTheme(() => view.dispatch({ effects: [shade.reconfigure(theme(isDark())), prefs.reconfigure(feel())] }))
-    const stopPrefs = onEditorPrefs(() => view.dispatch({ effects: [prefs.reconfigure(feel()), modal.reconfigure(keys())] }))
+    const stopPrefs = onEditorPrefs(() => view.dispatch({ effects: [prefs.reconfigure(feel()), modal.reconfigure(keys()), small.reconfigure(minimap(!!lively && editorPrefs().minimap))] }))
     const stopLook = onLook(() => view.dispatch({ effects: prefs.reconfigure(feel()) }))
     // A font that arrives late changes how wide the letters are.
     const measure = () => view.requestMeasure()

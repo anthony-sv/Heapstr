@@ -173,11 +173,14 @@ export async function debugCpp(source: string, input: string): Promise<DebugResu
   try { return explainDebug(await c.run(input, DEBUG_MS), DEBUG_MS) } finally { c.close() }
 }
 
+const vswhere = join(process.env['ProgramFiles(x86)'] ?? '', 'Microsoft Visual Studio', 'Installer', 'vswhere.exe')
+/** Where each Visual Studio on this computer is, the newest first. */
+export const visualStudio = async () => (win && existsSync(vswhere) ? (await quick(vswhere, ['-sort', '-prerelease', '-products', '*', '-property', 'installationPath'])).stdout.split(/\r?\n/).filter(Boolean) : [])
+
 /** Contest code includes <bits/stdc++.h>, which only GCC has, so Visual Studio gets an equivalent. */
 const STD = 'algorithm any array atomic bit bitset cassert cctype cerrno cfloat charconv chrono cinttypes climits cmath compare complex concepts cstddef cstdint cstdio cstdlib cstring ctime deque exception expected filesystem format forward_list fstream functional initializer_list iomanip ios iostream istream iterator limits list locale map memory mutex new numbers numeric optional ostream print queue random ranges ratio regex set span sstream stack stdexcept streambuf string string_view system_error thread tuple type_traits typeinfo unordered_map unordered_set utility valarray variant vector'.split(' ')
 
 async function msvc(): Promise<Impl | null> {
-  const vswhere = join(process.env['ProgramFiles(x86)'] ?? '', 'Microsoft Visual Studio', 'Installer', 'vswhere.exe')
   if (!win || !existsSync(vswhere)) return null
   const r = await quick(vswhere, ['-latest', '-prerelease', '-products', '*', '-requires', 'Microsoft.VisualStudio.Component.VC.Tools.x86.x64', '-property', 'installationPath'])
   const vcvars = join(first(r.stdout), 'VC', 'Auxiliary', 'Build', 'vcvars64.bat')
@@ -367,4 +370,12 @@ export const langOf = async (id: string): Promise<Lang | null> => (await impls()
 export function cleanup() {
   wsl.stop()
   try { rmSync(work, { recursive: true, force: true }) } catch { /* temp files */ }
+}
+
+/** The GCC that C++ is built with, for whoever needs its headers. */
+export const cppHome = async (): Promise<{ gpp: string; wsl: boolean } | null> => {
+  const t = await impls(), inWsl = t.find(x => x.id === 'wsl-gcc')
+  if (inWsl?.gpp) return { gpp: inWsl.gpp, wsl: true }
+  const here = t.some(x => x.id === 'gcc') && await which('g++')
+  return here ? { gpp: here, wsl: false } : null
 }

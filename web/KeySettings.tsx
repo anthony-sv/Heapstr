@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { badKey, COMMANDS, keyOf, rebind, tidyKey, WORDS } from '../shared/keys.ts'
 import type { CommandId, EditorKeys, Expand } from '../shared/keys.ts'
 import type { Lang } from '../shared/types.ts'
@@ -63,11 +63,18 @@ export function EditorHotkeys({ words }: { words: string[] }) {
 
 const LANGS: [Expand['lang'], string][] = [['cpp', 'C++'], ['python', 'Python'], ['csharp', 'C#'], ['java', 'Java'], ['all', 'Every language']]
 
-/** The words Tab turns into code, one language at a time. */
-export function TabWords() {
+/** The snippets: words Tab turns into code, one language at a time. `start` is code to make a new one from. */
+export function Snippets({ start }: { start?: { lang: Lang; text: string } }) {
   const k = useEditorKeys(), all = k.words ?? WORDS
-  const [lang, setLang] = useState<Lang | 'all'>('cpp')
-  const [open, setOpen] = useState<{ at: number | null; word: string; text: string } | null>(null)
+  const [lang, setLang] = useState<Lang | 'all'>(start?.lang ?? 'cpp')
+  const [open, setOpen] = useState<{ at: number | null; word: string; text: string } | null>(start?.text ? { at: null, word: '', text: start.text } : null)
+  const area = useRef<HTMLTextAreaElement>(null)
+  /** Makes what is selected a place to fill in. */
+  const hole = () => {
+    const t = area.current!, name = t.value.slice(t.selectionStart, t.selectionEnd)
+    if (/[{}\n]/.test(name)) return setSaid('Select one name to fill in, without braces.')
+    t.setRangeText(`\${${name}}`, t.selectionStart, t.selectionEnd, 'end'); setOpen({ ...open!, text: t.value }); setSaid(''); t.focus()
+  }
   const [said, setSaid] = useState('')
   const save = (words: Expand[] | undefined) => {
     const { words: _, ...rest } = k
@@ -84,10 +91,10 @@ export function TabWords() {
   }
   const form = open && (
     <form className="words-edit" onSubmit={e => { e.preventDefault(); done() }}>
-      <input autoFocus value={open.word} placeholder="Word, such as fori" aria-label="Word" spellCheck={false} maxLength={30} onChange={e => setOpen({ ...open, word: e.target.value })} />
-      <textarea value={open.text} rows={Math.min(14, Math.max(4, open.text.split('\n').length + 1))} placeholder={'for (int ${i} = 0; ${i} < ${n}; ${i}++) {\n\t${}\n}'} aria-label="Code" spellCheck={false}
+      <input autoFocus value={open.word} placeholder="What you type, such as fori" aria-label="Word" spellCheck={false} maxLength={30} onChange={e => setOpen({ ...open, word: e.target.value })} />
+      <textarea ref={area} value={open.text} rows={Math.min(14, Math.max(4, open.text.split('\n').length + 1))} placeholder={'for (int ${i} = 0; ${i} < ${n}; ${i}++) {\n\t${}\n}'} aria-label="Code" spellCheck={false}
         onKeyDown={e => { if (e.key === 'Tab' && !e.shiftKey) { e.preventDefault(); const t = e.currentTarget; t.setRangeText('\t', t.selectionStart, t.selectionEnd, 'end'); setOpen({ ...open, text: t.value }) } }} onChange={e => setOpen({ ...open, text: e.target.value })} />
-      <div className="help-start-bar"><button className="primary">Save</button><button type="button" onClick={() => { setOpen(null); setSaid('') }}>Cancel</button><span className="grow" />
+      <div className="help-start-bar"><button className="primary">Save</button><button type="button" title="Select a name in the code first. Tab goes from one place to the next." onClick={hole}>Make the selection a place to fill in</button><button type="button" onClick={() => { setOpen(null); setSaid('') }}>Cancel</button><span className="grow" />
         {open.at !== null && <button type="button" onClick={() => save(all.filter((_, i) => i !== open.at))}>Delete</button>}</div>
     </form>
   )
@@ -97,14 +104,14 @@ export function TabWords() {
         <div className="help-choice" role="radiogroup" aria-label="Language">{LANGS.map(([l, name]) => <button key={l} role="radio" aria-checked={lang === l} className={lang === l ? 'on' : ''} onClick={() => { setLang(l); setOpen(null); setSaid('') }}>{name}</button>)}</div>
         <span className="grow" />
         {k.words && <button onClick={() => save(undefined)}>Use Heapstr's</button>}
-        <button onClick={() => { setOpen({ at: null, word: '', text: '' }); setSaid('') }}>New word</button>
+        <button onClick={() => { setOpen({ at: null, word: '', text: '' }); setSaid('') }}>New snippet</button>
       </div>
       {open?.at === null && form}
       <div className="words">
         {all.map((w, i) => (w.lang !== lang ? null : open?.at === i ? <div key={i}>{form}</div> : <button key={i} onClick={() => { setOpen({ at: i, word: w.word, text: w.text }); setSaid('') }}><b>{w.word}</b><code>{w.text.replace(/\$\{([^{}]*)\}/g, (_, n: string) => n || '…').replace(/\s*\n\s*/g, ' ')}</code></button>))}
-        {!all.some(w => w.lang === lang) && !open && <p className="quiet">No words here yet.</p>}
+        {!all.some(w => w.lang === lang) && !open && <p className="quiet">No snippets here yet.</p>}
       </div>
-      <p className="quiet" role="status">{said || <>Type a word in the code and press Tab. In the code it stands for, <code>{'${n}'}</code> is a place to fill in, and Tab goes to the next one.</>}</p>
+      <p className="quiet" role="status">{said || <>Type the word in your code and press Tab. In a snippet, <code>{'${n}'}</code> is a place to fill in, and Tab goes to the next one.</>}</p>
     </div>
   )
 }

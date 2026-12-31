@@ -8,6 +8,7 @@ import { generateOne, runScratch, runTests, stress } from './judge.ts'
 import { openInEditor } from './open.ts'
 import { formatCode } from './format.ts'
 import { readCompile, readKeys, readLibrary, readTemplates, removeSnippet, saveSnippet, setCompile, setFolder, setKeys, setTemplate } from './library.ts'
+import { checkCpp, hoverCpp, stopClangd, warmClangd } from './clangd.ts'
 import { traceCpp, traceCsharp, warmUp } from './record.ts'
 import * as store from './store.ts'
 import { canDebug, cleanup, debugCpp, langOf, listToolchains, tracePython } from './toolchains.ts'
@@ -124,6 +125,13 @@ async function api(req: IncomingMessage, res: ServerResponse, path: string) {
     const b = await body(req)
     if (!store.LANGS.includes(b.lang) || typeof b.code !== 'string' || b.code.length > 1_000_000 || ![2, 4, 8].includes(b.tab)) throw new Bad(400, 'Bad code')
     return json(res, await formatCode(b.lang, b.code, { tab: b.tab, braces: b.braces === 'next' ? 'next' : 'same' }))
+  }
+  if (a === 'clangd' && is('POST')) {
+    const b = await body(req), place = (n: unknown): n is number => Number.isInteger(n) && (n as number) >= 0
+    if (typeof b.code !== 'string' || b.code.length > 1_000_000) throw new Bad(400, 'Bad code')
+    if (id === 'warm') return json(res, await warmClangd(b.code))
+    if (id === 'check') return json(res, await checkCpp(b.code))
+    if (id === 'hover' && place(b.line) && place(b.column)) return json(res, { hover: await hoverCpp(b.code, b.line, b.column) })
   }
   if (a === 'templates') {
     if (!id && is('GET')) return json(res, readTemplates())
@@ -300,6 +308,6 @@ setInterval(() => { try { store.sweepImages() } catch { /* next time */ } }, 10 
 try { store.watchCode(e => broadcast({ type: 'code', ...e })) } catch (e) { console.warn(`Changes from other editors show up only when you come back to the window: ${(e as Error).message}`) }
 
 let closing = false
-const quit = () => { if (closing) return; closing = true; cleanup(); process.exit(0) }
+const quit = () => { if (closing) return; closing = true; stopClangd(); cleanup(); process.exit(0) }
 process.on('SIGINT', quit)
 process.on('SIGTERM', quit)

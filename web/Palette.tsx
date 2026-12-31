@@ -20,8 +20,9 @@ const THEMES = (q: string): Action[] => [
   ...shownThemes().map((t): Action => ({ group: 'Theme', label: t.name, icon: 'palette', also: `${t.group} ${t.also ?? ''}`, run: () => setTheme(t.id) })),
   { group: 'Fun', label: look().power ? 'Turn Power Mode off' : 'Turn Power Mode on', icon: 'bolt', run: () => setLook({ power: !look().power }) },
   { group: 'Help', label: 'Appearance', icon: 'palette', run: () => openHelp('look') },
+  { group: 'Help', label: 'Your snippets for Tab', icon: 'code', run: () => openHelp('snippets') },
   { group: 'Help', label: 'Keyboard shortcuts', icon: 'keyboard', hint: '?', run: () => openHelp('keys') },
-  { group: 'Help', label: 'Settings', icon: 'sliders', run: () => openHelp('settings') },
+  { group: 'Help', label: 'Settings', icon: 'sliders', hint: /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘ Shift ;' : 'Ctrl Shift ;', run: () => openHelp('settings') },
   { group: 'Help', label: 'What step-through draws', icon: 'braces', run: () => openHelp('drawn') },
   { group: 'Help', label: 'Input format and constraints', icon: 'rows', run: () => openHelp('format') },
 ]

@@ -1,4 +1,4 @@
-const PATHS = {
+export const PATHS = {
   select: 'M5 3l14 8-6 2-3 6z',
   pen: 'M4 20l1-4L16 5l3 3L8 19zM14 7l3 3',
   text: 'M5 6V4h14v2M12 4v16M9 20h6',
@@ -79,6 +79,7 @@ const PATHS = {
   tiles: 'M4 4.500h7v6.500H4zM13 4.500h7v6.500h-7zM4 13h7v6.500H4zM13 13h7v6.500h-7z',
   folder: 'M3 6.500a1.500 1.500 0 011.500-1.500h4.500l2 2.500h8.500a1.500 1.500 0 011.500 1.500v9a1.500 1.500 0 01-1.500 1.500h-15A1.500 1.500 0 013 17.500z',
   rotate: 'M19.500 12.500A7.500 7.500 0 1 1 17 6.500M19.500 3.500v4h-4',
+  cursors: 'M5 4v16M3 4h4M3 20h4M11 7h10M11 12h10M11 17h10',
   image: 'M4 5h16v14H4zM4 16l5-5 4 4 3-3 4 4M15.500 9.500h.010',
 }
 export type IconName = keyof typeof PATHS

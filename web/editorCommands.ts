@@ -1,23 +1,25 @@
 import { snippet } from '@codemirror/autocomplete'
+import type { CompletionContext, CompletionResult } from '@codemirror/autocomplete'
 import {
   copyLineDown, copyLineUp, cursorMatchingBracket, addCursorAbove, addCursorBelow, deleteLine, indentLess, indentMore, insertBlankLine, insertNewlineAndIndent,
   moveLineDown, moveLineUp, selectLine, selectParentSyntax, toggleBlockComment, toggleComment,
 } from '@codemirror/commands'
 import { foldCode, indentRange, unfoldCode } from '@codemirror/language'
-import { gotoLine, openSearchPanel, selectNextOccurrence, selectSelectionMatches } from '@codemirror/search'
-import { EditorSelection, StateEffect, StateField } from '@codemirror/state'
+import { closeSearchPanel, findNext, gotoLine, openSearchPanel, selectNextOccurrence, selectSelectionMatches } from '@codemirror/search'
+import { EditorSelection, EditorState, StateEffect, StateField } from '@codemirror/state'
 import type { ChangeSpec, Extension } from '@codemirror/state'
 import { Decoration, EditorView, showTooltip } from '@codemirror/view'
 import type { Command, KeyBinding, Tooltip } from '@codemirror/view'
 import { Vim } from '@replit/codemirror-vim'
 import { definitionAt } from '../shared/define.ts'
 import { skipEdits, spaceEdits } from '../shared/edits.ts'
-import { COMMANDS, expansion, keyOf } from '../shared/keys.ts'
+import { COMMANDS, expansion, keyOf, WORDS } from '../shared/keys.ts'
 import type { CommandId, EditorKeys } from '../shared/keys.ts'
 import type { Formatted, Lang } from '../shared/types.ts'
 import { api } from './api.ts'
 import { editorKeys } from './editorKeys.ts'
 import { editorPrefs } from './editorSettings.ts'
+import { openFind, openGoto } from './find.ts'
 
 // ---- a word by the cursor, for what has no other place to show ----
 
@@ -65,6 +67,8 @@ const land = (view: EditorView, at: number, to: number, effects: StateEffect<unk
   view.focus()
   if (to > at) setTimeout(() => { if (view.dom.isConnected) view.dispatch({ effects: go.of(null) }) }, 1100)
 }
+/** Goes somewhere in the code. Going back returns to where the cursor was. */
+export const arrive = (view: EditorView, at: number, to: number) => land(view, at, to, [left.of(view.state.selection.main.head)])
 export function goToDefinition(view: EditorView, lang: Lang, pos = view.state.selection.main.head): boolean {
   const d = definitionAt(view.state.doc.toString(), lang, pos)
   if (!d) { say(view, 'Put the cursor on a name first.'); return true }
@@ -189,16 +193,33 @@ const expand = (lang: Lang): Command => view => {
   return true
 }
 
+/** Your snippets among the suggestions, with what each one writes. */
+export const suggestWords = (lang: Lang): Extension => {
+  // Always the same list: a new one each time would start the asking over.
+  const sources = [{ autocomplete: (cx: CompletionContext) => wordsAt(cx, lang) }]
+  return EditorState.languageData.of(() => sources)
+}
+function wordsAt(cx: CompletionContext, lang: Lang): CompletionResult | null {
+  if (!editorPrefs().suggest && !cx.explicit) return null
+  const typed = cx.matchBefore(/\w+/), k = editorKeys(), before = typed ? cx.state.sliceDoc(cx.state.doc.lineAt(cx.pos).from, typed.from) : ''
+  if (!typed || (typed.text.length < 2 && !cx.explicit) || /(?:\.|->|::|["'#]|\/\/.*)$/.test(before)) return null
+  const names = [...new Set((k.words ?? WORDS).filter(w => (w.lang === lang || w.lang === 'all') && w.word.startsWith(typed.text)).map(w => w.word))]
+  return names.length ? { from: typed.from, filter: false, options: names.map(word => {
+    const text = expansion(k, lang, word)!
+    return { label: word, detail: 'snippet', type: 'text', info: () => { const p = document.createElement('pre'); p.textContent = text.replace(/\$\{([^{}]*)\}/g, (_, n: string) => n || '…').replace(/\t/g, '    '); return p }, apply: snippet(text) }
+  }) } : null
+}
+
 // ---- all of it ----
 
 /** Those that only look around also work in code that can't be changed. */
-const LOOKS = new Set<CommandId>(['definition', 'back', 'next', 'every', 'cursorDown', 'cursorUp', 'line', 'wider', 'find', 'goto', 'bracket', 'fold', 'unfold'])
+const LOOKS = new Set<CommandId>(['definition', 'back', 'next', 'every', 'cursorDown', 'cursorUp', 'line', 'wider', 'find', 'replace', 'goto', 'bracket', 'fold', 'unfold'])
 const RUNS: Record<CommandId, (lang: Lang) => Command> = {
   format: lang => view => { void format(view, lang); return true }, definition: lang => view => goToDefinition(view, lang), back: () => goBack, skip: skipLines, finish: finishLine,
   comment: () => toggleComment, blockComment: () => view => toggleBlockComment(view) || toggleComment(view), below: () => insertBlankLine, above: () => newLineAbove,
   copyDown: () => copyLineDown, copyUp: () => copyLineUp, moveDown: () => moveLineDown, moveUp: () => moveLineUp, deleteLine: () => deleteLine, join: () => joinLines, indent: () => indentMore, dedent: () => indentLess,
   next: () => selectNextOccurrence, every: () => selectSelectionMatches, cursorDown: () => addCursorBelow, cursorUp: () => addCursorAbove, line: () => selectLine, wider: () => selectParentSyntax,
-  find: () => openSearchPanel, goto: () => gotoLine, bracket: () => cursorMatchingBracket, fold: () => foldCode, unfold: () => unfoldCode,
+  find: () => openFind(false), replace: () => openFind(true), goto: () => openGoto, bracket: () => cursorMatchingBracket, fold: () => foldCode, unfold: () => unfoldCode,
 }
 const commandFor = (id: CommandId, lang: Lang) => RUNS[id](lang)
 export const runCommand = (view: EditorView, id: CommandId, lang: Lang) => { view.focus(); return commandFor(id, lang)(view) }
@@ -206,13 +227,13 @@ export const runCommand = (view: EditorView, id: CommandId, lang: Lang) => { vie
 /** CodeMirror's own keys, without the ones that can be changed here: a key that was given up does nothing. */
 const OURS = new Set<unknown>([
   copyLineDown, copyLineUp, moveLineDown, moveLineUp, deleteLine, indentMore, indentLess, insertBlankLine, toggleComment, toggleBlockComment, selectNextOccurrence, selectSelectionMatches,
-  addCursorAbove, addCursorBelow, selectLine, selectParentSyntax, openSearchPanel, gotoLine, cursorMatchingBracket, foldCode, unfoldCode,
+  addCursorAbove, addCursorBelow, selectLine, selectParentSyntax, openSearchPanel, closeSearchPanel, findNext, gotoLine, cursorMatchingBracket, foldCode, unfoldCode,
 ])
 export const others = (keys: readonly KeyBinding[]) => keys.filter(k => !OURS.has(k.run))
 
 export const hotkeys = (k: EditorKeys, lang: Lang): KeyBinding[] => COMMANDS.flatMap((c): KeyBinding[] => {
   const key = keyOf(k, c.id), run = commandFor(c.id, lang)
-  return key ? [{ key, run: view => (view.state.readOnly && !LOOKS.has(c.id) ? false : run(view)), preventDefault: true, ...(c.id === 'find' ? { scope: 'editor search-panel' } : {}) }] : []
+  return key ? [{ key, run: view => (view.state.readOnly && !LOOKS.has(c.id) ? false : run(view)), preventDefault: true, ...(c.id === 'find' || c.id === 'replace' || c.id === 'goto' ? { scope: 'editor search-panel' } : {}) }] : []
 })
 export const tabWords = (lang: Lang): KeyBinding => ({ key: 'Tab', run: expand(lang) })
 

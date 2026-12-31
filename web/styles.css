@@ -702,7 +702,7 @@ textarea.note { font-family: var(--ui); background: none; border: 1px dashed var
 .help-button { position: fixed; z-index: 30; left: 14px; bottom: 14px; width: 36px; height: 36px; padding: 0; justify-content: center; border-radius: 50%; border-color: var(--line); background: var(--raised); color: var(--muted); box-shadow: 0 6px 18px var(--shadow); }
 .help-button:hover { color: var(--text); border-color: var(--accent); }
 @container board (max-width: 600px) { .board-dock { padding-left: 46px; } }
-.help { width: min(780px, 94vw); max-height: min(720px, 88vh); margin: 7vh auto auto; padding: 0; display: none; flex-direction: column; border: 1px solid var(--line); border-radius: 14px; background: var(--panel); color: var(--text); box-shadow: 0 24px 80px var(--shadow); }
+.help { width: min(860px, 94vw); max-height: min(720px, 88vh); margin: 7vh auto auto; padding: 0; display: none; flex-direction: column; border: 1px solid var(--line); border-radius: 14px; background: var(--panel); color: var(--text); box-shadow: 0 24px 80px var(--shadow); }
 .help[open] { display: flex; }
 .help::backdrop { background: var(--scrim); }
 .help-head { display: flex; align-items: center; gap: 8px; padding: 10px 10px 0 14px; border-bottom: 1px solid var(--line); }

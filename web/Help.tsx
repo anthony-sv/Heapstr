@@ -7,17 +7,17 @@ import { FormatHelp } from './FormatHelp.tsx'
 import { DrawnHelp } from './learn/Drawn.tsx'
 import { ownTemplate, saveTemplate, useTemplates } from './templates.ts'
 import { useEditorKeys } from './editorKeys.ts'
-import { EditorHotkeys, findCommands, TabWords } from './KeySettings.tsx'
+import { EditorHotkeys, findCommands, Snippets } from './KeySettings.tsx'
 import type { CompileSettings, Lang, Toolchain } from '../shared/types.ts'
 import { setEditorPrefs, SIZES, useEditorPrefs } from './editorSettings.ts'
 import { Appearance } from './Appearance.tsx'
 
 const OPEN = 'heapstr-help'
 /** Opens the help from anywhere, such as the commands. */
-export const openHelp = (tab: Tab = 'keys', code?: string) => window.dispatchEvent(new CustomEvent(OPEN, { detail: { tab, code } }))
+export const openHelp = (tab: Tab = 'keys', code?: string, snippet?: Opened['snippet']) => window.dispatchEvent(new CustomEvent(OPEN, { detail: { tab, code, snippet } }))
 
-type Tab = 'keys' | 'look' | 'settings' | 'drawn' | 'format'
-type Opened = { tab: Tab; /** the code being stepped through, for what its hints say */ code?: string }
+type Tab = 'keys' | 'snippets' | 'look' | 'settings' | 'drawn' | 'format'
+type Opened = { tab: Tab; /** the code being stepped through, for what its hints say */ code?: string; /** code to make a new snippet from */ snippet?: { lang: Lang; text: string } }
 const MAC = /Mac|iPhone|iPad/.test(navigator.platform)
 const MOD = MAC ? '⌘' : 'Ctrl', ALT = MAC ? '⌥' : 'Alt'
 
@@ -26,6 +26,7 @@ const KEYS: [string, [string, string][]][] = [
   ['Everywhere', [
     ['Mod K', 'Commands, the quick calculator and the theme'],
     ['?', 'This help'],
+    ['Mod Shift ;', 'Settings'],
   ]],
   ['Home', [
     ['Alt N', 'New: then P for a problem, B for a board, L for a lesson, F for a folder'],
@@ -99,7 +100,7 @@ const KEYS: [string, [string, string][]][] = [
     ['↑ ↓', 'Earlier sums'],
     ['Esc', 'Close'],
   ]],
-  ['Lists: commands and library', [
+  ['Lists: commands, library and STL sheet', [
     ['↑ ↓', 'Move'],
     ['Enter', 'Pick'],
     ['Esc', 'Close'],
@@ -176,6 +177,11 @@ function EditorSettings() {
         <small className="quiet">When you format C++, C# or Java</small>
       </div>
       <label className="help-check"><input type="checkbox" checked={p.vim} onChange={e => setEditorPrefs({ vim: e.target.checked })} /><span><b>Vim keys</b><small>Normal, insert and visual modes, and <code>:w</code>-style commands. Esc stays in the editor while you type.</small></span></label>
+      <label className="help-check"><input type="checkbox" checked={p.minimap} onChange={e => setEditorPrefs({ minimap: e.target.checked })} /><span><b>Minimap</b><small>The whole file in small beside your solution, with matches and errors marked. Click or drag to go there. Hidden when the code is narrow.</small></span></label>
+      <label className="help-check"><input type="checkbox" checked={p.suggest} onChange={e => setEditorPrefs({ suggest: e.target.checked })} /><span><b>Suggest as I type</b><small>Your snippets, and in C++ names from the standard library. Enter or Tab takes one, Esc hides them, and Ctrl+Space asks for them at any time.</small></span></label>
+      <h4>C++</h4>
+      <label className="help-check"><input type="checkbox" checked={p.docs} onChange={e => setEditorPrefs({ docs: e.target.checked })} /><span><b>Explain what I point at</b><small>What a function of the standard library does and costs, and with clangd also types, sizes and alignment.</small></span></label>
+      <label className="help-check"><input type="checkbox" checked={p.errors} onChange={e => setEditorPrefs({ errors: e.target.checked })} /><span><b>Underline what won't compile</b><small>When you stop typing. Needs clangd, which comes with LLVM and with Visual Studio's Clang tools.</small></span></label>
     </div>
   )
 }
@@ -209,7 +215,7 @@ function StartingCode() {
   )
 }
 
-function Panel({ first, code, onClose }: { first: Tab; code?: string; onClose: () => void }) {
+function Panel({ first, code, snippet, onClose }: { first: Tab; code?: string; snippet?: Opened['snippet']; onClose: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null)
   const [tab, setTab] = useState(first)
   const [q, setQ] = useState('')
@@ -217,6 +223,8 @@ function Panel({ first, code, onClose }: { first: Tab; code?: string; onClose: (
   const [tools, setTools] = useState<Toolchain[] | null | 'failed'>(null)
   useEffect(() => { if (tab === 'settings' && !tools) api<Toolchain[]>('GET', 'toolchains').then(setTools, () => setTools('failed')) }, [tab])
   useEffect(() => { const d = dialog.current!; d.showModal(); d.querySelector<HTMLInputElement>('.help-find')?.focus(); return () => d.close() }, [])
+  // Open already on another tab: go to the settings from there.
+  useEffect(() => { const go = (e: KeyboardEvent) => { if (isSettings(e)) setTab('settings') }; window.addEventListener('keydown', go, true); return () => window.removeEventListener('keydown', go, true) }, [])
   const words = useMemo(() => q.toLowerCase().split(/\s+/).filter(Boolean), [q])
   const shown = useMemo(() => {
     return KEYS.map(([group, rows]) => [group, rows.filter(([k, what]) => words.every(w => `${group} ${k.replace(/Mod/g, MOD).replace(/Alt/g, ALT)} ${what}`.toLowerCase().includes(w)))] as const).filter(([, rows]) => rows.length)
@@ -227,6 +235,7 @@ function Panel({ first, code, onClose }: { first: Tab; code?: string; onClose: (
         <div className="help-tabs" role="tablist">
           <Glide on="button.on" line />
           <button role="tab" aria-selected={tab === 'keys'} className={tab === 'keys' ? 'on' : ''} onClick={() => setTab('keys')}><Icon name="keyboard" size={16} />Shortcuts</button>
+          <button role="tab" aria-selected={tab === 'snippets'} className={tab === 'snippets' ? 'on' : ''} onClick={() => setTab('snippets')}><Icon name="code" size={16} />Snippets</button>
           <button role="tab" aria-selected={tab === 'drawn'} className={tab === 'drawn' ? 'on' : ''} onClick={() => setTab('drawn')}><Icon name="braces" size={16} />Step-through</button>
           <button role="tab" aria-selected={tab === 'format'} className={tab === 'format' ? 'on' : ''} onClick={() => setTab('format')}><Icon name="rows" size={16} />Input format</button>
           <button role="tab" aria-selected={tab === 'look'} className={tab === 'look' ? 'on' : ''} onClick={() => setTab('look')}><Icon name="palette" size={16} />Appearance</button>
@@ -234,7 +243,7 @@ function Panel({ first, code, onClose }: { first: Tab; code?: string; onClose: (
         </div>
         <button className="help-close" aria-label="Close" title="Close (Esc)" onClick={onClose}>×</button>
       </header>
-      {tab === 'look' ? <Appearance /> : tab === 'drawn' ? <div className="help-body"><DrawnHelp code={code} /></div> : tab === 'format' ? <div className="help-body"><FormatHelp /></div> : tab === 'keys' ? (
+      {tab === 'look' ? <Appearance /> : tab === 'snippets' ? <div className="help-body"><Snippets start={snippet} /></div> : tab === 'drawn' ? <div className="help-body"><DrawnHelp code={code} /></div> : tab === 'format' ? <div className="help-body"><FormatHelp /></div> : tab === 'keys' ? (
         <div className="help-body">
           <input className="help-find" value={q} onChange={e => setQ(e.target.value)} placeholder="Find a shortcut, such as undo or zoom" aria-label="Find a shortcut" spellCheck={false} />
           <EditorHotkeys words={words} />
@@ -273,10 +282,6 @@ function Panel({ first, code, onClose }: { first: Tab; code?: string; onClose: (
             <EditorSettings />
           </div>
           <div className="help-setting top">
-            <span>Tab words</span>
-            <TabWords />
-          </div>
-          <div className="help-setting top">
             <span>Starting code</span>
             <StartingCode />
           </div>
@@ -288,20 +293,26 @@ function Panel({ first, code, onClose }: { first: Tab; code?: string; onClose: (
 
 const typing = (t: EventTarget | null) => !!(t as HTMLElement | null)?.closest?.('input, textarea, select, [contenteditable], .cm-editor')
 
+/** Ctrl+Shift+; by where the key is, or by what it types: on a Spanish keyboard the ; is somewhere else. */
+const isSettings = (e: KeyboardEvent) => (e.ctrlKey || e.metaKey) && e.shiftKey && !e.altKey && (e.code === 'Semicolon' || e.key === ';')
+
 /** A small round button in the corner, and the panel it opens. */
 export function Help() {
   const [open, setOpen] = useState<Opened | null>(null)
   useEffect(() => {
     const show = (e: Event) => setOpen((e as CustomEvent<Opened>).detail ?? { tab: 'keys' })
     const key = (e: KeyboardEvent) => { if (e.key === '?' && !e.ctrlKey && !e.metaKey && !e.altKey && !typing(e.target) && !document.querySelector('dialog[open]')) { e.preventDefault(); setOpen({ tab: 'keys' }) } }
+    // Before the code editor sees it, where Ctrl+; does something else.
+    const settings = (e: KeyboardEvent) => { if (!isSettings(e)) return; e.preventDefault(); e.stopPropagation(); setOpen(o => o ?? { tab: 'settings' }) }
+    window.addEventListener('keydown', settings, true)
     window.addEventListener(OPEN, show)
     window.addEventListener('keydown', key)
-    return () => { window.removeEventListener(OPEN, show); window.removeEventListener('keydown', key) }
+    return () => { window.removeEventListener(OPEN, show); window.removeEventListener('keydown', key); window.removeEventListener('keydown', settings, true) }
   }, [])
   return (
     <>
       <button type="button" className="help-button" aria-label="Help and settings" title="Help and settings (?)" onClick={() => setOpen({ tab: 'keys' })}><Icon name="help" size={19} /></button>
-      {open && <Panel first={open.tab} code={open.code} onClose={() => setOpen(null)} />}
+      {open && <Panel first={open.tab} code={open.code} snippet={open.snippet} onClose={() => setOpen(null)} />}
     </>
   )
 }

@@ -9,7 +9,7 @@ export const COMMANDS = [
   { id: 'back', group: 'Code', label: 'Go back to where you were', key: 'Alt-ArrowLeft' },
   { id: 'comment', group: 'Code', label: 'Comment lines, or uncomment them', key: 'Mod-/' },
   { id: 'blockComment', group: 'Code', label: 'Comment what is selected', key: 'Shift-Alt-a' },
-  { id: 'skip', group: 'Code', label: 'Skip these lines in step-through, or stop skipping them', key: 'Shift-Alt-s' },
+  { id: 'skip', group: 'Code', label: 'Skip these lines in step-through, or stop skipping them', key: 'F9' },
   { id: 'below', group: 'Lines', label: 'New line below', key: 'Alt-Enter' },
   { id: 'above', group: 'Lines', label: 'New line above', key: 'Shift-Alt-Enter' },
   { id: 'finish', group: 'Lines', label: 'End the line with ; and start the next', key: 'Mod-;' },
@@ -27,8 +27,9 @@ export const COMMANDS = [
   { id: 'cursorUp', group: 'Select', label: 'Another cursor above', key: 'Mod-Alt-ArrowUp' },
   { id: 'line', group: 'Select', label: 'Select the line', key: 'Alt-l' },
   { id: 'wider', group: 'Select', label: 'Select what is around the selection', key: 'Mod-i' },
-  { id: 'find', group: 'Move', label: 'Find and replace', key: 'Mod-f' },
-  { id: 'goto', group: 'Move', label: 'Go to a line', key: 'Mod-Alt-g' },
+  { id: 'find', group: 'Move', label: 'Find', key: 'Mod-f' },
+  { id: 'replace', group: 'Move', label: 'Find and replace', key: 'Mod-h' },
+  { id: 'goto', group: 'Move', label: 'Go to a line', key: 'Mod-g' },
   { id: 'bracket', group: 'Move', label: 'Go to the matching bracket', key: 'Mod-Shift-\\' },
   { id: 'fold', group: 'Move', label: 'Fold the block', key: 'Mod-Shift-[' },
   { id: 'unfold', group: 'Move', label: 'Unfold it', key: 'Mod-Shift-]' },
@@ -57,6 +58,15 @@ export const WORDS: Expand[] = [
   { word: 'fora', lang: 'java', text: 'for (int ${x} : ${a}) {\n\t${}\n}' },
 ]
 
+/** Selected code as the text of a snippet: without the indentation it had where it was, and with tabs, which become yours. */
+export function asSnippet(code: string, tab: number): string {
+  const lines = code.replace(/\r/g, '').replace(/^\s*\n/, '').trimEnd().split('\n'), lead = (s: string) => /^ */.exec(s)![0].length
+  const spaced = lines.map(l => l.replace(/^[ \t]+/, s => s.replace(/\t/g, ' '.repeat(tab)))), full = spaced.slice(1).filter(l => l.trim())
+  // The first line may have been selected from its middle. Then the last one, usually its closing brace, says how deep it was.
+  const own = lead(spaced[0]!) || (full.length ? Math.min(...full.map(lead)) : 0)
+  return spaced.map((l, i) => { const n = Math.max(0, lead(l) - own); return !l.trim() ? '' : i === 0 ? l.trimStart() : '\t'.repeat(Math.floor(n / tab)) + ' '.repeat(n % tab) + l.trimStart() }).join('\n')
+}
+
 const MODS = ['Mod', 'Ctrl', 'Alt', 'Shift', 'Meta']
 /** A key in one spelling, whatever order its parts came in. Null when it isn't one. */
 export function tidyKey(key: string): string | null {
@@ -66,7 +76,7 @@ export function tidyKey(key: string): string | null {
 }
 /** Keys Heapstr or the browser needs, and what for. */
 const TAKEN: Record<string, string> = {
-  'Mod-Enter': 'runs the tests', 'Mod-Shift-Enter': 'starts the stress test', 'Mod-k': 'opens the commands', 'Alt-t': 'starts the timer',
+  'Mod-Enter': 'runs the tests', 'Mod-Shift-Enter': 'starts the stress test', 'Mod-k': 'opens the commands', 'Mod-Shift-;': 'opens the settings', 'Alt-t': 'starts the timer',
   'Mod-w': 'closes the tab', 'Mod-Shift-w': 'closes the window', 'Mod-t': 'opens a tab', 'Mod-Shift-t': 'opens a closed tab', 'Mod-n': 'opens a window', 'Mod-Shift-n': 'opens a private window',
   'Mod-c': 'copies', 'Mod-v': 'pastes', 'Mod-x': 'cuts', 'Mod-z': 'undoes', 'Mod-y': 'redoes', 'Mod-Shift-z': 'redoes', 'Mod-a': 'selects everything',
 }

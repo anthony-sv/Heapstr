@@ -1,0 +1,47 @@
+/* Cards under the mouse, the STL sheet, and the line under what wouldn't compile. */
+.cm-tooltip.cm-tooltip-hover:has(.cm-tip) { border-radius: 10px; box-shadow: 0 10px 34px var(--shadow); overflow: hidden; z-index: 30; }
+.cm-tip { max-width: min(520px, 90vw); max-height: 380px; overflow: auto; padding: 10px 13px; font: 13.5px/1.5 var(--ui); overscroll-behavior: contain; }
+.cm-tip > * + * { margin-top: 9px; padding-top: 9px; border-top: 1px solid var(--line); }
+.cm-tip p, .cm-completionInfo p { margin: 6px 0 0; }
+.cm-tip code, .cm-tip pre, .cm-completionInfo code, .cm-completionInfo pre { font: 12.5px/1.55 var(--code-font); overflow-wrap: anywhere; white-space: pre-wrap; }
+.tip-type > :first-child { margin-top: 0; }
+.tip-facts { margin-top: 3px; color: var(--muted); font-size: 13px; }
+.tip-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 14px; }
+.tip-head .tip-name { font-weight: 700; font-size: 13.5px; }
+.tip-cost { color: var(--muted); font-size: 12.5px; }
+.tip-code { margin: 8px 0 0; padding: 8px 10px; border-radius: 7px; background: var(--board); }
+.tip-out { color: var(--muted); }
+.tip-trap b, .stl-trap b { color: var(--amber); }
+.tip-doc .link { margin-top: 8px; padding: 0; }
+.tip-wrong { margin: 0; color: var(--bad); }
+.cm-wrong { text-decoration: underline wavy var(--bad); text-decoration-skip-ink: none; text-underline-offset: 3px; }
+.cm-tooltip.cm-completionInfo { width: 380px; max-width: 380px; padding: 10px 13px; font: 13.5px/1.5 var(--ui); border-radius: 8px; }
+.cm-tooltip-autocomplete .cm-completionDetail { margin-left: 1.4em; font-style: normal; color: var(--muted); }
+.cm-tooltip-autocomplete li[aria-selected] .cm-completionDetail { color: inherit; opacity: .8; }
+
+.stl .stl-name, h2.stl-name { font-family: var(--code-font); }
+.stl .lib-list .stl-name { font-size: 13px; }
+.stl-foot { margin: 0; padding: 10px 16px; border-top: 1px solid var(--line); font-size: 13px; }
+.stl-main { overflow: auto; gap: 14px; }
+.stl-main > .row { flex-wrap: wrap; align-items: baseline; gap: 4px 14px; }
+.stl-main p { max-width: 78ch; margin: 0; }
+.stl-main h3 { margin: 0 0 6px; font-size: 13px; font-weight: 600; color: var(--muted); }
+.stl-cost { color: var(--muted); }
+.stl-forms { border: 1px solid var(--line); border-radius: 9px; }
+.stl-form { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 2px 8px; padding: 9px 10px 9px 13px; }
+.stl-form + .stl-form { border-top: 1px solid var(--line); }
+.stl-label { grid-column: 1 / -1; color: var(--muted); font-size: 13px; }
+.stl-main code { font: 13px/1.55 var(--code-font); white-space: pre-wrap; overflow-wrap: anywhere; }
+.stl-example { display: grid; gap: 4px; margin: 0; padding: 11px 13px; border-radius: 9px; background: var(--board); font: 13px/1.55 var(--code-font); }
+.stl-example > span { color: var(--muted); white-space: pre-wrap; }
+.stl-members { width: 100%; border-collapse: collapse; font-size: 14px; }
+.stl-members td { padding: 3px 14px 3px 0; border-top: 1px solid var(--line); vertical-align: baseline; }
+.stl-members td:nth-child(2) { white-space: nowrap; color: var(--muted); font-size: 13px; }
+.stl-members button { padding: 3px 7px; margin-left: -7px; border: 0; background: none; text-align: left; }
+.stl-members button:hover { background: var(--hover); }
+@media (max-width: 720px) { .stl-members td { display: block; border: 0; padding: 0; } .stl-members tr { display: block; padding: 7px 0; border-top: 1px solid var(--line); } }
+.help-compile h4 { margin: 10px 0 0; font-size: 14px; }
+/* Room for one more button in the row above the code. */
+.code .tabs .tab:not(.sol) { padding-inline: 7px; }
+.code .tabs-gap { margin: 0 3px; }
+.code .tabs select { padding: 4px; text-overflow: ellipsis; }

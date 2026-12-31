@@ -20,9 +20,16 @@ import type { Put } from './Editor.tsx'
 import { atCursor, forCursor, isWhole, placeSnippet } from '../shared/snippet.ts'
 import type { Snippet } from '../shared/snippet.ts'
 import { fetchLibrary, Library } from './Library.tsx'
+import { formsOf, STL, varsIn } from '../shared/stl.ts'
+import type { Entry, Form } from '../shared/stl.ts'
+import { STL_OPEN } from './cppHelp.ts'
+import { cppStd, readStd } from './cppStd.ts'
+import { Stl } from './Stl.tsx'
+import { insertStl, openLine } from './stlInsert.ts'
 import type { EditorView } from '@codemirror/view'
-import { keyOf } from '../shared/keys.ts'
+import { asSnippet, keyOf } from '../shared/keys.ts'
 import { runCommand } from './editorCommands.ts'
+import { setEditorPrefs, useEditorPrefs } from './editorSettings.ts'
 import { useEditorKeys } from './editorKeys.ts'
 import { caps } from './KeySettings.tsx'
 import { CHECKERS, GENERATORS, loadTemplates, templates, useTemplates } from './templates.ts'
@@ -31,7 +38,7 @@ import { Palette } from './Palette.tsx'
 import { openActions } from './Palette.tsx'
 import type { Action } from './Palette.tsx'
 import { LessonView } from './learn/LessonView.tsx'
-import { Help, TOOLS_CHANGED } from './Help.tsx'
+import { Help, openHelp, TOOLS_CHANGED } from './Help.tsx'
 import { Sketch } from './Sketch.tsx'
 import { isLink, LAB, message, readPaste, STATS } from './common.ts'
 import type { Notify } from './common.ts'
@@ -108,7 +115,8 @@ export function App() {
     Promise.all([api<Toolchain[]>('GET', 'toolchains'), loadTemplates()]).then(([t]) => setTools(t), e => notify(message(e)))
     const onHash = () => setId(idFromUrl())
     // C++ is named with the standard it is compiled with, which can change in Settings.
-    const retool = () => void api<Toolchain[]>('GET', 'toolchains').then(setTools, () => {})
+    void readStd()
+    const retool = () => { void readStd(); void api<Toolchain[]>('GET', 'toolchains').then(setTools, () => {}) }
     window.addEventListener(TOOLS_CHANGED, retool)
     window.addEventListener('hashchange', onHash)
     const stop = listen(d => {
@@ -191,7 +199,14 @@ function Workspace({ id, tools, problems, notify, remove, converted }: OpenProps
   const [put, setPut] = useState<Put & { slot: Slot } | null>(null)
   /** open, and perhaps with code to save as a new snippet */
   const [library, setLibrary] = useState<{ start?: string } | null>(null)
-  const editor = useRef<EditorView | null>(null), hot = useEditorKeys()
+  /** the STL sheet, and the entry it opens on */
+  const [stl, setStl] = useState<{ start?: string } | null>(null)
+  useEffect(() => {
+    const open = (e: Event) => setStl({ start: (e as CustomEvent<string>).detail })
+    window.addEventListener(STL_OPEN, open)
+    return () => window.removeEventListener(STL_OPEN, open)
+  }, [])
+  const editor = useRef<EditorView | null>(null), hot = useEditorKeys(), prefs = useEditorPrefs()
   const [snippets, setSnippets] = useState<Snippet[]>([])
   const picked = useRef('')
   const caret = useRef<Caret>(null)
@@ -459,6 +474,13 @@ function Workspace({ id, tools, problems, notify, remove, converted }: OpenProps
     setJump(null)
     setPut({ from: place.at, to: place.at, text: place.text, slot })
   }
+  const insertEntry = (e: Entry, f: Pick<Form, 'code' | 'res'>) => {
+    const view = editor.current
+    if (!view) return
+    // Until you put the cursor somewhere, it goes inside main.
+    if (!caret.current) { const c = inBody(view.state.doc.toString(), lang); openLine(view, c.at, c.indent, c.before) }
+    insertStl(view, e, f)
+  }
   const openInVSCode = async () => {
     try {
       await saver.flush()
@@ -598,17 +620,24 @@ function Workspace({ id, tools, problems, notify, remove, converted }: OpenProps
     setResults({}); setLog(null)
   }
 
+  // Once the list has closed: until then it keeps the focus.
+  const fromList = (id: 'replace' | 'goto') => setTimeout(() => { if (editor.current) runCommand(editor.current, id, lang) })
   const actions: Action[] = [
     { group: 'Run', icon: 'play', label: 'Run tests', hint: 'Ctrl Enter', run: () => void run() },
     { group: 'Run', icon: 'bolt', label: 'Stress test against brute force', hint: 'Ctrl Shift Enter', run: () => void startStress() },
     { group: 'Run', icon: 'timer', label: p.timer?.since !== undefined ? 'Pause the timer' : 'Start the timer', hint: 'Alt T', run: toggleTimer },
     ...(p.timer && p.timer.since === undefined && p.timer.ms > 0 ? [{ group: 'Run', icon: 'timer', label: 'Reset the timer to zero', run: () => patch({ timer: null as unknown as undefined }) }] satisfies Action[] : []),
     { group: 'Run', icon: 'sync', label: onSave ? "Don't run the tests when I save in another editor" : 'Run the tests when I save in another editor', run: () => { localStorage.setItem('run-on-save', onSave ? 'off' : 'on'); setOnSave(!onSave) } },
+    { group: 'Code', icon: 'search', label: 'Find and replace in the code', also: 'search rename', hint: caps(keyOf(hot, 'replace')).join(' '), run: () => fromList('replace') },
+    { group: 'Code', icon: 'arrow', label: 'Go to a line', also: 'jump number', hint: caps(keyOf(hot, 'goto')).join(' '), run: () => fromList('goto') },
     { group: 'Code', icon: 'rows', label: 'Format the code', hint: caps(keyOf(hot, 'format')).join(' '), run: () => { if (editor.current) runCommand(editor.current, 'format', lang) } },
     { group: 'Code', icon: 'copy', label: `Copy ${nameOf(current)} into a new solution`, run: () => addSolution(true) },
     { group: 'Code', icon: 'plus', label: 'New solution from the template', run: () => addSolution(false) },
     ...solutions(p).filter(s => s.slot !== slot).map((s): Action => ({ group: 'Code', icon: 'code', label: `Switch to ${s.name}`, run: () => setSlot(s.slot) })),
     { group: 'Code', icon: 'library', label: 'Open the library', run: () => setLibrary({}) },
+    ...(lang === 'cpp' ? [{ group: 'Code', icon: 'library', label: 'Open the STL sheet', also: 'c++ standard library reference docs cheatsheet', run: () => setStl({}) }] satisfies Action[] : []),
+    { group: 'Code', icon: 'rows', label: prefs.minimap ? 'Hide the minimap' : 'Show the minimap', run: () => setEditorPrefs({ minimap: !prefs.minimap }) },
+    ...(picked.current.trim() ? [{ group: 'Code', icon: 'code', label: 'Make a snippet of the selected code', also: 'tab word', run: () => openHelp('snippets', undefined, { lang, text: asSnippet(picked.current, prefs.tab) }) }] satisfies Action[] : []),
     ...(picked.current.trim() ? [{ group: 'Code', icon: 'save', label: 'Save the selected code to my library', run: () => setLibrary({ start: picked.current }) }] satisfies Action[] : []),
     { group: 'Code', icon: 'external', label: 'Open in VS Code', run: () => void openInVSCode() },
     { group: 'Code', icon: 'check', label: p.checker === 'custom' ? 'Edit the checker' : 'Use a custom checker', run: () => setChecker('custom') },
@@ -622,6 +651,7 @@ function Workspace({ id, tools, problems, notify, remove, converted }: OpenProps
     { group: 'Problem', icon: 'trash', label: 'Delete this problem', run: () => void saver.flush().then(() => { location.hash = LAB; remove(id, p.name || 'Untitled') }) },
     ...(gens ?? []).map((g): Action => ({ group: 'Generate a test', icon: 'shuffle', label: g.label, run: () => void usePreset(g) })),
     ...snippets.filter(s => s.lang === lang && !isWhole(s)).map((s): Action => ({ group: 'Insert a snippet', icon: 'code', label: s.title, run: () => insertSnippet(s, snippets) })),
+    ...(lang === 'cpp' ? STL.filter(e => formsOf(e, cppStd()).length).map((e): Action => ({ group: 'Insert from the STL', icon: 'code', label: e.name, also: `${e.find ?? ''} ${e.name.replaceAll('_', ' ')}`, run: () => insertEntry(e, formsOf(e, cppStd(), varsIn(editor.current?.state.doc.toString() ?? ''))[0]!) })) : []),
     ...openActions(problems, id),
   ]
   const passed = p.tests.filter(t => passes(results[t.id])).length
@@ -672,8 +702,9 @@ function Workspace({ id, tools, problems, notify, remove, converted }: OpenProps
               <span className="grow" />
               <button className="tab" title={`Tidy up the spaces and indentation${keyOf(hot, 'format') ? ` (${caps(keyOf(hot, 'format')).join('+')})` : ''}`} onClick={() => { if (editor.current) runCommand(editor.current, 'format', lang) }}>Format</button>
               <button className="tab" title="Ready-made code, and your own" onClick={() => setLibrary({})}>Library</button>
+              {lang === 'cpp' && <button className="tab" title="The C++ standard library: what each part does and costs, ready to insert" onClick={() => setStl({})}>STL</button>}
               <button className="tab" title="Open this problem's folder in VS Code" onClick={() => void openInVSCode()}>VS Code</button>
-              <select aria-label="Language" value={p.toolchain[slot] || p.toolchain.solution} onChange={e => setTool(e.target.value)}>{tools.map(t => <option key={t.id} value={t.id}>{t.label}</option>)}</select>
+              <select aria-label="Language" title={tools.find(t => t.id === (p.toolchain[slot] || p.toolchain.solution))?.label} value={p.toolchain[slot] || p.toolchain.solution} onChange={e => setTool(e.target.value)}>{tools.map(t => <option key={t.id} value={t.id}>{t.label}</option>)}</select>
             </div>
             <Editor key={`${slot}:${lang}:${rev}`} lang={lang} initial={text} onChange={setCode} onRun={() => void run()} lively jump={jump?.slot === slot ? jump : null} put={put?.slot === slot ? put : null} picked={picked} caret={caret} held={editor} />
           </section>
@@ -699,6 +730,7 @@ function Workspace({ id, tools, problems, notify, remove, converted }: OpenProps
         </div>
       </div>
       {palette && <Palette actions={actions} onClose={() => setPalette(false)} />}
+      {stl && <Stl start={stl.start} vars={varsIn(text)} insert={insertEntry} onClose={() => setStl(null)} />}
       {library && <Library lang={lang} into={{ lang, insert: insertSnippet }} start={library.start} onClose={() => setLibrary(null)} />}
     </div>
   )

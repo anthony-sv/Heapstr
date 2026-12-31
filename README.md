@@ -48,9 +48,21 @@ When a problem accepts several answers, write a small checker in any of the lang
 
 **Format** (Shift+Alt+F) tidies the code. C++, C# and Java use clang-format, which comes with LLVM, with Visual Studio's Clang tools and with VS Code's C++ extension; without it only the indentation is fixed. Python needs only Python. Only spaces and line breaks change, and code with a missing bracket is left alone.
 
+**Find and replace** (Ctrl+F, or Ctrl+H to replace) starts with the word under the cursor, counts the matches, and can keep to the lines you selected, for renaming a variable in one function. Alt+Enter puts a cursor on every match. **Go to a line** (Ctrl+G) shows the line while you type its number, and also takes `+5`, `-5` or `42:7`; Esc brings you back.
+
 **Hotkeys** copy, move, join and delete lines, add cursors, end a line with `;`, or put `// heapstr: skip` around what is selected. Press **?** and click a key to change it.
 
-**Tab words** turn a short word into code: `fori` and Tab writes the loop, and Tab again goes to the next part to fill in. Change them or add your own in **Settings**.
+**Snippets** turn a short word into code: `fori` and Tab writes the loop, and Tab again goes to the next part to fill in. They are suggested as you type. To add your own, press **?** and open **Snippets**, or select code and pick **Make a snippet of the selected code** in Ctrl+K.
+
+**Minimap** shows the whole file in small beside the code, with your search matches and errors marked; click or drag it to move. It is off until you turn it on in **Settings** or Ctrl+K.
+
+## The STL at hand
+
+In C++, **STL** above the code opens a sheet of the standard library as contests use it: containers, algorithms, bits, views, GCC's ordered set and a few ready-made pieces. Search by name or by what you want to do, like `first greater than x` or `remove duplicates`. Each entry has its cost, the usual mistakes and an example, and **Insert** writes it with variables from your code, so `upper_bound` becomes `auto it = ranges::upper_bound(a, x);`. With C++17 in **Settings** you get the iterator version, and a `set` gets its own `s.upper_bound(x)`. A test compiles and runs every example.
+
+**Point at a name** to read the same thing right there. With clangd you also see types, what is behind `auto`, and the size, alignment and offsets of your structs. Names are suggested as you type, and what won't compile is underlined when you stop typing. Each of these can be turned off in **Settings**.
+
+clangd comes with LLVM and with Visual Studio's Clang tools. Heapstr gives it the headers of the GCC that compiles your code; for GCC in WSL it copies them once, about 11 MB, to your temporary folder. It stops after ten minutes without use. Errors come from Clang, so now and then it may disagree with GCC, and GCC decides when you run.
 
 ## A library
 
@@ -58,7 +70,7 @@ When a problem accepts several answers, write a small checker in any of the lang
 
 Save your own next to them, or use **Add my folder** to list the code files you already keep somewhere. A snippet of statements, like fast input setup or a loop over test cases, goes where the cursor is instead; a line `// where: cursor` or `// where: top` at the top of a file says which, if the guess is wrong.
 
-**Settings** also has the C++ standard (17, 20 or 23), warnings (`-Wall -Wextra -Wshadow`), the checks, whether `LOCAL` is defined, extra GCC flags, and for the editor the font size, the indent width, where the formatter puts braces, your Tab words and Vim keys. In Vim mode `gd` goes to a definition.
+**Settings** also has the C++ standard (17, 20 or 23), warnings (`-Wall -Wextra -Wshadow`), the checks, whether `LOCAL` is defined, extra GCC flags, and for the editor the font size, the indent width, where the formatter puts braces, the minimap, suggestions and Vim keys. In Vim mode `gd` goes to a definition.
 
 New solutions start from your own starting code if you set one in **Settings**, or pick a whole program in the library and press **Use as my starting code**. C++ is compiled with `-O2` and, unless you turn it off, `LOCAL` defined, so `#ifdef LOCAL` debug output works; it goes to the error output and doesn't affect the verdict. They are ordinary files in [`library/`](library) and `workspace/_library/`, so they can be used without Heapstr too.
 
@@ -130,7 +142,7 @@ Heapstr has no account and sends nothing anywhere. It only goes online to fetch 
 
 ## Shortcuts
 
-The **?** button at the bottom left lists them all, lets you change those of the code editor, and holds the settings, the themes, and which compilers Heapstr found.
+The **?** button at the bottom left lists them all, lets you change those of the code editor, and holds the settings, the themes, and which compilers Heapstr found. Ctrl+Shift+; opens the settings from anywhere.
 
 | Anywhere | |
 | --- | --- |
