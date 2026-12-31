@@ -5,6 +5,11 @@ import { arrayFacts, CELL, distances, graphFacts, layout, prefixSums, R, sortCel
 import { renderNote } from '../markdown.ts'
 import { SIDES } from './shapes.ts'
 import { flowFrom } from './flow.ts'
+import { seqFrom } from './seqs.ts'
+import { Field } from './MoreStructures.tsx'
+import { Join } from './Join.tsx'
+import type { Other } from './Join.tsx'
+import { foundIn, letterCounts, palindromes, partOf, power, prefixFunction, reversed, rotated, stringFacts, suffixArray, without, zFunction } from './strings.ts'
 import { canTree, pointsFrom, treeFrom } from './structures.ts'
 import { suffixes, trieFrom } from './tries.ts'
 import type { ArrayObj, GraphObj, GridObj, Obj, TextObj, VarsObj } from './model.ts'
@@ -70,13 +75,15 @@ export const Name = ({ value, onCommit }: { value: string; onCommit: (v: string)
 
 export function ArrayView({ o, tool, zoom, change, commit }: Props<ArrayObj>) {
   const set = (i: number, v: string) => change({ ...o, cells: o.str && v.length > 1 ? [...o.cells.slice(0, i), ...v, ...o.cells.slice(i + 1)] : o.cells.map((c, j) => (j === i ? v : c)) })
+  const n = o.cells.length, up = o.tall === 'up'
+  const part = partOf(o), found = new Set(foundIn(o).found.flatMap(([a, b]) => Array.from({ length: b - a }, (_, k) => a + k)))
   return (
-    <div className="arr">
+    <div className={`arr${o.tall ? ' tall' : ''}`}>
       <Name value={o.name} onCommit={name => change({ ...o, name })} />
-      <div className="cells">
+      <div className="cells" style={up ? { flexDirection: 'column-reverse' } : undefined}>
         {o.cells.map((c, i) => (
           <div key={i} className="slot">
-            <Cell className={`cell${o.marks.includes(i) ? ' marked' : ''}`} value={c} label={`${o.name}[${i + (o.base ?? 1)}]`} onCommit={v => set(i, v)}
+            <Cell className={`cell${o.marks.includes(i) ? ' marked' : part && i > part[0] && i < part[1] ? ' part' : ''}${found.has(i) ? ' found' : ''}`} value={c} label={`${o.name}[${i + (o.base ?? 1)}]`} onCommit={v => set(i, v)}
               onClick={() => tool === 'select' && change({ ...o, marks: o.marks.includes(i) ? o.marks.filter(x => x !== i) : [...o.marks, i] })} />
             <span className="idx">{i + (o.base ?? 1)}</span>
           </div>
@@ -85,13 +92,13 @@ export function ArrayView({ o, tool, zoom, change, commit }: Props<ArrayObj>) {
       {o.pointers.map((p, k) => {
         const stack = o.pointers.slice(0, k).filter(q => q.i === p.i).length
         return (
-          <div key={k} className="ptr" style={{ left: p.i * CELL + CELL / 2 + stack * 20, top: CELL + 24 }} title="Drag to move. Double-click to remove."
+          <div key={k} className="ptr" style={o.tall ? { left: CELL + 24 + stack * 22, top: ((up ? n - 1 - p.i : p.i) + 0.5) * CELL } : { left: p.i * CELL + CELL / 2 + stack * 20, top: CELL + 24 }} title="Drag to move. Double-click to remove."
             onDoubleClick={() => change({ ...o, pointers: o.pointers.filter((_, j) => j !== k) })}
             onPointerDown={e => {
               if (tool !== 'select') return
               e.stopPropagation()
-              drag(e, zoom, dx => change({
-                ...o, pointers: o.pointers.map((q, j) => (j === k ? { ...q, i: Math.max(0, Math.min(o.cells.length - 1, Math.round(p.i + dx / CELL))) } : q)),
+              drag(e, zoom, (dx, dy) => change({
+                ...o, pointers: o.pointers.map((q, j) => (j === k ? { ...q, i: Math.max(0, Math.min(o.cells.length - 1, Math.round(p.i + (o.tall ? (up ? -dy : dy) : dx) / CELL))) } : q)),
               }, true), moved => { if (moved) commit() })
             }}>{p.name}</div>
         )
@@ -223,30 +230,58 @@ export function TextView({ o, change, remove }: Props<TextObj>) {
 }
 
 /** The tools that make sense for whatever is selected. */
-export function ObjectBar({ o, change, remove, add, write }: { o: Obj; change: (o: Obj) => void; remove: () => void; add: (o: Obj) => void; /** start typing on a figure or arrow */ write: () => void }) {
+export function ObjectBar({ o, strings, point, change, commit, remove, add, write, short }: { o: Obj; /** the other strings on the board, to join with */ strings: Other[]; /** marks one of them on the board */ point: (id: string | null) => void; change: (o: Obj, transient?: boolean) => void; /** ends a run of transient changes */ commit: () => void; remove: () => void; /** puts new things on the board, each clear of the rest */ add: (...o: Obj[]) => void; /** start typing on a figure or arrow */ write: () => void; /** leave out the hint where room is tight */ short?: boolean }) {
   let tools: ReactNode = null
   let facts: string[] = []
-  const b = (label: string, run: () => void, title?: string) => <button key={label} onClick={run} title={title}>{label}</button>
+  const b = (label: string, run: () => void, title?: string, on?: boolean) => <button key={label} onClick={run} title={title} aria-pressed={on}>{label}</button>
   if (o.type === 'array') {
-    facts = arrayFacts(o)
+    facts = o.str ? [...arrayFacts(o), ...stringFacts(o)] : arrayFacts(o)
+    const part = partOf(o), base = o.base ?? 1
+    const up = o.tall === 'up'
     const names = ['i', 'j', 'l', 'r', 'k', 'p', 'q']
     const free = names.find(n => !o.pointers.some(p => p.name === n))
-    const derive = (name: string, cells: string[]) => add({ ...o, id: uid(), y: o.y + 110, name, cells, live: undefined, pointers: [], marks: [] })
+    // What is made from it goes underneath, or beside it when it stands up.
+    const under = (gap: number) => (o.tall ? { x: o.x + CELL + 130, y: o.y } : { x: o.x, y: o.y + gap }), room = o.pointers.length ? 190 : 160
+    const derive = (name: string, cells: string[]) => add({ ...o, id: uid(), ...under(110), name, cells, live: undefined, find: undefined, regex: undefined, pointers: [], marks: [] })
+    /** A list of numbers worked out from a string, each under its letter. */
+    const list = (name: string, v: number[]): ArrayObj => ({ ...o, id: uid(), ...under(110), name: `${name}_${o.name}`, str: false, cells: v.map(String), live: undefined, find: undefined, regex: undefined, pointers: [], marks: [] })
     const words = !o.cells.every(c => /^[^\d\s-]\S*$/.test(c)) ? [] : o.str ? (o.cells.length <= 12 ? suffixes(o.cells.join('')) : []) : o.cells
-    const trie = words.length > 1 ? trieFrom(words, { x: o.x, y: o.y + (o.pointers.length ? 190 : 160) }) : null
+    const trie = words.length > 1 ? trieFrom(words, under(room)) : null
     const sums = o.str ? null : prefixSums(o.cells)
     tools = <>
+      {o.str && <Field key={`find ${o.id}`} label={o.regex ? 'Find a regex' : 'Find'} value={o.find} live={v => change({ ...o, find: v || undefined }, true)} done={commit} />}
+      {o.str && b('Regex', () => change({ ...o, regex: o.regex ? undefined : true }), 'Look for a regular expression, such as B|b, [aeiou]+ or (ab)*c. Matches are taken from left to right and do not overlap', !!o.regex)}
+      {o.str && <Field key={`add ${o.id}`} label="Add letters" enter={t => { const more = [...t.replace(/\s/g, '')]; if (more.length) change({ ...o, ...(up ? { y: o.y - more.length * CELL } : {}), cells: [...o.cells, ...more] }) }} />}
+      {o.str && <Field key={`power ${o.id}`} label={part ? 'Power of part' : 'Power'} enter={t => { const made = power(o, t.trim()); if (typeof made === 'string') return made; derive(`pow_${o.name}`, made) }} />}
+      {o.str && strings.length > 0 && <Join key={`join ${o.id}`} o={o} others={strings} point={point} join={(l, r) => derive(`${l.name}_${r.name}`.slice(0, 24), [...l.cells, ...r.cells])} />}
+      {o.cells.length > 1 && b(part ? 'Reverse part' : 'Reverse', () => change(reversed(o)), part ? 'Turns around what is between the marks' : 'Turns all of it around. Click two cells to mark a part')}
+      {o.str && o.cells.length > 1 && b(part ? 'Rotate part' : 'Rotate', () => change(rotated(o)), 'The first letter goes to the end')}
+      {part && b(o.str ? 'Substring' : 'Subarray', () => derive(`${o.str ? 'sub' : 'part'}_${o.name}`, o.cells.slice(part[0], part[1] + 1)), 'A copy of what is between the marks')}
+      {part && part[1] - part[0] + 1 < o.cells.length && b('Cut part', () => change(without(o)), 'Takes out what is between the marks')}
+      {o.marks.length > 0 && b('Clear marks', () => change({ ...o, marks: [] }))}
+      {o.str && o.cells.length > 1 && <>
+        {b('Prefix function', () => add(list('pi', prefixFunction(o.cells))), 'KMP: for each place, the longest prefix of the string that also ends there')}
+        {b('Z function', () => add(list('z', zFunction(o.cells))), 'For each place, how many letters from there on match the start. The first is 0')}
+        {b('Palindromes', () => { const { odd, even } = palindromes(o.cells); add(list('odd', odd), list('even', even)) }, 'Manacher: how many palindromes have their middle at each letter (odd length), and just before it (even length)')}
+        {b('Suffix array', () => { const { sa, lcp } = suffixArray(o.cells); add(list('sa', sa.map(i => i + base)), list('lcp', lcp)) }, 'Where each suffix starts, in sorted order, and how many letters each shares with the one before it')}
+        {b('Letter counts', () => add(letterCounts(o, under(o.tall ? 0 : room - 20))))}
+      </>}
       {free && b('Add pointer', () => change({ ...o, pointers: [...o.pointers, { name: free, i: Math.min(o.pointers.length, o.cells.length - 1) }] }))}
+      {b('Vertical', () => change({ ...o, tall: o.tall ? undefined : 'down' }), o.tall ? 'On: lay it down again' : 'Stand it up, one cell under the other', !!o.tall)}
+      {o.tall && b('First at the bottom', () => change({ ...o, tall: up ? 'down' : 'up' }), 'Counts from the bottom up, the way a stack grows', up)}
+      {o.cells.length > 0 && b('Stack', () => add({ ...seqFrom(o, 'stack'), ...under(room) }), 'A stack of these values, the last one on top, to push and pop')}
+      {o.cells.length > 0 && b('Queue', () => add({ ...seqFrom(o, 'queue'), ...under(room) }), 'A queue of these values, the first one in front. It can become a deque')}
+      {!o.str && o.cells.length > 0 && b('Heap', () => add({ ...seqFrom(o, 'heap'), ...under(room) }), 'The binary heap a priority_queue of these values keeps')}
       {sums && b('Prefix sums', () => derive(`pre_${o.name}`, sums))}
       {trie && b(o.str ? 'Suffix trie' : 'Trie', () => add(trie), o.str ? 'A trie of every suffix of this string' : 'A trie of these words')}
-      {canTree(o) && b('Segment tree', () => add(treeFrom(o, o.y + (o.pointers.length ? 190 : 160))), 'A segment tree or Fenwick tree that follows this array')}
+      {canTree(o) && b('Segment tree', () => add({ ...treeFrom(o, 0), ...under(room) }), 'A segment tree or Fenwick tree that follows this array')}
       {b('Sorted copy', () => derive(`sorted_${o.name}`, sortCells(o.cells)), 'A copy sorted smallest first')}
-      {b('Sorted, largest first', () => derive(`desc_${o.name}`, sortCells(o.cells, true)), 'A copy sorted largest first, like sort with greater<>()')}
-      {b('Sorted set', () => add(setFrom(o, false)), 'A std::set of these values: sorted, each once, with lower_bound and upper_bound')}
-      {o.cells.length > 0 && numeric(o.cells) && b('Hash set', () => add(setFrom(o, true)), "GCC's unordered_set of these values: its buckets and chains")}
+      {!o.str && b('Sorted, largest first', () => derive(`desc_${o.name}`, sortCells(o.cells, true)), 'A copy sorted largest first, like sort with greater<>()')}
+      {!o.str && b('Sorted set', () => add(o.tall ? { ...setFrom(o, false), ...under(0) } : setFrom(o, false)), 'A std::set of these values: sorted, each once, with lower_bound and upper_bound')}
+      {o.cells.length > 0 && numeric(o.cells) && b('Hash set', () => add(o.tall ? { ...setFrom(o, true), ...under(0) } : setFrom(o, true)), "GCC's unordered_set of these values: its buckets and chains")}
       {b(o.base === 0 ? 'Count from 1' : 'Count from 0', () => change({ ...o, base: o.base === 0 ? 1 : 0 }))}
-      {b('+ Cell', () => change({ ...o, cells: [...o.cells, o.str ? 'a' : '0'] }))}
-      {o.cells.length > 1 && b('− Cell', () => change({ ...o, cells: o.cells.slice(0, -1), pointers: o.pointers.map(p => ({ ...p, i: Math.min(p.i, o.cells.length - 2) })), marks: o.marks.filter(i => i < o.cells.length - 1) }))}
+      {!o.str && b('+ Cell', () => change({ ...o, ...(up ? { y: o.y - CELL } : {}), cells: [...o.cells, o.str ? 'a' : '0'] }))}
+      {o.cells.length > 1 && b(o.str ? '− Letter' : '− Cell', () => change({ ...o, ...(up ? { y: o.y + CELL } : {}), cells: o.cells.slice(0, -1), pointers: o.pointers.map(p => ({ ...p, i: Math.min(p.i, o.cells.length - 2) })), marks: o.marks.filter(i => i < o.cells.length - 1) }))}
     </>
   } else if (o.type === 'shape') {
     tools = <>
@@ -293,9 +328,9 @@ export function ObjectBar({ o, change, remove, add, write }: { o: Obj; change: (
     </>
   }
   return (
-    <div className="objbar" onPointerDown={e => e.stopPropagation()}>
+    <div className={`objbar${short ? ' short' : ''}`} onPointerDown={e => e.stopPropagation()}>
       <div className="objtools">{tools}<button onClick={remove}>Delete</button></div>
-      {o.type === 'graph' && <div className="facts"><span>Click a node for distances. Shift+drag between nodes to add or remove an edge.</span></div>}
+      {o.type === 'graph' && !short && <div className="facts"><span>Click a node for distances. Shift+drag between nodes to add or remove an edge.</span></div>}
       {facts.length > 0 && <div className="facts">{facts.map(f => <span key={f}>{f}</span>)}</div>}
     </div>
   )

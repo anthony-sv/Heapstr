@@ -29,7 +29,7 @@ export const itersOf = (o: SetObj, size: number) => (o.hash ? [] : (o.its ?? [])
 export const okValue = (s: string) => s.length > 0 && s.length <= SET.value && !/\s/.test(s)
 /** Whole numbers compare as numbers; anything else as text, the way std::string does. */
 export const numeric = (items: string[]) => items.every(v => INT.test(v))
-const order = (num: boolean) => (a: string, b: string) => {
+export const order = (num: boolean) => (a: string, b: string) => {
   if (num) { const x = BigInt(a), y = BigInt(b); return x < y ? -1 : x > y ? 1 : 0 }
   return a < b ? -1 : a > b ? 1 : 0
 }

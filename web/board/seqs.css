@@ -1,0 +1,57 @@
+.seq { position: relative; }
+.seq svg { position: absolute; left: 0; top: 0; }
+.seq > .cell { position: absolute; margin: 0; }
+.seq > .cell.seen { background: var(--within); }
+.sel > .seq .cell { border-color: var(--cell-line-on); }
+/* A stack is a cup, open at the top; a queue is a pipe, open at both ends. */
+.seq-walls { position: absolute; left: 0; top: 0; box-sizing: content-box; border: 3px solid var(--muted); }
+.seq.stack .seq-walls { margin-left: -3px; border-top: 0; border-radius: 0 0 9px 9px; }
+.seq.queue .seq-walls, .seq.deque .seq-walls { margin: -3px 0 0 -9px; padding: 0 9px; border-left: 0; border-right: 0; }
+.sel > .seq .seq-walls { border-color: var(--accent); }
+.seq.stack > .cell { border-radius: 0; }
+.seq-name { position: absolute; left: 0; width: 0; }
+.seq.queue .seq-name .obj-name, .seq.deque .seq-name .obj-name { right: calc(100% + 16px); }
+.seq.stack .seq-name { width: 43px; }
+.seq.stack .seq-name .obj-name { position: static; margin: 0 -40px; width: auto; text-align: center; }
+.sel > .seq .obj-name { color: var(--accent); }
+.seq-end { position: absolute; transform: translateX(-50%); font: 600 13px var(--mono); color: var(--amber); white-space: nowrap; transition: left .16s, top .16s; }
+.seq-end.side { transform: translateY(-50%); padding-left: 11px; }
+.seq-end.side::before { content: ''; position: absolute; left: -1px; top: 50%; transform: translateY(-50%); border: 5px solid transparent; border-right: 8px solid var(--amber); border-left: 0; }
+.seq-none { position: absolute; left: 0; height: 43px; display: grid; place-items: center; font: 11px var(--mono); color: var(--faint); }
+.seq .idx { position: absolute; }
+.seq .node { cursor: default; }
+.seq .node[data-long] { font-size: 10px; letter-spacing: -.04em; }
+.seq .node.on { border-color: var(--amber); box-shadow: 0 0 0 2px color-mix(in srgb, var(--amber) 45%, transparent); }
+.seq .edge.on { stroke: var(--amber); stroke-width: 2.6; }
+@media (prefers-reduced-motion: no-preference) {
+  .seq > .cell { animation: seq-in .18s ease-out; }
+  @keyframes seq-in { from { opacity: 0; scale: .6; } }
+}
+
+/* A string: the part between two marks, and what was found. */
+.arr .cell.part { background: var(--within); }
+.arr .cell.found { box-shadow: inset 0 -4px 0 var(--amber); }
+
+/* An array standing up: its numbers and pointers are on the right. */
+.arr.tall .cells { flex-direction: column; }
+.arr.tall .slot { display: flex; align-items: center; width: auto; height: 42px; }
+.arr.tall .idx { width: 24px; margin: 0; }
+.arr.tall .ptr { transform: translateY(-50%); padding: 3px 9px 3px 12px; cursor: ns-resize; transition: top .12s; }
+.arr.tall .ptr::before { left: 0; top: 50%; transform: translateY(-50%); border: 5px solid transparent; border-right: 8px solid var(--amber); border-left: 0; }
+
+/* Joining two strings: a list of the others, and the one pointed at stands out on the board. */
+.obj.pointed .cells { outline: 3px solid var(--amber); outline-offset: 4px; border-radius: 3px; }
+.join { position: relative; display: inline-flex; }
+.join-pop { position: absolute; z-index: 30; box-sizing: border-box; width: 320px; display: flex; flex-direction: column; background: var(--raised); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 12px 36px var(--shadow); overflow: hidden; }
+.join-order { display: flex; gap: 4px; padding: 6px; border-bottom: 1px solid var(--line); }
+.join-order button { flex: 1; min-width: 0; border-radius: 6px; font-family: var(--mono); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.join-order button[aria-pressed=true] { background: var(--hover); }
+.join-list { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 4px; }
+.objtools .join-list button { display: flex; align-items: baseline; gap: 10px; width: 100%; padding: 6px 8px; border-radius: 6px; text-align: left; font-weight: 400; }
+.join-list button.on { background: var(--hover); }
+.join-list b { font: 600 13px var(--mono); color: var(--accent); max-width: 90px; overflow: hidden; text-overflow: ellipsis; }
+.join-word { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 13px var(--mono); }
+.join-pop small { flex: none; font-size: 12px; color: var(--muted); }
+.join-made { display: flex; align-items: baseline; gap: 10px; padding: 7px 12px; border-top: 1px solid var(--line); }
+.join-other { color: var(--amber); }
+.objbar-at:has(.join-pop) { z-index: 40; }

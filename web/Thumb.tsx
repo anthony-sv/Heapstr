@@ -9,6 +9,7 @@ import { binary, BOX, maskLayout } from './board/masks.ts'
 import { buildTrie, CHIP, trieLayout } from './board/tries.ts'
 import { forest, hullOf, ROW, treeOf, UNIT } from './board/structures.ts'
 import { hashTable, ROWH, setLayout, sortedOf } from './board/sets.ts'
+import { seqLayout } from './board/seqs.ts'
 import { formulas, HEAD, plotHeight, sliderOf, windowOf } from './board/plots.ts'
 import { sample } from '../shared/plot.ts'
 import { markColor, penColor } from './theme.ts'
@@ -38,8 +39,9 @@ function Mini({ o }: { o: Obj }) {
   switch (o.type) {
     case 'array':
     case 'grid': {
-      const rows = o.type === 'array' ? [o.cells] : o.rows
-      const marked = (r: number, c: number) => (o.type === 'array' ? o.marks.includes(c) : o.marks.includes(`${r},${c}`))
+      const n = o.type === 'array' ? o.cells.length : 0, tall = o.type === 'array' && o.tall, spot = (i: number) => (tall === 'up' ? n - 1 - i : i)
+      const rows = o.type !== 'array' ? o.rows : tall ? o.cells.map((_, r) => [o.cells[spot(r)]!]) : [o.cells]
+      const marked = (r: number, c: number) => (o.type === 'array' ? o.marks.includes(tall ? spot(r) : c) : o.marks.includes(`${r},${c}`))
       return (
         <g transform={`translate(${o.x} ${o.y})`}>
           {rows.map((row, r) => row.map((v, c) => (
@@ -48,7 +50,7 @@ function Mini({ o }: { o: Obj }) {
               {v !== '.' && v !== '#' && <text x={c * CELL + CELL / 2} y={r * CELL + CELL / 2 + 6} className="t-mono mid">{v.slice(0, 4)}</text>}
             </g>
           )))}
-          {o.type === 'array' && o.pointers.map((p, i) => <text key={i} x={p.i * CELL + CELL / 2} y={CELL + 42} className="t-mono mid amber">{p.name}</text>)}
+          {o.type === 'array' && o.pointers.map((p, i) => <text key={i} x={tall ? CELL + 38 : p.i * CELL + CELL / 2} y={tall ? (spot(p.i) + 0.5) * CELL + 6 : CELL + 42} className="t-mono mid amber">{p.name}</text>)}
         </g>
       )
     }
@@ -67,6 +69,17 @@ function Mini({ o }: { o: Obj }) {
         <g transform={`translate(${o.x} ${o.y})`}>
           {t.bars.filter(b => !b.leaf).map(b => <g key={b.id}><rect x={b.l * CELL + 3} y={b.row * ROW} width={(b.r - b.l + 1) * CELL - 5} height={33} rx={7} className={b.use === 'take' ? 't-cell on' : 't-node'} /><text x={((b.l + b.r + 1) / 2) * CELL} y={b.row * ROW + 22} className="t-mono mid">{b.value.slice(0, 4 * (b.r - b.l + 1))}</text></g>)}
           {o.cells.map((c, i) => <g key={i}><rect x={i * CELL} y={t.rows * ROW} width={CELL} height={CELL} className={`t-cell${t.bars.some(b => b.leaf && b.l === i && b.use === 'take') ? ' on' : ''}`} /><text x={i * CELL + CELL / 2} y={t.rows * ROW + CELL / 2 + 6} className="t-mono mid">{c.slice(0, 4)}</text></g>)}
+        </g>
+      )
+    }
+    case 'seq': {
+      const l = seqLayout(o)
+      return (
+        <g transform={`translate(${o.x} ${o.y})`}>
+          {l.nodes.slice(1).map((p, i) => <line key={i} x1={l.nodes[i >> 1]!.x} y1={l.nodes[i >> 1]!.y} x2={p.x} y2={p.y} className="t-edge" />)}
+          {l.nodes.map((p, i) => <g key={i}><circle cx={p.x} cy={p.y} r={R} className="t-node" /><text x={p.x} y={p.y + 5} className="t-mono mid">{o.items[i]!.slice(0, 4)}</text></g>)}
+          {o.kind === 'stack' && <path d={`M0 0V${l.h - 30}H${CELL}V0`} className="t-edge" fill="none" />}
+          {l.cells.map((c, i) => <g key={`c${i}`}><rect x={c.x} y={c.y} width={CELL} height={CELL} className="t-cell" /><text x={c.x + CELL / 2} y={c.y + 27} className="t-mono mid">{o.items[i]!.slice(0, 4)}</text></g>)}
         </g>
       )
     }

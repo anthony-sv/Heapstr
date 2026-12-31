@@ -62,6 +62,8 @@ input.mask-name, input.mask-weight { padding: 0; }
 
 @container board (max-width: 1000px) { .objbar.short .facts { display: none; } }
 .objtools .bar-field { margin: 2px 4px; padding: 1px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--board); font: 13px var(--mono); color: var(--text); width: auto; min-height: 0; height: 25px; }
+.objtools .bar-field[aria-invalid] { border-color: var(--bad); }
+.objtools .bar-wrong { align-self: center; margin-right: 6px; font-size: 12px; color: var(--bad); }
 
 /* Everything you can add, in two rows: the everyday things, then the bigger structures. Smaller than the dock under it. */
 .dock.tray .dock-row { flex-direction: column; gap: 3px; padding: 7px 8px 5px; }
@@ -72,4 +74,4 @@ input.mask-name, input.mask-weight { padding: 0; }
 .dock.tray .orb.named .orb-face svg { width: 17px; height: 17px; }
 .dock.tray .orb-name { font-size: 11px; font-weight: 550; line-height: 1.15; text-align: center; white-space: nowrap; }
 .board .dock.tray { max-width: calc(100% - 20px); }
-@container board (max-width: 560px) { .tray-row { flex-wrap: wrap; } .dock.tray .orb.named { min-width: 50px; padding: 0 3px; } .dock.tray .orb-name { font-size: 10.5px; } }
+@container board (max-width: 700px) { .tray-row { flex-wrap: wrap; } .dock.tray .orb.named { min-width: 50px; padding: 0 3px; } .dock.tray .orb-name { font-size: 10.5px; } }

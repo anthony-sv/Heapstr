@@ -379,7 +379,8 @@ input.varval { width: 90px; padding: 0 5px; }
 .md .katex-display { margin: 6px 0 12px; }
 textarea.note { font-family: var(--ui); background: none; border: 1px dashed var(--accent); resize: none; overflow: hidden; }
 .sel > div.note { outline: 1px dashed var(--glow); }
-.objbar-at { position: absolute; z-index: 10; max-width: calc(100% - 24px); }
+/* As wide as it wants to be, up to a limit: near the right edge it must not be squeezed into a tall column. */
+.objbar-at { position: absolute; z-index: 10; width: max-content; max-width: min(620px, calc(100% - 24px)); }
 .objbar { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
 .objtools { display: flex; flex-wrap: wrap; background: var(--raised); border: 1px solid var(--line); border-radius: 8px; padding: 2px; }
 .objtools button { border: 0; background: none; padding: 3px 9px; font-size: 13px; }

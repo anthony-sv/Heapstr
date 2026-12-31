@@ -161,12 +161,13 @@ export function MaskView({ o, tool, change }: ViewProps<MaskObj>) {
 }
 
 /** A field among an object's tools. With `live` every letter counts, otherwise Enter does. */
-export function Field({ label, value, live, enter, done }: { label: string; value?: string; live?: (v: string) => void; enter?: (v: string) => void; done?: () => void }) {
+export function Field({ label, value, live, enter, done }: { label: string; value?: string; live?: (v: string) => void; /** may answer with what is wrong, and the text then stays */ enter?: (v: string) => string | void; done?: () => void }) {
   const [text, setText] = useState(value ?? '')
+  const [wrong, setWrong] = useState('')
   const shown = live ? value ?? '' : text
-  return <input className="bar-field" aria-label={label} placeholder={label} spellCheck={false} autoComplete="off" maxLength={live ? 100 : 400} value={shown} size={Math.max(label.length - 1, Math.min(24, shown.length + 1))}
-    onChange={e => (live ? live(e.target.value.replace(/\s/g, '')) : setText(e.target.value))} onBlur={done}
-    onKeyDown={e => { e.stopPropagation(); if (e.key === 'Enter') { e.preventDefault(); if (enter) { enter(text); setText('') } else e.currentTarget.blur() } if (e.key === 'Escape') e.currentTarget.blur() }} />
+  return <><input className="bar-field" aria-label={label} placeholder={label} spellCheck={false} autoComplete="off" maxLength={live ? 100 : 400} value={shown} size={Math.max(label.length - 1, Math.min(24, shown.length + 1))}
+    onChange={e => (live ? live(e.target.value.replace(/\s/g, '')) : (setText(e.target.value), setWrong('')))} aria-invalid={!!wrong || undefined} onBlur={done}
+    onKeyDown={e => { e.stopPropagation(); if (e.key === 'Enter') { e.preventDefault(); if (enter) { const no = text.trim() ? enter(text) : ''; setWrong(no || ''); if (!no) setText('') } else e.currentTarget.blur() } if (e.key === 'Escape') e.currentTarget.blur() }} />{wrong && <span className="bar-wrong" role="alert">{wrong}</span>}</>
 }
 
 type Button = (label: string, run: () => void, title?: string, on?: boolean) => ReactNode

@@ -13,7 +13,7 @@ export type Base = {
   /** raised above (or sunk below) the usual order by Bring to front and Send to back */ lift?: number
   /** turned this many degrees, and grown by this factor, around the middle of its box */ rot?: number; scale?: number
 }
-export type ArrayObj = Base & { type: 'array'; name: string; cells: string[]; str: boolean; pointers: { name: string; i: number }[]; marks: number[]; /** number of the first cell; 1 unless set */ base?: 0 | 1 }
+export type ArrayObj = Base & { type: 'array'; name: string; cells: string[]; str: boolean; pointers: { name: string; i: number }[]; marks: number[]; /** number of the first cell; 1 unless set */ base?: 0 | 1; /** standing up, with the first cell at the top ('down') or at the bottom ('up'), like a stack */ tall?: 'down' | 'up'; /** letters being looked for in a string */ find?: string; /** what is looked for is a regular expression */ regex?: true }
 export type Node = { id: number; x: number; y: number }
 export type GEdge = { a: number; b: number; w?: string }
 export type GraphObj = Base & { type: 'graph'; name: string; directed: boolean; nodes: Node[]; edges: GEdge[]; root?: number }
@@ -49,10 +49,11 @@ export const emptyBoard = (): BoardData => ({ objs: [], view: { x: 90, y: 110, z
 
 export function box(o: Obj): { x: number; y: number; w: number; h: number } {
   switch (o.type) {
-    case 'array': return { x: o.x, y: o.y, w: Math.max(1, o.cells.length) * CELL, h: CELL + 24 + (o.pointers.length ? 34 : 0) }
+    case 'array': if (o.tall) return { x: o.x, y: o.y, w: CELL + 24 + (o.pointers.length ? 34 : 0), h: Math.max(1, o.cells.length) * CELL }
+      return { x: o.x, y: o.y, w: Math.max(1, o.cells.length) * CELL, h: CELL + 24 + (o.pointers.length ? 34 : 0) }
     case 'code': case 'shape': case 'image': return { x: o.x, y: o.y, w: o.w, h: o.h }
     case 'grid': return { x: o.x, y: o.y, w: (o.rows[0]?.length ?? 1) * CELL, h: o.rows.length * CELL }
-    case 'seg': case 'dsu': case 'points': case 'trie': case 'flow': case 'mask': case 'set': case 'plot': return structureBox(o)
+    case 'seg': case 'dsu': case 'points': case 'trie': case 'flow': case 'mask': case 'set': case 'plot': case 'seq': return structureBox(o)
     case 'vars': return { x: o.x, y: o.y, w: o.vars.length * 84, h: 36 }
     case 'text': { const l = o.text.split('\n'); return { x: o.x, y: o.y, w: Math.max(...l.map(s => s.length), 4) * 10, h: l.length * 26 } }
     case 'graph': {

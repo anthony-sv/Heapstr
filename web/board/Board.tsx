@@ -11,6 +11,8 @@ import { contains, cornersOf, fromCorners, KINDS, outline, SIDES, spanning, stro
 import type { Kind, Look } from './shapes.ts'
 import { Calculator } from './Calculator.tsx'
 import { CodeBlock, pickTool } from './CodeBlock.tsx'
+import { newHeap, newQueue, newStack } from './seqs.ts'
+import { freeName, newString, otherStrings } from './strings.ts'
 import { bounds, box, caseToObjs, covers, drawOrder, dropErased, emptyBoard, fromLocal, isErased, isInk, MARK, objsToCase, outer, place, placeBelow, rub, syncSizes, textToObjs, toLocal, turnOf, turnSvg, uid } from './model.ts'
 import type { ArrowObj, BoardData, InkObj, Obj, ShapeObj, StrokeObj, View, CodeObj, ImageObj } from './model.ts'
 import { ArrayView, drag, GraphView, GridView, ObjectBar, pressing, TextView, VarsView } from './objects.tsx'
@@ -164,6 +166,10 @@ const KIND_NAME: Record<Kind, string> = { rect: 'Rectangle', ellipse: 'Circle', 
 
 const INSERT: [string, IconName, (at: { x: number; y: number }) => Obj][] = [
   ['Array', 'array', at => ({ id: uid(), ...at, type: 'array', name: 'a', str: false, cells: ['3', '1', '4', '1', '5'], pointers: [], marks: [] })],
+  ['String', 'string', newString],
+  ['Stack', 'stack', newStack],
+  ['Queue', 'queue', newQueue],
+  ['Heap', 'heap', newHeap],
   ['Graph', 'graph', at => caseToObjs({ edges: { k: 'graph', n: 5, directed: false, edges: [[1, 2], [2, 3], [3, 4], [4, 1], [3, 5]] } }, at, false)[0]!],
   ['Tree', 'tree', at => caseToObjs({ edges: { k: 'graph', n: 7, directed: false, edges: [[1, 2], [1, 3], [2, 4], [2, 5], [3, 6], [3, 7]] } }, at, false)[0]!],
   ['Grid', 'grid', at => ({ id: uid(), ...at, type: 'grid', name: 'g', nums: false, rows: Array.from({ length: 4 }, () => Array(6).fill('.')), palette: '.#', marks: [] })],
@@ -193,6 +199,8 @@ export const Board = forwardRef<BoardHandle, { tools: Toolchain[] | null; initia
     const [recent, setRecent] = useState(recentColors)
     const [picking, setPicking] = useState(false)
     const [sel, setSel] = useState<string | null>(null)
+    /** a string pointed at in the list for joining */
+    const [hinted, setHinted] = useState<string | null>(null)
     /** several things picked at once, by drawing a box around them or with Shift+click */
     const [group, setGroup] = useState<string[]>([])
     /** the box being drawn, in screen coordinates within the board */
@@ -278,8 +286,13 @@ export const Board = forwardRef<BoardHandle, { tools: Toolchain[] | null; initia
     const root = useRef<HTMLDivElement>(null)
     /** How tall a structure's tools are, facts included, so they go where they cover nothing. */
     const barBox = useRef<HTMLDivElement>(null)
-    const [barTall, setBarTall] = useState(0)
-    useLayoutEffect(() => { const h = barBox.current?.offsetHeight ?? 0; if (h && Math.abs(h - barTall) > 4) setBarTall(h) })
+    const [barSize, setBarSize] = useState({ id: '', w: 0, h: 0 })
+    useLayoutEffect(() => {
+      const el = barBox.current
+      // Squeezed in beside something it is another shape, which says nothing about how much room it wants.
+      if (!el || !sel || el.dataset.tight) return
+      if (barSize.id !== sel || Math.abs(el.offsetHeight - barSize.h) > 4 || Math.abs(el.offsetWidth - barSize.w) > 4) setBarSize({ id: sel, w: el.offsetWidth, h: el.offsetHeight })
+    })
     const cur = useRef(data)
     const past = useRef<Obj[][]>([]), future = useRef<Obj[][]>([])
     const gesture = useRef<Obj[] | null>(null)
@@ -412,7 +425,8 @@ export const Board = forwardRef<BoardHandle, { tools: Toolchain[] | null; initia
     useEffect(() => {
       const el = root.current!
       const wheel = (e: WheelEvent) => {
-        if ((e.target as HTMLElement).closest('.calculator')) { if (e.ctrlKey || e.metaKey) e.preventDefault(); return }
+        // The calculator and the list for joining strings scroll on their own.
+        if ((e.target as HTMLElement).closest('.calculator, .join-pop')) { if (e.ctrlKey || e.metaKey) e.preventDefault(); return }
         // A code block you are working in scrolls its own text. A button that switches itself off loses the focus, so the last click counts too.
         const block = (e.target as HTMLElement).closest('.code-block')
         if (!e.ctrlKey && !e.metaKey && block && (block.contains(document.activeElement) || block === working)) return
@@ -479,7 +493,7 @@ export const Board = forwardRef<BoardHandle, { tools: Toolchain[] | null; initia
     /** Zooms out when something new is partly out of view. */
     const reveal = (o: Obj) => {
       const b = outer(o), v = cur.current.view, r = root.current!
-      if ((b.x + b.w) * v.z + v.x > r.clientWidth || b.x * v.z + v.x < 0 || (isStructure(o) && (b.y + b.h) * v.z + v.y > r.clientHeight - 110)) fit(cur.current.objs)
+      if ((b.x + b.w) * v.z + v.x > r.clientWidth || b.x * v.z + v.x < 0 || (b.y + b.h) * v.z + v.y > r.clientHeight - 110) fit(cur.current.objs)
     }
     /** Adds things that already have their place, zooming out if some of them are out of view. */
     const putAll = (made: Obj[]) => {
@@ -727,7 +741,7 @@ export const Board = forwardRef<BoardHandle, { tools: Toolchain[] | null; initia
         setTool('select')
       }
       return [
-        ...INSERT.map(([label, icon, make]): Item => ({ label, icon, run: () => put(make(at ?? center())) })),
+        ...INSERT.map(([label, icon, make]): Item => ({ label, icon, run: () => { const o = make(at ?? center()); put(o.type === 'array' && o.str ? { ...o, name: freeName(cur.current.objs.flatMap(q => (q.type === 'array' ? [q.name] : []))) } : o) } })),
         { label: 'Note', icon: 'text', run: () => put({ id: uid(), ...(at ?? center()), type: 'text', text: '' }) },
         { label: 'Code', icon: 'code', run: () => addCode(at && middle ? { x: Math.round(at.x - 280), y: Math.round(at.y - 220) } : at) },
         { label: 'Picture', icon: 'image', run: () => choosePicture(at && (middle ? at : { x: at.x + 200, y: at.y + 150 })) },
@@ -830,27 +844,31 @@ export const Board = forwardRef<BoardHandle, { tools: Toolchain[] | null; initia
       }, moved => { if (moved) commit() })
     }
     const bar = selected && shown(selected)
-    // An arrow that hangs down has its tools below it, so they don't cover what it connects.
-    const sagging = selected?.type === 'arrow' && curveOf(selected).mid[1] > Math.max(selected.a[1], selected.b[1])
     const testable = canMakeTest && objs.some(o => !isInk(o) && o.type !== 'text' && o.type !== 'code' && !isStructure(o))
-    /** A structure's tools go where they don't cover it: below, above, beside, or else along the top of the board. */
+    /** The tools of what is picked go where they don't cover it: below or above, beside, or else along the top of the board. */
     const clear = (): { left: number; top: number; maxWidth?: number; short?: boolean } | null => {
-      if (!bar || !selected || !isStructure(selected)) return null
+      if (!bar || !selected) return null
       const W = root.current?.clientWidth ?? 900, H = root.current?.clientHeight ?? 600
       const l = bar.x * view.z + view.x, r = l + bar.w * view.z, t = bar.y * view.z + view.y, b = t + bar.h * view.z
-      const left = Math.max(12, Math.min(l, W - 620)), tall = Math.max(W < 900 ? 130 : 100, barTall)
-      if (b + 60 + tall <= H - 92) return { left, top: Math.max(62, b + 60) }
-      if (t - 12 - tall >= 62) return { left, top: t - 12 - tall }
+      const known = barSize.id === selected.id, wide = Math.min(W - 24, 620, known ? barSize.w : 620), left = Math.max(12, Math.min(l, W - 12 - wide)), tall = known ? barSize.h : isInk(selected) ? 40 : W < 900 ? 130 : 100
+      // Below an arrow there are no buttons to stay clear of. A grid has its column numbers on top.
+      const under = b + (selected.type === 'arrow' ? 16 : 60), over = t - (selected.type === 'grid' ? 26 : 12) - tall
+      const below = under + tall <= H - 92 ? { left, top: Math.max(62, under) } : null, above = over >= 62 ? { left, top: over } : null
+      // An arrow that hangs down has its tools below it, so they don't cover what it connects.
+      const lower = isStructure(selected) || selected.type === 'graph' || (selected.type === 'arrow' && curveOf(selected).mid[1] > Math.max(selected.a[1], selected.b[1]))
+      // Of the two sides, the one where the tools cover fewer other things; when it's a tie, the usual one.
+      const covered = (at: { left: number; top: number }) => objs.filter(o => {
+        if (o.id === selected.id || isInk(o)) return false
+        const q = shown(o), x = q.x * view.z + view.x, y = q.y * view.z + view.y
+        return x < at.left + wide && at.left < x + q.w * view.z && y < at.top + tall && at.top < y + q.h * view.z
+      }).length
+      const sides = (lower ? [below, above] : [above, below]).filter(s => s !== null)
+      if (sides.length) return sides.reduce((a, s) => (covered(s) < covered(a) ? s : a))
       if (W - r >= 300) return { left: r + 16, top: Math.max(62, t), maxWidth: W - r - 28 }
       if (l >= 300) return { left: 12, top: Math.max(62, t), maxWidth: l - 28 }
       return { left: 200, top: 10, maxWidth: W - 212 - (testable ? 130 : 0), short: true }
     }
     const spot = clear()
-    /** Below the thing, past the move and turn buttons under its frame; above it when there is no room below. */
-    const barBelow = (b: { y: number; h: number }) => {
-      const H = root.current?.clientHeight ?? 600, top = b.y * view.z + view.y, below = (b.y + b.h) * view.z + view.y + (framed ? 58 : 16)
-      return below <= H - 140 || top - 120 < 62 ? Math.max(62, Math.min(below, H - 140)) : top - 120
-    }
     /** The frame with handles, around the one picked thing or around a group. Arrows have their own handles, and code blocks their header. */
     const framed = tool === 'select' && !many && selected && selected.type !== 'arrow' && selected.type !== 'code' ? selected : null
     const frame = tool !== 'select' ? null : many ? { b: bounds(grouped, shown)!, rot: 0, s: 1 } : framed ? { b: measured(framed), rot: framed.rot ?? 0, s: framed.scale ?? 1 } : null
@@ -929,7 +947,7 @@ export const Board = forwardRef<BoardHandle, { tools: Toolchain[] | null; initia
             )
             const p = { tool, zoom: view.z * (o.scale ?? 1), change, commit, remove: () => remove(o.id), select: () => { setSel(o.id); root.current!.focus({ preventScroll: true }) } }
             return (
-              <div key={o.id} data-id={o.id} className={`obj${picked(o.id) ? ' sel' : ''}${o.locked ? ' locked' : ''}${born.has(o.id) ? ' born' : ''}`} style={where} onPointerDownCapture={() => pressing(o.rot ?? 0)} onPointerDown={e => onObject(e, o)}>
+              <div key={o.id} data-id={o.id} className={`obj${picked(o.id) ? ' sel' : ''}${o.locked ? ' locked' : ''}${born.has(o.id) ? ' born' : ''}${hinted === o.id ? ' pointed' : ''}`} style={where} onPointerDownCapture={() => pressing(o.rot ?? 0)} onPointerDown={e => onObject(e, o)}>
                 {o.type === 'array' ? <ArrayView o={o} {...p} /> : o.type === 'grid' ? <GridView o={o} {...p} /> : o.type === 'graph' ? <GraphView o={o} {...p} /> :
                   isStructure(o) ? <StructureView o={o} {...p} selected={sel === o.id} /> : o.type === 'vars' ? <VarsView o={o} {...p} /> : <TextView o={o} {...p} />}
               </div>
@@ -975,12 +993,15 @@ export const Board = forwardRef<BoardHandle, { tools: Toolchain[] | null; initia
           {written && <LabelEditor key={written.id} o={written} done={text => wrote(written.id, text)} />}
         </div>
 
-        {tool === 'select' && selected && bar && selected.type !== 'text' && selected.type !== 'code' && selected.type !== 'image' && (
-          <div ref={barBox} className="objbar-at" style={spot ? { left: spot.left, top: spot.top, ...(spot.maxWidth ? { maxWidth: spot.maxWidth } : {}) } : { left: Math.max(12, bar.x * view.z + view.x), top: selected.type === 'graph' || sagging ? barBelow(bar)
-              : Math.max(62, bar.y * view.z + view.y - (isInk(selected) || selected.type === 'vars' ? 46 : 96)),
-          }}>
-            {isStructure(selected) ? <StructureBar key={selected.id} o={selected} change={change} commit={() => { if (gesture.current) commit() }} remove={() => remove(selected.id)} short={spot?.short} />
-              : <ObjectBar o={selected} change={o => change(o)} remove={() => remove(selected.id)} add={o => { const put = placeBelow(o, cur.current.objs); add(put); reveal(put) }} write={() => write(selected.id)} />}
+        {tool === 'select' && selected && spot && selected.type !== 'text' && selected.type !== 'code' && selected.type !== 'image' && (
+          <div ref={barBox} className="objbar-at" data-tight={spot.maxWidth ? true : undefined} style={{ left: spot.left, top: spot.top, ...(spot.maxWidth ? { maxWidth: spot.maxWidth } : {}) }}>
+            {isStructure(selected) ? <StructureBar key={selected.id} o={selected} change={change} commit={() => { if (gesture.current) commit() }} remove={() => remove(selected.id)} short={spot.short} />
+              : <ObjectBar o={selected} strings={selected.type === 'array' && selected.str ? otherStrings(objs, selected.id) : []} point={setHinted} change={change} commit={() => { if (gesture.current) commit() }} remove={() => remove(selected.id)} add={(...made) => {
+                const put: Obj[] = []
+                for (const o of made) put.push(placeBelow(o, [...cur.current.objs, ...put]))
+                add(...put)
+                reveal(put.at(-1)!)
+              }} write={() => write(selected.id)} short={spot.short} />}
           </div>
         )}
 

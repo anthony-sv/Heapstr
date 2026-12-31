@@ -68,7 +68,13 @@ A board doesn't need a problem. Use one to work out an idea or explain it to som
 
 ![A board about trading with a rest day: three states joined by labelled arrows, a highlighted price array, and a Python block that has been run](docs/board.png)
 
-An array can make a copy of itself sorted either way, or its prefix sums. Arrays can become segment trees or Fenwick trees that show which nodes a range uses. An array can also become a sorted set or multiset that shows where `lower_bound` and `upper_bound` land and which value is closest, with the red-black tree GCC would build from the same inserts and erases, or a hash set laid out bucket by bucket the way GCC's `unordered_set` builds it, which shows how inputs made to collide land in one bucket. There is also union-find, tries with suffix links, flow networks that find one path at a time, subsets of a bitmask, and a grid for points, lines and convex hulls. A **plot** draws up to four formulas in x, such as `sin(x)/x` or `prod(k, 1, n, 1 - x^2/(k^2 pi^2))`, with a slider for a letter like n, π marks on the axis and the values under the pointer, for the math behind a problem.
+An array can lie flat or stand up, counting from the top or from the bottom like a stack, and can make a copy of itself sorted either way, or its prefix sums.
+
+**Strings** can be reversed, rotated and searched as you type, for plain letters or, with **Regex** on, for a pattern such as `B|b` or `[aeiou]+`. **Power** writes a string several times over, and **Join with…** puts it before or after another string, from a list that points each one out on the board. Click two letters to mark the part between them, then reverse it, cut it out or copy it as a substring. Under a string go its prefix function, Z function, palindromes, suffix array with LCP, or letter counts, each number below its letter.
+
+**Stacks, queues, deques and heaps** come from the **+** button or from an array's values. Type values to push them, and pop from the end that kind allows. A stack or deque can be kept increasing or decreasing: a push first takes out what stands in its way, and says what that was. A heap is drawn as its tree and its array, with the places GCC's `priority_queue` gives them, and marks the way a value went up or down.
+
+Arrays can become segment trees or Fenwick trees that show which nodes a range uses. An array can also become a sorted set or multiset that shows where `lower_bound` and `upper_bound` land and which value is closest, with the red-black tree GCC would build from the same inserts and erases, or a hash set laid out bucket by bucket the way GCC's `unordered_set` builds it, which shows how inputs made to collide land in one bucket. There is also union-find, tries with suffix links, flow networks that find one path at a time, subsets of a bitmask, and a grid for points, lines and convex hulls. A **plot** draws up to four formulas in x, such as `sin(x)/x` or `prod(k, 1, n, 1 - x^2/(k^2 pi^2))`, with a slider for a letter like n, π marks on the axis and the values under the pointer, for the math behind a problem.
 
 The calculator (press **=**) does everyday and scientific sums with exact integers of any size, and has forms for the contest ones: modular powers and inverses, binomials, CRT, factors, discrete logs. Answers can go on the board.
 
@@ -156,7 +162,7 @@ The **?** button at the bottom left lists them all, lets you change those of the
 | Enter, or double-click, on a figure or arrow | Type on it. `$math$` works; Enter finishes |
 | C | Add a code block |
 | = | Open the calculator. It's also in the right-click menu |
-| The + button in the dock | Arrays, graphs, trees, grids, tables, code and the bigger structures. Drag one out to place it where you drop it |
+| The + button in the dock | Arrays, strings, stacks, queues, heaps, graphs, trees, grids, tables, code and the bigger structures. Drag one out to place it where you drop it |
 | Drag on an empty spot | Pick everything in a box, then move, duplicate or delete it all at once. Shift+click adds or takes out one thing |
 | The frame around what's picked | Drag its edge or the move button to move it, a corner to resize it, the turn button to turn it (Shift for steps of 15°, double-click to straighten) |
 | Ctrl+A, Ctrl+D | Pick everything; duplicate what's picked |

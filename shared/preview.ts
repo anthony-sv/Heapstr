@@ -61,6 +61,9 @@ const setOk = (o: Loose) => str(o.name) && all(o.items, v => str(v) && /^\S{1,30
   && [o.q, o.pick].every(v => v === undefined || (str(v) && (v as string).length <= 30)) && (o.most === undefined || upTo(o.most, 64))
   && (o.its === undefined || (all(o.its, p => rec(p) && str(p.name) && (p.name as string).length <= 8 && upTo(p.i, 64)) && (o.its as unknown[]).length <= 4))
   && (o.tree === undefined || o.tree === true) && (o.log === undefined || (all(o.log, v => str(v) && /^[-+*]\S{1,30}$/.test(v as string)) && (o.log as unknown[]).length <= 400))
+/** A stack, queue, deque or heap. */
+const seqOk = (o: Loose) => str(o.name) && ['stack', 'queue', 'deque', 'heap'].includes(o.kind as string) && all(o.items, v => str(v) && /^\S{1,30}$/.test(v as string)) && (o.items as unknown[]).length <= (o.kind === 'heap' ? 31 : 40)
+  && oneOf(o.mono, 'up', 'down') && (o.min === undefined || o.min === true) && (o.out === undefined || all(o.out, str)) && (o.path === undefined || all(o.path, index))
 /** A plot: up to four formulas, its window as typed, and its size. */
 const plotOk = (o: Loose) => all(o.fns, f => str(f) && (f as string).length <= 200) && (o.fns as unknown[]).length >= 1 && (o.fns as unknown[]).length <= 4
   && all(o.range, r => str(r) && (r as string).length <= 40) && (o.range as unknown[]).length === 4 && num(o.w) && num(o.h) && (o.w as number) > 0 && (o.h as number) > 0
@@ -74,7 +77,8 @@ export function cleanObjs(board: unknown): Loose[] {
     if ((o.rot !== undefined && !num(o.rot)) || (o.scale !== undefined && !(num(o.scale) && (o.scale as number) >= 0.05 && (o.scale as number) <= 20))) return false
     switch (o.type) {
       case 'text': return str(o.text)
-      case 'array': return str(o.name) && all(o.cells, str) && all(o.marks, num) && all(o.pointers, p => rec(p) && str(p.name) && num(p.i))
+      case 'seq': return seqOk(o)
+      case 'array': return oneOf(o.tall, 'down', 'up') && (o.regex === undefined || o.regex === true) && (o.find === undefined || (str(o.find) && (o.find as string).length <= 100)) && str(o.name) && all(o.cells, str) && all(o.marks, num) && all(o.pointers, p => rec(p) && str(p.name) && num(p.i))
       case 'grid': return str(o.name) && all(o.rows, r => all(r, str)) && all(o.marks, str) && str(o.palette)
       case 'graph': return str(o.name) && all(o.nodes, n => rec(n) && num(n.id) && num(n.x) && num(n.y)) && all(o.edges, e => rec(e) && num(e.a) && num(e.b))
       case 'seg': return all(o.cells, str) && sized(o.cells) && ['sum', 'min', 'max', 'gcd'].includes(o.op as string) && (o.q === undefined || (all(o.q, index) && (o.q as unknown[]).length === 2)) && (o.source === undefined || (rec(o.source) && str(o.source.id) && str(o.source.name)))

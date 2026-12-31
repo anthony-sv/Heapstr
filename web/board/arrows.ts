@@ -1,5 +1,5 @@
 import { box, CELL, fromLocal, R, toLocal, turnOf } from './model.ts'
-import type { ArrowObj, Hold, Obj, ShapeObj } from './model.ts'
+import type { ArrayObj, ArrowObj, Hold, Obj, ShapeObj } from './model.ts'
 import { contains, edgeNear } from './shapes.ts'
 import { isStructure, partsOf } from './structures.ts'
 
@@ -8,6 +8,12 @@ type Size = (o: Obj) => { x: number; y: number; w: number; h: number }
 const round = (p: P): P => [Math.round(p[0] * 10) / 10, Math.round(p[1] * 10) / 10]
 const add = (p: P, x: number, y: number): P => [p[0] + x, p[1] + y]
 const dist = (a: P, b: P) => Math.hypot(a[0] - b[0], a[1] - b[1])
+
+/** Where an arrow holds cell `i`: above or below it, or left or right of it in an array that stands up. */
+function cellEdge(o: ArrayObj, i: number, near: boolean): P {
+  const n = o.cells.length, k = Math.max(0, Math.min(n - 1, i))
+  return o.tall ? [near ? -2 : CELL + 22, ((o.tall === 'up' ? n - 1 - k : k) + 0.5) * CELL] : [(k + 0.5) * CELL, near ? -2 : CELL + 19]
+}
 
 /**
  * Where an arrow's end goes when it is let go at `p`. On a node, a cell or anything else it
@@ -51,6 +57,12 @@ function snapPlain(p: P, objs: Obj[], size: Size): { at: P; hold?: Hold } {
       }
     }
     const b = size(o)
+    if (o.type === 'array' && o.tall) {
+      if (!o.cells.length || p[0] < b.x - 16 || p[0] > b.x + b.w + 4 || p[1] < b.y || p[1] > b.y + b.h) continue
+      const n = o.cells.length, row = Math.min(n - 1, Math.floor((p[1] - b.y) / CELL)), i = o.tall === 'up' ? n - 1 - row : row, near = p[0] < b.x + CELL / 2
+      const [dx, dy] = cellEdge(o, i, near)
+      return { at: round([o.x + dx, o.y + dy]), hold: { id: o.id, dx, dy, gap: 3, node: i, share: [near ? 0 : 1, 0.5] } }
+    }
     if (o.type === 'array') {
       if (!o.cells.length || p[0] < b.x || p[0] > b.x + b.w || p[1] < b.y - 16 || p[1] > b.y + b.h + 4) continue
       const i = Math.min(o.cells.length - 1, Math.floor((p[0] - b.x) / CELL))
@@ -70,6 +82,12 @@ function snapPlain(p: P, objs: Obj[], size: Size): { at: P; hold?: Hold } {
 
 /** Arrows along one side of the same array arc over its cells instead of running through them. */
 export function naturalBend(a: P, b: P, from: Hold | undefined, to: Hold | undefined, objs: Obj[]): number {
+  const held = from && from.id === to?.id ? objs.find(o => o.id === from.id) : undefined
+  if (held?.type === 'array' && held.tall) {
+    if (Math.abs(a[0] - b[0]) > 1 || a[1] === b[1]) return 0
+    const left = from!.share?.[0] === 0, down = b[1] > a[1]
+    return Math.min(80, 16 + Math.abs(b[1] - a[1]) * 0.22) * (left === down ? 1 : -1)
+  }
   if (!from || !to || from.id !== to.id || Math.abs(from.dy - to.dy) > 1 || a[0] === b[0]) return 0
   if (objs.find(o => o.id === from.id)?.type !== 'array') return 0
   const up = from.dy < CELL / 2, right = b[0] > a[0]
@@ -93,6 +111,11 @@ export function follow(objs: Obj[]): Obj[] {
   }
   const plainEnd = (o: ArrowObj, p: P, h: Hold, t: Obj): [P, Hold | undefined] => {
     if (h.share && t.type === 'shape') return [round([t.x + h.share[0] * t.w - o.x, t.y + h.share[1] * t.h - o.y]), h]
+    // An array that was stood up, laid down or grew: the arrow stays with its cell.
+    if (t.type === 'array' && t.cells.length && (t.tall || h.node !== undefined)) {
+      const i = typeof h.node === 'number' ? h.node : Math.floor(h.dx / CELL), near = h.share ? h.share[0] === 0 : h.dy < CELL / 2, [dx, dy] = cellEdge(t, i, near)
+      return [round([t.x + dx - o.x, t.y + dy - o.y]), typeof h.node === 'number' && h.share && h.dx === dx && h.dy === dy ? h : { ...h, dx, dy, node: i, share: [near ? 0 : 1, 0.5] }]
+    }
     if (h.node === undefined) return [round([t.x + h.dx - o.x, t.y + h.dy - o.y]), h]
     if (isStructure(t)) {
       const parts = partsOf(t), s = h.share ?? [0.5, 0.5]
