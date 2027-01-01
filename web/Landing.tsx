@@ -141,8 +141,8 @@ const FEATURES: Feature[] = [
     text: <>Stress testing runs your solution against a slow brute force on inputs built from the constraints. When they disagree, Heapstr shrinks the input to the smallest one that still fails, and puts it on the board so you can see why.</>,
     points: ['Time and memory for every test, and a verdict when it uses too much', 'One-click tests: the largest case, a long path, a star, all values equal', 'Your own generator or checker, in any of the four languages; testlib.h works too', 'C++ tests run again with sanitizers, which find overflow and bad indexes even when the answer is right'],
     shots: [
-      { name: 'stress', label: 'Stress test', clip: [10.09, 8.17], size: [1004, 1140], alt: 'Stress test is pressed; it finds a failure within a few rounds, shrinks it to a single node, shows the input, the expected answer and the output side by side, and saves it as test 3' },
-      { name: 'checks', label: 'Checks', clip: [9.28, 9.23], size: [1004, 1140], alt: 'Run on a range-sum solution: both tests are accepted, then the checks mark both UB for reading a[5] in an array of 5, and Go to line 10 highlights the loop that runs to i <= n' },
+      { name: 'stress', label: 'Stress test', clip: [9.48, 7.9], size: [1004, 1140], alt: 'Stress test is pressed; it finds a failure within a few rounds, shrinks it to a single node, shows the input, the expected answer and the output side by side, and saves it as test 3' },
+      { name: 'checks', label: 'Checks', clip: [11.46, 9.31], size: [1004, 1140], alt: 'Run on a range-sum solution: both tests are accepted, then the checks mark both UB for reading a[5] in an array of 5, and Go to line 10 highlights the loop that runs to i <= n' },
     ],
   },
   {
