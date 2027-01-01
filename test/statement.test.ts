@@ -47,6 +47,18 @@ test('Codeforces with MathJax', () => {
   assert.doesNotMatch(renderNote(s.body), /katex-error/)
 })
 
+test('bold inside a formula stays bold', () => {
+  // Codeforces 1325B marks a subsequence this way in its note.
+  const m = '<math><mo>[</mo><mn>3</mn><mo>,</mo><mrow class="MJX-TeXAtom-ORD"><mtext mathvariant="bold">1</mtext></mrow><mo>,</mo><mn mathvariant="bold">20</mn><mo>]</mo></math>'
+  const s = read(`<p>It is <span class="MathJax">${m}</span>.</p>`)
+  assert.equal(s.body, 'It is $[3,\\textbf{1},\\mathbf{20}]$.')
+  assert.match(renderNote(s.body), /class="[^"]*textbf[^"]*">1</)
+  const drawn = (t: string) => katex.renderToString(t).replace(/<math[\s\S]*<\/math>/, '<math></math>')
+  assert.equal(read(`<p>${drawn('[3,\\textbf{1},\\mathbf{2}]')}</p>`).body, '$[3, \\textbf{1}, \\mathbf{2}]$')
+  const c = read(`<h3>Constraints</h3><ul><li><math><mn>1</mn><mo>≤</mo><mi mathvariant="bold">n</mi><mo>≤</mo><mn mathvariant="bold">50</mn></math></li></ul>`)
+  assert.deepEqual(R(c.constraints, 'n'), [1n, 50n])
+})
+
 test('CSES and AtCoder with KaTeX', () => {
   // Browsers leave the hidden <annotation> out of a copy, so it must not be needed.
   const k = (t: string) => katex.renderToString(t).replace(/<annotation[\s\S]*?<\/annotation>/, '')

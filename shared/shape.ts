@@ -253,12 +253,18 @@ export function inferShape(samples: string[], constraints: string | Constraints)
   const plain = names.filter(r => !isSubscripted(r.raw) && !r.raw.includes('|')).map(r => r.name)
   const elems = names.filter(r => isSubscripted(r.raw)).map(r => baseName(r.raw))
   const isInt = (s: string) => /^-?\d+$/.test(s)
-  const ok = (src: string[]) => {
-    try { const s = parseShape(src.join('\n')); return inputs.every(i => { readInput(s, i); return true }) } catch { return false }
+  // The numbers alone can fit a wrong format: with n = 2, two arrays of n hold as many as n rows of two.
+  // So a format whose lines break where the sample's do comes first, and only then one where just the numbers fit.
+  const broken = (s: string) => s.split('\n').map(l => l.trim().split(/\s+/).join(' ')).filter(Boolean).join('\n')
+  const asGiven = inputs.map(broken)
+  const ok = (src: string[], exact: boolean) => {
+    try { const s = parseShape(src.join('\n')); return inputs.every((t, i) => { const cases = readInput(s, t); return !exact || broken(writeInput(s, cases)) === asGiven[i] }) } catch { return false }
   }
+  // Names the statement spells out as a list, a_1, a_2, ..., are whole arrays and not columns.
+  const listed = new Set(typeof constraints === 'string' ? [...constraints.matchAll(/([A-Za-z])_\{?1\}?\s*,\s*\1_\{?2\}?/g)].map(m => m[1]!) : [])
   let budget = 4000
 
-  const search = (tests: string | null): string[] | null => {
+  const search = (tests: string | null, exact: boolean): string[] | null => {
     // Each way of reading the input gets its own budget, so a failed one can't starve the next.
     budget = 4000
     // With test cases, the lines of the first case are tried one more at a time, so a wrong guess
@@ -266,7 +272,7 @@ export function inferShape(samples: string[], constraints: string | Constraints)
     let limit = lines.length
     const go = (pos: number, src: string[], vars: [string, number][], used: Set<string>): string[] | null => {
       if (budget-- < 0) return null
-      if (src.length > (tests ? 1 : 0) && ok(src)) return src
+      if (src.length > (tests ? 1 : 0) && ok(src, exact)) return src
       if (pos >= limit || src.length > 7) return null
       const line = lines[pos]!
       const pick = (pool: string[], fallback: string[]) => [...pool, ...fallback].find(n => !used.has(n)) ?? `x${used.size}`
@@ -319,7 +325,7 @@ export function inferShape(samples: string[], constraints: string | Constraints)
           if (k > 1 || !vars.some(x => x[1] === w)) {
             const pool = [...c.orders.flatMap(o => [o.a, o.b]).filter(x => !vars.some(y => y[0] === x)), ...elems, 'x', 'y', 'z', 'l', 'r', 'k'].filter((x, i, a) => !used.has(x) && a.indexOf(x) === i)
             const f = pool.slice(0, w)
-            if (f.length === w && (r = step(k, `rows ${v}: ${f.join(' ')}`, f))) return r
+            if (f.length === w && !f.every(x => listed.has(x)) && (r = step(k, `rows ${v}: ${f.join(' ')}`, f))) return r
           }
         }
         const a = pick(elems, ['a', 'b', 'c'])
@@ -343,12 +349,13 @@ export function inferShape(samples: string[], constraints: string | Constraints)
   // The count of test cases is usually t, sometimes T.
   const count = plain.find(n => n === 't' || n === 'T') ?? 't'
   const multi = lines[0]!.length === 1 && isInt(lines[0]![0]!) && (c.sums.length > 0 || plain[0] === count)
-  let found = multi ? search(count) : null
-  if (!found) {
-    const one = search(null)
+  let found = multi ? search(count, true) ?? search(count, false) : null
+  for (const exact of [true, false]) {
+    if (found) break
+    const one = search(null, exact)
     // Without constraints to go by, a lone first number may count test cases or be a size. Both readings
     // can fit, and the one with fewer lines is the real one: "tests t: n" rather than n, m and arrays of m-1.
-    const many = !multi && lines[0]!.length === 1 ? search(count) : null
+    const many = !multi && lines[0]!.length === 1 ? search(count, exact) : null
     found = many && (!one || many.length < one.length) ? many : one
   }
   return found?.join('\n') ?? null

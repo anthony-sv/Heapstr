@@ -18,11 +18,16 @@ const script = (s: string) => (/^[\w]$/.test(s) ? s : `{${s.trim()}}`)
 const kids = (n: Element) => [...n.children]
 const join = (n: Element) => kids(n).map(mathToTex).join('')
 
+/** Bold and the other alphabets, for letters and digits, and for text. */
+const FACES: Record<string, [string, string]> = { bold: ['mathbf', 'textbf'], 'bold-italic': ['boldsymbol', 'textbf'], italic: ['mathit', 'textit'], 'double-struck': ['mathbb', 'mathbb'], script: ['mathcal', 'mathcal'], fraktur: ['mathfrak', 'mathfrak'], monospace: ['mathtt', 'texttt'], 'sans-serif': ['mathsf', 'textsf'] }
+
 export function mathToTex(n: Element): string {
   const k = kids(n)
   const at = (i: number) => (k[i] ? mathToTex(k[i]!) : '')
   const base = () => { const b = at(0); return b.length > 1 && !/^(\\[a-z]+ ?|\d+)$/.test(b) ? `{${b}}` : b }
   const text = tidy(n.textContent ?? '').trim()
+  const face = /^(mi|mn|mtext|ms)$/.test(n.localName) && text ? FACES[n.getAttribute('mathvariant') ?? n.closest('mstyle[mathvariant]')?.getAttribute('mathvariant') ?? ''] : undefined
+  if (face) { const words = /^m(text|s)$/.test(n.localName); return `\\${face[words ? 1 : 0]}{${texChar(words && face[1].startsWith('text') ? tidy(n.textContent ?? '') : text)}}` }
   switch (n.localName) {
     case 'annotation': case 'annotation-xml': return ''
     case 'mi': return text.length > 1 ? (FUNCS.has(text) ? `\\${text} ` : `\\mathrm{${texChar(text)}}`) : texChar(text)
@@ -98,12 +103,16 @@ export function katexToTex(n: Element): string {
     const cmd = mark === '^' || mark === 'ˆ' ? 'hat' : mark === '~' || mark === '˜' ? 'tilde' : mark === '→' || mark === '⃗' ? 'vec' : 'bar'
     if (body) return `\\${cmd}{${inner(body.el)}}`
   }
+  // \textbf puts its class on the letters, inside the one for text.
+  if (c.contains('text') && kids(n).length && kids(n).every(k => /\b(katex-)?textbf\b/.test(k.className))) return `\\textbf{${texChar(tidy(n.textContent ?? ''))}}`
   if (c.contains('text') && !kids(n).some(k => !/\b(katex-)?(mord|mspace)\b/.test(k.className))) {
     const t = tidy(n.textContent ?? '')
     if (t.trim() && !/^\d+$/.test(t.trim())) return `\\text{${texChar(t)}}`
   }
   if (!n.children.length) {
     const t = tidy(n.textContent ?? '').trim()
+    const face = t && ['mathbf', 'boldsymbol', 'mathbb', 'mathcal', 'mathfrak', 'mathtt', 'mathsf'].find(f => c.contains(f))
+    if (face) return `\\${face}{${texChar(t)}}`
     if (KATEX_CHARS[t]) return KATEX_CHARS[t]!
     if (c.contains('mop') && /^[a-z]{2,}$/i.test(t)) return FUNCS.has(t) ? `\\${t} ` : `\\operatorname{${t}}`
     return texChar(t)
@@ -260,7 +269,7 @@ function fromText(text: string): { body: string; tests: Statement['tests'] } {
   return { body: out.join('\n').replace(/\n{3,}/g, '\n\n').trim(), tests: pair(samples) }
 }
 
-const plain = (s: string) => s.replace(/\\([\\`*_$<[\]])/g, '$1').replace(/\$/g, '').replace(/\*\*/g, '')
+const plain = (s: string) => s.replace(/\\(?:mathbf|textbf|boldsymbol|mathit|textit|mathtt|texttt|mathsf|textsf)\{([^{}]*)\}/g, '$1').replace(/\\([\\`*_$<[\]])/g, '$1').replace(/\$/g, '').replace(/\*\*/g, '')
 
 export function readStatement(html: string, text: string, parse: (s: string) => Document): Statement {
   const rich = html.trim() ? fromHtml(parse(html), parse) : null

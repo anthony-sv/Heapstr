@@ -56,6 +56,18 @@ test('test cases with several lines each, blank lines between them, or a count n
   assert.equal(inferShape(['5\n1 2 3 4 5\n'], ''), 'n\na[n]')
 })
 
+test('two arrays of n are not n rows of two', () => {
+  // Codeforces 1353B: with n = 2 first, the numbers fit both ways, and only the line breaks tell them apart.
+  const two = '3\n2 1\n1 2\n3 4\n5 5\n5 5 6 6 5\n1 2 5 4 3\n4 0\n2 2 4 3\n2 4 2 3\n', c = '1≤t≤200\n1≤n≤30;0≤k≤n\n1≤a_i≤30\n1≤b_i≤30'
+  assert.equal(inferShape([two], c), 'tests t:\nn k\na[n]\nb[n]')
+  assert.equal(inferShape([two], ''), 'tests t:\nn m\na[n]\nb[n]')
+  // Only n = 2 to go by: the statement lists them as arrays.
+  assert.equal(inferShape(['2 1\n1 5\n3 4\n'], '1≤n≤30, 0≤k≤n\nn integers a_1,a_2,\\ldots,a_n (1≤a_i≤30)\nn integers b_1,b_2,\\ldots,b_n (1≤b_i≤30)'), 'n k\na[n]\nb[n]')
+  // Rows that really are rows stay so, and a sample with odd line breaks still gets a format.
+  assert.equal(inferShape(['3\n1 5\n3 4\n7 7\n'], '1≤n≤30\n1≤a_i≤30\n1≤b_i≤30'), 'n\nrows n: a b')
+  assert.ok(inferShape(['4\n1 2\n3 4\n'], '1≤n≤30\n1≤a_i≤30'))
+})
+
 test('an edge list stays a graph when only other values have constraints', () => {
   assert.equal(inferShape(['5 6\n4 -2 7 1 3\n1 2\n1 3\n2 4\n3 4\n4 5\n2 5\n'], '1≤n,m≤2⋅105\n-109≤ai≤109'), 'n m\na[n]\ngraph n m')
 })

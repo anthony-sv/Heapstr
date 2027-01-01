@@ -35,7 +35,7 @@ export function normalize(text: string): string {
     .replace(/[−–]/g, '-')
     .replace(/\{,\}/g, ',')
     .replace(/\$/g, ' ')
-    .replace(/\\(?:text|mathrm|mathit)\{([^}]*)\}/g, '$1')
+    .replace(/\\(?:text|mathrm|mathit|mathbf|textbf|boldsymbol|textit|mathtt|texttt|mathsf|textsf)\{([^}]*)\}/g, '$1')
     .replace(/\^\{([^}]*)\}/g, '^($1)')
     .replace(/_\{([^}]*)\}/g, (_, s: string) => '_' + s.replace(/[^\w]/g, ''))
     .replace(/\b\d{1,3}(,\d{3})+\b/g, s => s.replace(/,/g, ''))
