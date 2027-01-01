@@ -12,7 +12,7 @@ import type { Kind, Look } from './shapes.ts'
 import { Calculator } from './Calculator.tsx'
 import { CodeBlock, pickTool } from './CodeBlock.tsx'
 import { newHeap, newQueue, newStack } from './seqs.ts'
-import { freeName, newString, otherStrings } from './strings.ts'
+import { freeName, newString, othersLike } from './strings.ts'
 import { bounds, box, caseToObjs, covers, drawOrder, dropErased, emptyBoard, fromLocal, isErased, isInk, MARK, objsToCase, outer, place, placeBelow, rub, syncSizes, textToObjs, toLocal, turnOf, turnSvg, uid } from './model.ts'
 import type { ArrowObj, BoardData, InkObj, Obj, ShapeObj, StrokeObj, View, CodeObj, ImageObj } from './model.ts'
 import { ArrayView, drag, GraphView, GridView, ObjectBar, pressing, TextView, VarsView } from './objects.tsx'
@@ -1000,7 +1000,7 @@ export const Board = forwardRef<BoardHandle, { tools: Toolchain[] | null; initia
         {tool === 'select' && selected && spot && selected.type !== 'text' && selected.type !== 'code' && selected.type !== 'image' && (
           <div ref={barBox} className="objbar-at" data-tight={spot.maxWidth ? true : undefined} style={{ left: spot.left, top: spot.top, ...(spot.maxWidth ? { maxWidth: spot.maxWidth } : {}) }}>
             {isStructure(selected) ? <StructureBar key={selected.id} o={selected} change={change} commit={() => { if (gesture.current) commit() }} remove={() => remove(selected.id)} short={spot.short} />
-              : <ObjectBar o={selected} strings={selected.type === 'array' && selected.str ? otherStrings(objs, selected.id) : []} point={setHinted} change={change} commit={() => { if (gesture.current) commit() }} remove={() => remove(selected.id)} add={(...made) => {
+              : <ObjectBar o={selected} strings={selected.type === 'array' ? othersLike(objs, selected.id) : []} point={setHinted} change={change} commit={() => { if (gesture.current) commit() }} remove={() => remove(selected.id)} add={(...made) => {
                 const put: Obj[] = []
                 for (const o of made) put.push(placeBelow(o, [...cur.current.objs, ...put]))
                 add(...put)

@@ -23,6 +23,7 @@ import { finding, findKeys } from './find.ts'
 import { minimap } from './minimap.ts'
 import { FONTS, look, onLook } from './look.ts'
 import { power } from './power.ts'
+import { rainbow } from './rainbow.ts'
 import { codeFont, currentTheme, isDark, onTheme } from './theme.ts'
 
 const LANG = { cpp, java, python, csharp: () => StreamLanguage.define(csharp) }
@@ -80,7 +81,7 @@ export function Editor({ lang, initial, onChange, onRun, jump, put, picked, care
   cb.current = { onChange, onRun }
   // The parent remounts this (via key) when the file changes, so the document is only read once.
   useEffect(() => {
-    const shade = new Compartment(), prefs = new Compartment(), modal = new Compartment(), hot = new Compartment(), small = new Compartment()
+    const shade = new Compartment(), prefs = new Compartment(), modal = new Compartment(), hot = new Compartment(), small = new Compartment(), colored = new Compartment()
     const view = new EditorView({
       parent: host.current!,
       state: EditorState.create({
@@ -89,7 +90,7 @@ export function Editor({ lang, initial, onChange, onRun, jump, put, picked, care
           modal.of(keys()),
           Prec.highest(keymap.of([{ key: 'Mod-Enter', run: () => { cb.current.onRun(); return true } }])),
           hot.of(keymap.of(hotkeys(editorKeys(), lang))), base, navigation(lang), codeMenu(lang), finding(),
-          keymap.of([...findKeys, ...closeBracketsKeymap, ...others([...defaultKeymap, ...searchKeymap, ...historyKeymap, ...foldKeymap]), ...completionKeymap, tabWords(lang), tabSuggestion, indentWithTab]), prefs.of(feel()), LANG[lang](), shade.of(theme(isDark())), colors,
+          keymap.of([...findKeys, ...closeBracketsKeymap, ...others([...defaultKeymap, ...searchKeymap, ...historyKeymap, ...foldKeymap]), ...completionKeymap, tabWords(lang), tabSuggestion, indentWithTab]), prefs.of(feel()), LANG[lang](), shade.of(theme(isDark())), colors, colored.of(rainbow(editorPrefs())),
           small.of(minimap(!!lively && editorPrefs().minimap)), ...(readOnly ? [] : [suggestWords(lang)]),
           ...(lang === 'cpp' ? [cppHelp(!!lively, !!readOnly)] : []),
           ...(readOnly ? [EditorState.readOnly.of(true)] : lively ? [power()] : []),
@@ -111,7 +112,7 @@ export function Editor({ lang, initial, onChange, onRun, jump, put, picked, care
     speaks(view, lang)
     if (focus) view.focus()
     const stop = onTheme(() => view.dispatch({ effects: [shade.reconfigure(theme(isDark())), prefs.reconfigure(feel())] }))
-    const stopPrefs = onEditorPrefs(() => view.dispatch({ effects: [prefs.reconfigure(feel()), modal.reconfigure(keys()), small.reconfigure(minimap(!!lively && editorPrefs().minimap))] }))
+    const stopPrefs = onEditorPrefs(() => view.dispatch({ effects: [prefs.reconfigure(feel()), modal.reconfigure(keys()), small.reconfigure(minimap(!!lively && editorPrefs().minimap)), colored.reconfigure(rainbow(editorPrefs()))] }))
     const stopLook = onLook(() => view.dispatch({ effects: prefs.reconfigure(feel()) }))
     // A font that arrives late changes how wide the letters are.
     const measure = () => view.requestMeasure()

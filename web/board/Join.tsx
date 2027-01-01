@@ -4,13 +4,14 @@ import type { ArrayObj } from './model.ts'
 /** Another string on the board, and the test it stands under, if any. */
 export type Other = { o: ArrayObj; test?: string }
 
-/** One button for joining a string with another: it opens a list of them, and pointing at one shows it on the board. */
-export function Join({ o, others, point, join }: { o: ArrayObj; others: Other[]; /** marks a string on the board, or none */ point: (id: string | null) => void; join: (left: ArrayObj, right: ArrayObj) => void }) {
+/** One button for joining a string or an array with another, or with itself: it opens a list of them, and pointing at one shows it on the board. */
+export function Join({ o, others, point, join }: { o: ArrayObj; others: Other[]; /** marks one of them on the board, or none */ point: (id: string | null) => void; join: (left: ArrayObj, right: ArrayObj) => void }) {
   const [open, setOpen] = useState(false)
   const [first, setFirst] = useState(false)
   const [on, setOn] = useState<string | null>(null)
   const [at, setAt] = useState<{ left: number; top?: number; bottom?: number; room: number } | null>(null)
   const root = useRef<HTMLSpanElement>(null), button = useRef<HTMLButtonElement>(null), list = useRef<HTMLDivElement>(null)
+  const all: Other[] = [{ o }, ...others], what = o.str ? 'string' : 'array', show = (q: ArrayObj) => q.cells.join(o.str ? '' : ' ')
   const mark = useRef(point)
   mark.current = point
   const aim = (id: string | null) => { setOn(id); mark.current(id) }
@@ -28,19 +29,18 @@ export function Join({ o, others, point, join }: { o: ArrayObj; others: Other[];
     const b = button.current!.getBoundingClientRect(), r = root.current!.closest('.board')!.getBoundingClientRect(), W = 320
     const below = r.bottom - b.bottom - 100, above = b.top - r.top - 16
     const left = Math.max(r.left + 8, Math.min(b.left, r.right - W - 8)) - b.left
-    const need = Math.min(360, 95 + others.length * 31), mine = root.current!.closest('.board')!.querySelector('.obj.sel')?.getBoundingClientRect(), up = !!mine && mine.top >= b.bottom
+    const need = Math.min(360, 95 + all.length * 31), mine = root.current!.closest('.board')!.querySelector('.obj.sel')?.getBoundingClientRect(), up = !!mine && mine.top >= b.bottom
     const down = up ? above < need && below > above : below >= need || below >= above
     setAt(down ? { left, top: b.height + 4, room: below } : { left, bottom: b.height + 4, room: above })
   }, [open])
   useEffect(() => { if (at) list.current?.querySelector<HTMLElement>('button')?.focus({ preventScroll: true }) }, [at])
 
-  const picked = others.find(q => q.o.id === on)
+  const picked = all.find(q => q.o.id === on)
   const pair = (q: ArrayObj): [ArrayObj, ArrayObj] => (first ? [q, o] : [o, q])
   const step = (d: number) => {
-    const all = [...list.current!.querySelectorAll<HTMLElement>('button')], i = all.indexOf(document.activeElement as HTMLElement)
-    all[(i + d + all.length) % all.length]?.focus()
+    const rows = [...list.current!.querySelectorAll<HTMLElement>('button')], i = rows.indexOf(document.activeElement as HTMLElement)
+    rows[(i + d + rows.length) % rows.length]?.focus()
   }
-  const side = (q: ArrayObj) => <span className={q.id === o.id ? undefined : 'join-other'}>{q.cells.join('')}</span>
   return (
     <span ref={root} className="join" onKeyDown={e => {
       if (!open) return
@@ -48,21 +48,21 @@ export function Join({ o, others, point, join }: { o: ArrayObj; others: Other[];
       if (e.key === 'Escape') { e.preventDefault(); close(); button.current!.focus() }
       if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); step(e.key === 'ArrowDown' ? 1 : -1) }
     }}>
-      <button ref={button} aria-haspopup="dialog" aria-expanded={open} title="A new string: this one and another, one after the other" onClick={() => (open ? close() : setOpen(true))}>Join with…</button>
+      <button ref={button} aria-haspopup="dialog" aria-expanded={open} title={`A new ${what}: this one and another, or this one twice, one after the other`} onClick={() => (open ? close() : setOpen(true))}>Join with…</button>
       {open && at && (
-        <div className="join-pop" role="dialog" aria-label={`Join ${o.name} with another string`} style={{ left: at.left, top: at.top, bottom: at.bottom, maxHeight: Math.max(150, Math.min(360, at.room)) }}>
+        <div className="join-pop" role="dialog" aria-label={`Join ${o.name} with another ${what}`} style={{ left: at.left, top: at.top, bottom: at.bottom, maxHeight: Math.max(150, Math.min(360, at.room)) }}>
           <div className="join-order" role="group" aria-label="Order">
             <button aria-pressed={!first} onClick={() => setFirst(false)}>{o.name} + other</button>
             <button aria-pressed={first} onClick={() => setFirst(true)}>other + {o.name}</button>
           </div>
           <div ref={list} className="join-list" onPointerLeave={() => aim(null)}>
-            {others.map(({ o: q, test }) => (
+            {all.map(({ o: q, test }) => (
               <button key={q.id} className={on === q.id ? 'on' : undefined} onPointerEnter={() => aim(q.id)} onFocus={() => aim(q.id)} onClick={() => { close(); join(...pair(q)) }}>
-                <b>{q.name}</b><span className="join-word">{q.cells.join('')}</span>{test && <small>{test}</small>}
+                <b>{q.name}</b><span className="join-word">{show(q)}</span>{q.id === o.id ? <small>itself</small> : test && <small>{test}</small>}
               </button>
             ))}
           </div>
-          <div className="join-made">{picked ? <><span className="join-word">{pair(picked.o).map((q, i) => <span key={i}>{side(q)}</span>)}</span><small>{o.cells.length + picked.o.cells.length} letters</small></> : <small>Point at a string to see the result</small>}</div>
+          <div className="join-made">{picked ? <><span className="join-word">{pair(picked.o).map((q, i) => <span key={i} className={i === (first ? 0 : 1) ? 'join-other' : undefined}>{i > 0 && !o.str && ' '}{show(q)}</span>)}</span><small>{o.cells.length + picked.o.cells.length} {o.str ? 'letters' : 'cells'}</small></> : <small>Point at one to see the result</small>}</div>
         </div>
       )}
     </span>

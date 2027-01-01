@@ -74,6 +74,19 @@ function tintFor(bg: string, c: string, t: number, text: string, least: number):
   return bg
 }
 
+const apart = (a: string, b: string) => { const x = toRgb(a), y = toRgb(b), r = (x[0] + y[0]) / 2; return Math.sqrt((2 + r / 256) * (x[0] - y[0]) ** 2 + 4 * (x[1] - y[1]) ** 2 + (2 + (255 - r) / 256) * (x[2] - y[2]) ** 2) }
+const HUES = ['#ffc64d', '#e58af0', '#5eb0ff', '#7fdc8f', '#ff9d6b', '#56d6dc'], DARK_HUES = ['#9a5b00', '#a32bb0', '#0f62c4', '#1b7030', '#b3400c', '#0a7280']
+/** Six colours for nested brackets: the theme's own as far as they can be told apart, then others. Themes without colour stay without. */
+function pairs(own: string[], avoid: string[], { mono, light }: Theme, code: (c: string) => string): string[] {
+  if (mono) return Array(6).fill(own[0]!)
+  const pool = [...own.map(c => [c, 1] as const), ...(light ? DARK_HUES : HUES).map(c => [code(c), 0.8] as const)], out: string[] = []
+  while (out.length < 6) {
+    const far = ([c, k]: readonly [string, number]) => k * Math.min(...[...avoid, ...out].map(o => apart(c, o)))
+    out.push(pool.reduce((a, b) => (far(b) > far(a) ? b : a))[0])
+  }
+  return out
+}
+
 /** Every colour in styles.css, for one theme. */
 export function colorsOf(t: Theme, syn = hexes(t.syn)): Record<string, string> {
   const least = leastOf(t), readable = (c: string, on: string[], to: string) => shade(c, on, to, least), tint = (b: string, c: string, k: number, x: string) => tintFor(b, c, k, x, least)
@@ -86,6 +99,7 @@ export function colorsOf(t: Theme, syn = hexes(t.syn)): Record<string, string> {
   const wall = mix(bg, soft, least > AA && !t.light ? 0.35 : 0.5), rows = (t.rows ?? []).map(c => '#' + c), code = (c: string) => readable(c, [bg, board, ...rows], text)
   const onAccent = contrast(onAcc, acc) >= least ? onAcc : readable(onAcc, [acc], '#000000')
   const [keyword, type, name, fn, string, number, symbol, comment, meta] = syn.map(code) as [string, string, string, string, string, string, string, string, string]
+  const pair = pairs([amber, accent, keyword, fn, type, string, number, meta], [text, bad, comment], t, code)
   return {
     ink: deep, board, panel: bg, raised, line, 'line-strong': mix(line, text, 0.25), text, muted, faint,
     accent, 'accent-deep': acc, 'accent-hover': [0.14, 0.08, 0].map(k => mix(acc, onAccent === '#000000' || contrast(onAccent, '#000000') < contrast(onAccent, '#ffffff') ? '#ffffff' : '#000000', k)).find(c => contrast(onAccent, c) >= least) ?? acc, 'on-accent': onAccent,
@@ -95,6 +109,7 @@ export function colorsOf(t: Theme, syn = hexes(t.syn)): Record<string, string> {
     edge: mix(bg, soft, 0.75), node, 'node-line': mix(acc, bg, 0.2), now, head: mix(deep, raised, 0.6), 'head-button': raised, 'head-line': mix(line, soft, 0.45),
     thumb: raised, 'thumb-line': line, 'thumb-text': muted, 'thumb-cell': bg, 'thumb-cell-line': mix(line, soft, 0.5), 'warn-bg': warn, 'warn-line': mix(warn, pop, 0.4), ask: readable(pop, [warn, bg], text),
     'code-keyword': keyword, 'code-type': type, 'code-name': name, 'code-function': fn, 'code-string': string, 'code-number': number, 'code-symbol': symbol, 'code-comment': comment, 'code-meta': meta,
+    ...Object.fromEntries(pair.map((c, i) => [`pair-${i + 1}`, c])),
     'code-select': fade(acc, 0.28), 'code-line': fade(text, 0.05),
     'pen-0': text, 'pen-1': accent, 'pen-2': amber, 'pen-3': good, 'pen-4': bad,
     glass: fade(raised, 0.6), 'glass-solid': fade(raised, 0.92), folder: fade(mix(raised, acc, 0.25), 0.5),

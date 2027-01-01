@@ -1,0 +1,20 @@
+/* Brackets in the colour of their pair, and lines or bands for each level of indentation. */
+.cm-editor .pair-1, .cm-editor .pair-1 * { color: var(--pair-1) !important; }
+.cm-editor .pair-2, .cm-editor .pair-2 * { color: var(--pair-2) !important; }
+.cm-editor .pair-3, .cm-editor .pair-3 * { color: var(--pair-3) !important; }
+.cm-editor .pair-4, .cm-editor .pair-4 * { color: var(--pair-4) !important; }
+.cm-editor .pair-5, .cm-editor .pair-5 * { color: var(--pair-5) !important; }
+.cm-editor .pair-6, .cm-editor .pair-6 * { color: var(--pair-6) !important; }
+.cm-editor .pair-bad, .cm-editor .pair-bad * { color: var(--bad) !important; text-decoration: underline; text-underline-offset: 3px; }
+
+/* Everything is a background of the line, as wide as its indentation (--n columns, --w to a level). --on is the level the cursor is in. */
+.cm-line.deep { --step: calc(var(--w) * 1ch); --here: calc(var(--on, -9) * var(--step));
+  --grey: color-mix(in srgb, var(--muted) 32%, transparent);
+  --active: linear-gradient(to right, transparent var(--here), var(--lit-line, transparent) 0 calc(var(--here) + 1px), transparent 0);
+  background-repeat: no-repeat; background-position: 6px 0; background-size: calc(var(--n) * 1ch - .6px) 100%; }
+.guides .cm-line.deep { --lit-line: color-mix(in srgb, var(--muted) 95%, transparent);
+  background-image: var(--active), repeating-linear-gradient(to right, var(--grey) 0 1px, transparent 1px var(--step)); }
+.bands .cm-line.deep { --soft: 13%;
+  background-image: repeating-linear-gradient(to right, color-mix(in srgb, var(--pair-1) var(--soft), transparent) calc(var(--w) * 0ch) calc(var(--w) * 1ch), color-mix(in srgb, var(--pair-2) var(--soft), transparent) calc(var(--w) * 1ch) calc(var(--w) * 2ch), color-mix(in srgb, var(--pair-3) var(--soft), transparent) calc(var(--w) * 2ch) calc(var(--w) * 3ch), color-mix(in srgb, var(--pair-4) var(--soft), transparent) calc(var(--w) * 3ch) calc(var(--w) * 4ch), color-mix(in srgb, var(--pair-5) var(--soft), transparent) calc(var(--w) * 4ch) calc(var(--w) * 5ch), color-mix(in srgb, var(--pair-6) var(--soft), transparent) calc(var(--w) * 5ch) calc(var(--w) * 6ch)); }
+.guides.bands .cm-line.deep { --lit-line: var(--lit);
+  background-image: var(--active), repeating-linear-gradient(to right, color-mix(in srgb, var(--pair-1) 50%, transparent) calc(var(--w) * 0ch) calc(var(--w) * 0ch + 1px), color-mix(in srgb, var(--pair-1) var(--soft), transparent) calc(var(--w) * 0ch + 1px) calc(var(--w) * 1ch), color-mix(in srgb, var(--pair-2) 50%, transparent) calc(var(--w) * 1ch) calc(var(--w) * 1ch + 1px), color-mix(in srgb, var(--pair-2) var(--soft), transparent) calc(var(--w) * 1ch + 1px) calc(var(--w) * 2ch), color-mix(in srgb, var(--pair-3) 50%, transparent) calc(var(--w) * 2ch) calc(var(--w) * 2ch + 1px), color-mix(in srgb, var(--pair-3) var(--soft), transparent) calc(var(--w) * 2ch + 1px) calc(var(--w) * 3ch), color-mix(in srgb, var(--pair-4) 50%, transparent) calc(var(--w) * 3ch) calc(var(--w) * 3ch + 1px), color-mix(in srgb, var(--pair-4) var(--soft), transparent) calc(var(--w) * 3ch + 1px) calc(var(--w) * 4ch), color-mix(in srgb, var(--pair-5) 50%, transparent) calc(var(--w) * 4ch) calc(var(--w) * 4ch + 1px), color-mix(in srgb, var(--pair-5) var(--soft), transparent) calc(var(--w) * 4ch + 1px) calc(var(--w) * 5ch), color-mix(in srgb, var(--pair-6) 50%, transparent) calc(var(--w) * 5ch) calc(var(--w) * 5ch + 1px), color-mix(in srgb, var(--pair-6) var(--soft), transparent) calc(var(--w) * 5ch + 1px) calc(var(--w) * 6ch)); }

@@ -9,7 +9,7 @@ import { seqFrom } from './seqs.ts'
 import { Field } from './MoreStructures.tsx'
 import { Join } from './Join.tsx'
 import type { Other } from './Join.tsx'
-import { foundIn, letterCounts, palindromes, partOf, power, prefixFunction, reversed, rotated, stringFacts, suffixArray, without, zFunction } from './strings.ts'
+import { extended, foundIn, letterCounts, palindromes, partOf, power, prefixFunction, reversed, rotated, stringFacts, suffixArray, without, zFunction } from './strings.ts'
 import { canTree, pointsFrom, treeFrom } from './structures.ts'
 import { suffixes, trieFrom } from './tries.ts'
 import type { ArrayObj, GraphObj, GridObj, Obj, TextObj, VarsObj } from './model.ts'
@@ -230,7 +230,7 @@ export function TextView({ o, change, remove }: Props<TextObj>) {
 }
 
 /** The tools that make sense for whatever is selected. */
-export function ObjectBar({ o, strings, point, change, commit, remove, add, write, short }: { o: Obj; /** the other strings on the board, to join with */ strings: Other[]; /** marks one of them on the board */ point: (id: string | null) => void; change: (o: Obj, transient?: boolean) => void; /** ends a run of transient changes */ commit: () => void; remove: () => void; /** puts new things on the board, each clear of the rest */ add: (...o: Obj[]) => void; /** start typing on a figure or arrow */ write: () => void; /** leave out the hint where room is tight */ short?: boolean }) {
+export function ObjectBar({ o, strings, point, change, commit, remove, add, write, short }: { o: Obj; /** the other strings on the board, or the other arrays for an array, to join with */ strings: Other[]; /** marks one of them on the board */ point: (id: string | null) => void; change: (o: Obj, transient?: boolean) => void; /** ends a run of transient changes */ commit: () => void; remove: () => void; /** puts new things on the board, each clear of the rest */ add: (...o: Obj[]) => void; /** start typing on a figure or arrow */ write: () => void; /** leave out the hint where room is tight */ short?: boolean }) {
   let tools: ReactNode = null
   let facts: string[] = []
   const b = (label: string, run: () => void, title?: string, on?: boolean) => <button key={label} onClick={run} title={title} aria-pressed={on}>{label}</button>
@@ -252,8 +252,9 @@ export function ObjectBar({ o, strings, point, change, commit, remove, add, writ
       {o.str && <Field key={`find ${o.id}`} label={o.regex ? 'Find a regex' : 'Find'} value={o.find} live={v => change({ ...o, find: v || undefined }, true)} done={commit} />}
       {o.str && b('Regex', () => change({ ...o, regex: o.regex ? undefined : true }), 'Look for a regular expression, such as B|b, [aeiou]+ or (ab)*c. Matches are taken from left to right and do not overlap', !!o.regex)}
       {o.str && <Field key={`add ${o.id}`} label="Add letters" enter={t => { const more = [...t.replace(/\s/g, '')]; if (more.length) change({ ...o, ...(up ? { y: o.y - more.length * CELL } : {}), cells: [...o.cells, ...more] }) }} />}
-      {o.str && <Field key={`power ${o.id}`} label={part ? 'Power of part' : 'Power'} enter={t => { const made = power(o, t.trim()); if (typeof made === 'string') return made; derive(`pow_${o.name}`, made) }} />}
-      {o.str && strings.length > 0 && <Join key={`join ${o.id}`} o={o} others={strings} point={point} join={(l, r) => derive(`${l.name}_${r.name}`.slice(0, 24), [...l.cells, ...r.cells])} />}
+      {!o.str && <Field key={`cells ${o.id}`} label="Add cells" enter={t => { const made = extended(o, t); if (typeof made === 'string') return made; change(made) }} />}
+      <Field key={`power ${o.id}`} label={o.str ? (part ? 'Power of part' : 'Power') : part ? 'Repeat part' : 'Repeat'} enter={t => { const made = power(o, t.trim()); if (typeof made === 'string') return made; derive(`${o.str ? 'pow' : 'rep'}_${o.name}`, made) }} />
+      {o.cells.length > 0 && <Join key={`join ${o.id}`} o={o} others={strings} point={point} join={(l, r) => derive(`${l.name}_${r.name}`.slice(0, 24), [...l.cells, ...r.cells])} />}
       {o.cells.length > 1 && b(part ? 'Reverse part' : 'Reverse', () => change(reversed(o)), part ? 'Turns around what is between the marks' : 'Turns all of it around. Click two cells to mark a part')}
       {o.str && o.cells.length > 1 && b(part ? 'Rotate part' : 'Rotate', () => change(rotated(o)), 'The first letter goes to the end')}
       {part && b(o.str ? 'Substring' : 'Subarray', () => derive(`${o.str ? 'sub' : 'part'}_${o.name}`, o.cells.slice(part[0], part[1] + 1)), 'A copy of what is between the marks')}

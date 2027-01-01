@@ -11,21 +11,29 @@ export const newString = (at: { x: number; y: number }): ArrayObj => ({ id: uid(
 export function freeName(taken: string[]): string {
   for (let k = 0; ; k++) for (const c of 'stuvwxyz') { const name = k ? `${c}${k}` : c; if (!taken.includes(name)) return name }
 }
-/** The other strings on the board, test by test and from the top down, each with the "Test 2" heading it stands under. */
-export function otherStrings(objs: Obj[], id: string): { o: ArrayObj; test?: string }[] {
+/** What an array can be joined with: the other strings for a string, the other arrays for an array. Test by test and from the top down, each with the "Test 2" heading it stands under. */
+export function othersLike(objs: Obj[], id: string): { o: ArrayObj; test?: string }[] {
   const heads = objs.flatMap(o => { const m = o.type === 'text' && /^\*\*(Test \d+)\*\*$/.exec(o.text); return m ? [{ x: o.x, y: o.y, test: m[1]! }] : [] })
   const nth = (t?: string) => (t ? Number(t.slice(5)) : 1e9)
-  return objs.filter((o): o is ArrayObj => o.type === 'array' && o.str && o.id !== id).sort((a, b) => a.y - b.y || a.x - b.x).map(o => {
+  const str = objs.some(o => o.id === id && o.type === 'array' && o.str)
+  return objs.filter((o): o is ArrayObj => o.type === 'array' && !!o.str === str && o.id !== id).sort((a, b) => a.y - b.y || a.x - b.x).map(o => {
     const over = heads.filter(h => h.y <= o.y && Math.abs(h.x - o.x) < CELL).sort((a, b) => b.y - a.y)[0]
     return over ? { o, test: over.test } : { o }
   }).sort((a, b) => nth(a.test) - nth(b.test))
 }
 export const MOST_LETTERS = 200
+/** Typed values, apart by spaces or commas, at the end of an array; or why they can't be. */
+export function extended(o: ArrayObj, typed: string): ArrayObj | string {
+  const more = typed.split(/[\s,;]+/).filter(Boolean)
+  if (!more.length) return 'type some values, such as 3 1 4'
+  if (o.cells.length + more.length > MOST_LETTERS) return `at most ${Math.max(0, MOST_LETTERS - o.cells.length)} more, to stay within ${MOST_LETTERS} cells`
+  return { ...o, ...(o.tall === 'up' ? { y: o.y - more.length * CELL } : {}), cells: [...o.cells, ...more] }
+}
 /** The marked part, or all of it, written k times over; or why it can't be. */
 export function power(o: ArrayObj, k: string): string[] | string {
   const p = partOf(o), s = p ? o.cells.slice(p[0], p[1] + 1) : o.cells, n = Number(k)
   if (!/^\d+$/.test(k) || n < 1) return 'a whole number from 1 up'
-  if (n * s.length > MOST_LETTERS) return `at most ${Math.floor(MOST_LETTERS / s.length)}, to stay within ${MOST_LETTERS} letters`
+  if (n * s.length > MOST_LETTERS) return `at most ${Math.floor(MOST_LETTERS / s.length)}, to stay within ${MOST_LETTERS} ${o.str ? 'letters' : 'cells'}`
   return Array.from({ length: n }, () => s).flat()
 }
 

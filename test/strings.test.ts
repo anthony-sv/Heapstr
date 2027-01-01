@@ -4,7 +4,7 @@ import { cleanObjs } from '../shared/preview.ts'
 import { CELL } from '../web/board/model.ts'
 import type { ArrayObj, Obj } from '../web/board/model.ts'
 import { regexMatches } from '../web/board/regex.ts'
-import { foundIn, freeName, letterCounts, matches, newString, otherStrings, palindromes, partOf, power, prefixFunction, reversed, rotated, stringFacts, suffixArray, without, zFunction } from '../web/board/strings.ts'
+import { extended, foundIn, freeName, letterCounts, matches, newString, othersLike, palindromes, partOf, power, prefixFunction, reversed, rotated, stringFacts, suffixArray, without, zFunction } from '../web/board/strings.ts'
 
 const at = { x: 0, y: 0 }
 const make = (s: string, marks: number[] = [], more: Partial<ArrayObj> = {}): ArrayObj => ({ ...newString(at), cells: [...s], marks, ...more })
@@ -94,5 +94,16 @@ test('powers, names and what is found', () => {
 test('the other strings come with the test they stand under', () => {
   const head = (n: number, x: number, y: number): Obj => ({ id: `h${n}`, type: 'text', x, y, text: `**Test ${n}**` }), put = (id: string, x: number, y: number) => ({ ...make('ab'), id, x, y })
   const objs = [put('b', 0, 348), head(1, 0, 0), put('a', 0, 48), head(2, 0, 300), put('c', 500, 10), put('me', 0, 60), { ...put('n', 0, 50), str: false }]
-  assert.deepEqual(otherStrings(objs, 'me').map(q => [q.o.id, q.test]), [['a', 'Test 1'], ['b', 'Test 2'], ['c', undefined]])
+  assert.deepEqual(othersLike(objs, 'me').map(q => [q.o.id, q.test]), [['a', 'Test 1'], ['b', 'Test 2'], ['c', undefined]])
+  assert.deepEqual(othersLike([...objs, { ...put('k', 0, 400), str: false }], 'n').map(q => q.o.id), ['k'], 'an array is offered arrays')
+})
+test('cells typed together, and an array repeated', () => {
+  const a = { ...make('12'), str: false, cells: ['10', '-2'] }
+  assert.deepEqual(power(a, '2'), ['10', '-2', '10', '-2'])
+  assert.match(power(a, '101') as string, /200 cells/)
+  assert.deepEqual((extended(a, ' 3, 1  4 ') as typeof a).cells, ['10', '-2', '3', '1', '4'])
+  const up = extended({ ...a, tall: 'up', y: 100 }, '7 8') as typeof a
+  assert.equal(up.y, 100 - 2 * 42, 'the bottom cell stays where it is')
+  assert.equal(typeof extended(a, '  '), 'string')
+  assert.match(extended(a, '1 '.repeat(199)) as string, /at most 198/)
 })

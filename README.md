@@ -60,6 +60,8 @@ When a problem accepts several answers, write a small checker in any of the lang
 
 **Minimap** shows the whole file in small beside the code, with your search matches and errors marked; click or drag it to move. Turn it off in **Appearance** or Ctrl+K.
 
+**Rainbow brackets** give each pair its own colour by how deep it is, including the `<` `>` of C++ templates but not what is in strings and comments; a bracket without a partner is red and underlined. **Indent lines** mark each level, brighter for the block the cursor is in, and **Rainbow indent**, off until you turn it on, puts each level on a faint colour. The colours come from your theme, and the width of a level from the file. All three are in **Appearance** and Ctrl+K.
+
 ## The STL at hand
 
 In C++, **STL** above the code opens a sheet of the standard library as contests use it: containers, algorithms, bits, views, GCC's ordered set and a few ready-made pieces. Search by name or by what you want to do, like `first greater than x` or `remove duplicates`. Each entry has its cost, the usual mistakes and an example, and **Insert** writes it with variables from your code, so `upper_bound` becomes `auto it = ranges::upper_bound(a, x);`. With C++17 in **Settings** you get the iterator version, and a `set` gets its own `s.upper_bound(x)`. A test compiles and runs every example.
@@ -92,9 +94,9 @@ A board doesn't need a problem. Use one to work out an idea or explain it to som
 
 ![A board about trading with a rest day: three states joined by labelled arrows, a highlighted price array, and a Python block that has been run](docs/board.png)
 
-An array can lie flat or stand up, counting from the top or from the bottom like a stack, and can make a copy of itself sorted either way, or its prefix sums.
+An array can lie flat or stand up, counting from the top or from the bottom like a stack, and can make a copy of itself sorted either way, or its prefix sums. **Add cells** takes many values at once, such as `3 1 4`, **Repeat** writes the array several times over, and **Join with…** puts another array, or the same one again, before or after it.
 
-**Strings** can be reversed, rotated and searched as you type, for plain letters or, with **Regex** on, for a pattern such as `B|b` or `[aeiou]+`. **Power** writes a string several times over, and **Join with…** puts it before or after another string, from a list that points each one out on the board. Click two letters to mark the part between them, then reverse it, cut it out or copy it as a substring. Under a string go its prefix function, Z function, palindromes, suffix array with LCP, or letter counts, each number below its letter.
+**Strings** can be reversed, rotated and searched as you type, for plain letters or, with **Regex** on, for a pattern such as `B|b` or `[aeiou]+`. **Power** writes a string several times over, and **Join with…** puts it before or after another string or itself, from a list that points each one out on the board. Click two letters to mark the part between them, then reverse it, cut it out or copy it as a substring. Under a string go its prefix function, Z function, palindromes, suffix array with LCP, or letter counts, each number below its letter.
 
 **Stacks, queues, deques and heaps** come from the **+** button or from an array's values. Type values to push them, and pop from the end that kind allows; queues and deques say enqueue and dequeue. A stack or deque can be kept increasing or decreasing: a push first takes out what stands in its way, and says what that was. A heap is drawn as its tree and its array, with the places GCC's `priority_queue` gives them, and marks the way a value went up or down.
 

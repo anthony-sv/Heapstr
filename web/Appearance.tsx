@@ -30,7 +30,7 @@ function Card({ t, on }: { t: Theme; on: boolean }) {
 const PLAIN: [Choice, string][] = [['light', 'Light'], ['dark', 'Dark'], ['system', 'Same as the system']]
 
 export function Appearance() {
-  const chosen = useSyncExternalStore(onTheme, savedTheme), l = useLook(), { minimap } = useEditorPrefs(), themes = shownThemes()
+  const chosen = useSyncExternalStore(onTheme, savedTheme), l = useLook(), { minimap, brackets, guides, bands } = useEditorPrefs(), themes = shownThemes()
   const set = <K extends keyof Look>(k: K) => (v: Look[K]) => setLook({ [k]: v } as Partial<Look>)
   const still = calm()
   return (
@@ -46,6 +46,9 @@ export function Appearance() {
         <Row name="Cursor"><Pick label="Cursor" value={l.caret} of={[['bar', 'Bar'], ['block', 'Block'], ['under', 'Underline']]} set={set('caret')} /></Row>
         <Check on={l.glide} set={set('glide')} name="Glide">The cursor slides to where it goes.</Check>
         <Check on={minimap} set={v => setEditorPrefs({ minimap: v })} name="Minimap">The whole file in small beside your solution, with matches and errors marked. Click or drag to go there. Hidden when the code is narrow.</Check>
+        <Check on={brackets} set={v => setEditorPrefs({ brackets: v })} name="Rainbow brackets">Each pair in its own colour by how deep it is, template <code>&lt; &gt;</code> in C++ too. A bracket without a partner is red and underlined.</Check>
+        <Check on={guides} set={v => setEditorPrefs({ guides: v })} name="Indent lines">A thin line for each level, brighter for the block the cursor is in.</Check>
+        <Check on={bands} set={v => setEditorPrefs({ bands: v })} name="Rainbow indent">Each level on a faint colour, the same as the brackets around it.</Check>
       </div></div>
       <div className="help-setting top"><span>Power Mode</span><div className="help-compile">
         <Check on={l.power} set={set('power')} name="Power Mode">Particles as you type and a count of keys in a row. It starts again after 10 seconds without one.</Check>
