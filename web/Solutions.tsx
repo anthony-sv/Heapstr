@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import type { ReactNode } from 'react'
 import type { Slot, Solution } from '../shared/types.ts'
 import { Icon } from './icons.tsx'
 
@@ -6,11 +7,13 @@ import { Icon } from './icons.tsx'
  * One tab per solution. Double-click a tab to rename it; + adds an empty one or a copy of the one
  * you are on, to clean it up, try another idea or write it in another language.
  */
-export function SolutionTabs({ list, slot, current, pick, add, rename, remove }: {
+export function SolutionTabs({ list, slot, current, pick, add, rename, remove, children }: {
   list: Solution[]; slot: Slot
   /** the solution that Run uses, even while another tab is open */
   current: Slot
   pick: (s: Slot) => void; add: (copy: boolean) => void; rename: (s: Slot, name: string) => void; remove: (s: Slot) => void
+  /** tabs for the other programs, between the solutions and + */
+  children?: ReactNode
 }) {
   const [editing, setEditing] = useState<Slot | null>(null)
   const [adding, setAdding] = useState(false)
@@ -26,11 +29,12 @@ export function SolutionTabs({ list, slot, current, pick, add, rename, remove }:
       ) : (
         <span key={s.slot} className={`tab sol${slot === s.slot ? ' on' : ''}${current === s.slot && slot !== s.slot && list.length > 1 ? ' runs' : ''}`}>
           <button aria-pressed={slot === s.slot} title={list.length > 1 ? 'Double-click to rename' : 'Double-click to rename. + adds another solution'} onClick={() => pick(s.slot)} onDoubleClick={() => setEditing(s.slot)}>{s.name}</button>
-          {slot === s.slot && s.slot !== 'solution' && <button className="sol-x" aria-label={`Delete ${s.name}`} title={`Delete ${s.name}`} onClick={() => remove(s.slot)}>×</button>}
+          {s.slot !== 'solution' && <button className="sol-x" aria-label={`Delete ${s.name}`} title={`Delete ${s.name}`} onClick={() => remove(s.slot)}>×</button>}
         </span>
       ))}
-      <span className="pop-anchor">
-        <button className="tab sol-add" aria-label="Add a solution" title="Add a solution" aria-expanded={adding} onClick={() => setAdding(!adding)}><Icon name="plus" size={15} /></button>
+      {children}
+      <span className="pop-anchor act">
+        <button className="tab act sol-add" aria-label="Add a solution" title="Add a solution" aria-expanded={adding} onClick={() => setAdding(!adding)}><Icon name="plus" size={15} /></button>
         {adding && (
           <div ref={menu} className="menu sol-menu" role="menu" onBlur={e => { if (!e.currentTarget.contains(e.relatedTarget)) setAdding(false) }}
             onKeyDown={e => { if (e.key === 'Escape') setAdding(false) }}>

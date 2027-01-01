@@ -238,7 +238,17 @@ kbd { font: 11px var(--ui); color: var(--muted); border: 1px solid var(--line); 
 .right { position: relative; min-width: 0; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr); background: var(--panel); border-left: 1px solid var(--line); }
 .code { min-width: 0; min-height: 0; display: flex; flex-direction: column; }
 .editor { flex: 1; min-height: 0; overflow: hidden; }
-.tabs { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; padding: 7px 10px; }
+/* When it doesn't fit, what is on the right goes above, so that the tabs stay on what they open. */
+.tabs { display: flex; flex-wrap: wrap-reverse; align-items: stretch; column-gap: 8px; padding-right: 10px; border-bottom: 1px solid var(--line); background: color-mix(in srgb, var(--ink) 65%, var(--panel)); }
+.files { display: flex; flex-wrap: wrap; min-width: 0; margin-bottom: -1px; }
+.files > .tab { min-height: 37px; padding-inline: 13px; border: 0; border-right: 1px solid var(--line); border-radius: 0; }
+.files > .tab:hover:not(.on) { color: var(--text); background: var(--hover); }
+.files > .glide { border-radius: 0; background: var(--panel); box-shadow: inset 0 2px var(--accent); }
+.files > .act { display: flex; align-self: center; margin-left: 4px; min-height: 0; border: 0; border-radius: 7px; }
+.tools { display: flex; align-items: center; gap: 1px; margin-left: auto; min-width: 0; padding: 4px 0; }
+.tabs > .quiet { align-self: center; }
+.tab.act { padding: 4px 7px; }
+.tab.act:hover { color: var(--text); background: var(--hover); border-color: transparent; }
 .tab { border-color: transparent; background: none; color: var(--muted); padding: 4px 10px; }
 .tab.on { background: var(--raised); color: var(--text); }
 .tab i { font-style: normal; font-size: 12px; font-weight: 600; }
@@ -787,17 +797,18 @@ body:has(.new-menu) .help-button { display: none; }
 .how a { color: var(--accent); }
 
 /* Solutions: one tab each, and + for another */
-.tab.sol { display: inline-flex; align-items: center; padding: 0; border: 1px solid transparent; border-radius: 7px; }
-.tab.sol > button:first-child { padding: 4px 10px; border: 0; background: none; color: inherit; font: inherit; }
-.tab.sol.on > button:first-child { padding-right: 4px; }
-.sol-x { width: 22px; height: 22px; margin-right: 5px; padding: 0; justify-content: center; border: 0; border-radius: 6px; background: none; color: var(--muted); font-size: 16px; line-height: 1; }
+/* The whole tab can be clicked. */
+.files > .tab.sol { display: inline-flex; align-items: center; padding: 0; }
+.tab.sol > button:first-child { align-self: stretch; padding: 0 13px; border: 0; background: none; color: inherit; font: inherit; }
+.tab.sol:has(.sol-x) > button:first-child { padding-right: 6px; }
+.tab.sol:not(.on, :hover) > .sol-x:not(:hover, :focus-visible) { opacity: .55; }
+.sol-x { width: 22px; height: 22px; margin-right: 7px; padding: 0; justify-content: center; border: 0; border-radius: 6px; background: none; color: var(--muted); font-size: 16px; line-height: 1; }
 .sol-x:hover { color: var(--text); background: var(--hover); }
 /* The one that Run uses, when you are looking at something else */
 .tab.sol.runs > button:first-child::after { content: ''; display: inline-block; width: 6px; height: 6px; margin-left: 7px; border-radius: 50%; background: var(--accent); vertical-align: middle; }
-.tab-name { width: 130px; min-height: 0; padding: 5px 10px; font: inherit; }
-.sol-add { padding: 6px 8px; color: var(--muted); }
+.files > .tab-name { width: 130px; font: inherit; color: var(--text); background: var(--ink); }
+.tab.sol-add { padding: 6px; color: var(--muted); }
 .sol-menu { left: 0; top: calc(100% + 4px); z-index: 30; width: max-content; box-shadow: 0 12px 36px var(--shadow); }
-.tabs-gap { width: 1px; height: 18px; margin: 0 6px; background: var(--line); }
 
 /* The timer at the top of a problem */
 .timer { display: inline-flex; align-items: center; }

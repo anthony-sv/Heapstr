@@ -31,6 +31,10 @@ function paint() {
   if (t && colors) { board = colors.board!; for (const [k, v] of Object.entries(colors)) { root.style.setProperty(`--${k}`, v); set.push(`--${k}`) } }
   const font = look().font === 'auto' ? t?.font : look().font
   if (font) { root.style.setProperty('--code-font', `'${font}', var(--mono)`); set.push('--code-font') }
+  if (t?.glow) root.dataset.glow = ''
+  else delete root.dataset.glow
+  if (look().islands && !plain()) root.dataset.islands = ''
+  else delete root.dataset.islands
   if (t?.mono) root.dataset.mono = ''
   else delete root.dataset.mono
   if (c === 'system') delete root.dataset.theme

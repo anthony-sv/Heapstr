@@ -29,3 +29,32 @@ html { scrollbar-color: var(--line-strong) transparent; }
 .theme-cards code > span { display: block; padding: 0 12px; white-space: pre; overflow: hidden; }
 .theme-cards b { display: block; padding: 6px 12px; border-top: 1px solid; font-size: 13px; font-weight: 600; }
 .help-setting.top > .help-compile > .help-choice { width: fit-content; }
+
+/* A theme that glows. */
+:root[data-glow] .cm-content { text-shadow: 0 0 7px color-mix(in srgb, currentColor 65%, transparent); }
+
+/* Islands: each panel is a piece of its own, on a frame that takes a little of the theme's colour. */
+:root[data-islands] {
+  --gap: 8px; --rim: color-mix(in srgb, var(--line) 75%, transparent);
+  .app { background: radial-gradient(900px 220px at 8% 0, color-mix(in srgb, var(--accent-deep) 12%, transparent), transparent); }
+  .strip { border-bottom: 0; }
+  .sketch-top { border-bottom: 0; }
+  .split, .lesson { gap: var(--gap); padding: 0 var(--gap) var(--gap); }
+  .app > .sketch { padding: 0 var(--gap) var(--gap); }
+  .split > .board, .app > .sketch > .board, .code, .bottom, .pages, .lesson > .page { border: 1px solid var(--rim); border-radius: 12px; }
+  .right { gap: var(--gap); border: 0; background: none; }
+  .code, .bottom { background: var(--panel); }
+  .code > .editor { border-radius: 0 0 11px 11px; }
+  .tests { border-radius: 11px; overflow: clip; }
+  .lesson > .page { overflow: clip; }
+  /* In the middle of the gap. */
+  .divider { top: -9.5px; }
+  .divider.upright { top: 0; left: -8.5px; }
+  .tabs { padding: 5px 8px; background: none; }
+  .files { margin: 0; gap: 4px; }
+  .files > .tab { min-height: 30px; border: 0; border-radius: 8px; }
+  .files > .tab:not(.sol, .act) { padding-inline: 12px; }
+  .files > .glide { border-radius: 8px; background: var(--within); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 45%, transparent); }
+  .tools { padding: 0; }
+}
+:root[data-islands][data-scene] :is(.code, .bottom) { background: color-mix(in srgb, var(--panel) 70%, transparent); }

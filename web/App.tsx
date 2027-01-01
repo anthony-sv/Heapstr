@@ -605,9 +605,9 @@ function Workspace({ id, tools, problems, notify, remove, converted }: OpenProps
       await saver.flush()
       await api('DELETE', `${path}/code`, { slot: s })
       patch({ solutions: list.filter(x => x.slot !== s) })
-      setSlot('solution'); setResults({})
+      if (s === slot || s === current) { setSlot('solution'); setResults({}) }
       notify(`Deleted ${gone.name}.`, { label: 'Undo', run: () => {
-        const back = solutions(latest.current).some(x => x.slot === s) ? solutions(latest.current) : [...solutions(latest.current), gone]
+        const left = solutions(latest.current), back = left.some(x => x.slot === s) ? left : left.toSpliced(list.indexOf(gone), 0, gone)
         setP(q => q && { ...q, solutions: back, toolchain: { ...q.toolchain, [s]: tool }, code: { ...q.code, [s]: kept } })
         saver.queue('meta:solutions', () => api('PATCH', path, { solutions: back, toolchain: { [s]: tool } }), 0)
         for (const [l, text] of Object.entries(kept)) if (text !== undefined) saver.queue(`code:${s}:${l}`, () => api('PUT', `${path}/code`, { slot: s, lang: l, text }), 0)
@@ -699,16 +699,19 @@ function Workspace({ id, tools, problems, notify, remove, converted }: OpenProps
           <Divider upright label="Resize the board" share={boardShare} normal={BOARD_SHARE} box={split} resize={resizeBoard} />
           <section className="code" aria-label="Code">
             <div className="tabs">
-              <Glide on=".tab.on" />
-              <SolutionTabs list={solutions(p)} slot={slot} current={current} pick={s => { setJump(null); picked.current = ''; setSlot(s) }} add={addSolution} rename={renameSolution} remove={s => void removeSolution(s)} />
-              <i className="tabs-gap" />
-              {slots.map(s => <button key={s} className={`tab${slot === s ? ' on' : ''}`} aria-pressed={slot === s} onClick={() => { setJump(null); picked.current = ''; setSlot(s) }}>{NAMES[s]}</button>)}
-              <span className="grow" />
-              <button className="tab" title={`Tidy up the spaces and indentation${keyOf(hot, 'format') ? ` (${caps(keyOf(hot, 'format')).join('+')})` : ''}`} onClick={() => { if (editor.current) runCommand(editor.current, 'format', lang) }}>Format</button>
-              <button className="tab" title="Ready-made code, and your own" onClick={() => setLibrary({})}>Library</button>
-              {lang === 'cpp' && <button className="tab" title="The C++ standard library: what each part does and costs, ready to insert" onClick={() => setStl({})}>STL</button>}
-              <button className="tab" title="Open this problem's folder in VS Code" onClick={() => void openInVSCode()}>VS Code</button>
-              <select aria-label="Language" title={tools.find(t => t.id === (p.toolchain[slot] || p.toolchain.solution))?.label} value={p.toolchain[slot] || p.toolchain.solution} onChange={e => setTool(e.target.value)}>{tools.map(t => <option key={t.id} value={t.id}>{t.label}</option>)}</select>
+              <div className="files">
+                <Glide on=".tab.on" />
+                <SolutionTabs list={solutions(p)} slot={slot} current={current} pick={s => { setJump(null); picked.current = ''; setSlot(s) }} add={addSolution} rename={renameSolution} remove={s => void removeSolution(s)}>
+                  {slots.map(s => <button key={s} className={`tab${slot === s ? ' on' : ''}`} aria-pressed={slot === s} onClick={() => { setJump(null); picked.current = ''; setSlot(s) }}>{NAMES[s]}</button>)}
+                </SolutionTabs>
+              </div>
+              <div className="tools">
+                <button className="tab act" title={`Tidy up the spaces and indentation${keyOf(hot, 'format') ? ` (${caps(keyOf(hot, 'format')).join('+')})` : ''}`} onClick={() => { if (editor.current) runCommand(editor.current, 'format', lang) }}>Format</button>
+                <button className="tab act" title="Ready-made code, and your own" onClick={() => setLibrary({})}>Library</button>
+                {lang === 'cpp' && <button className="tab act" title="The C++ standard library: what each part does and costs, ready to insert" onClick={() => setStl({})}>STL</button>}
+                <button className="tab act" title="Open this problem's folder in VS Code" onClick={() => void openInVSCode()}>VS Code</button>
+                <select aria-label="Language" title={tools.find(t => t.id === (p.toolchain[slot] || p.toolchain.solution))?.label} value={p.toolchain[slot] || p.toolchain.solution} onChange={e => setTool(e.target.value)}>{tools.map(t => <option key={t.id} value={t.id}>{t.label}</option>)}</select>
+              </div>
             </div>
             <Editor key={`${slot}:${lang}:${rev}`} lang={lang} initial={text} onChange={setCode} onRun={() => void run()} lively jump={jump?.slot === slot ? jump : null} put={put?.slot === slot ? put : null} picked={picked} caret={caret} held={editor} />
           </section>

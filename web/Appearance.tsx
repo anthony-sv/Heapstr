@@ -22,7 +22,7 @@ function Card({ t, on }: { t: Theme; on: boolean }) {
   const rows = [<>{s(com, '// ' + (t.scene ? 'moves behind your code' : 'sum of a range'))}</>, <>{s(type, 'vector')}{s(sym, '<')}{s(kw, 'int')}{s(sym, '> ')}{s(name, 'a')}{s(sym, '(')}{s(num, '100')}{s(sym, ');')}</>, <>{s(name, 'cout')}{s(sym, ' << ')}{s(fn, 'sum')}{s(sym, '(')}{s(name, 'a')}{s(sym, ') << ')}{s(str, "'\\n'")}{s(sym, ';')}</>]
   return (
     <button role="radio" aria-checked={on} className={on ? 'on' : ''} style={{ background: bg, color: ink, borderColor: on ? undefined : line }} onClick={() => setTheme(t.id)}>
-      <code>{rows.map((r, i) => <span key={i} style={t.rows ? { background: `#${t.rows[i % t.rows.length]}` } : undefined}>{r}</span>)}</code>
+      <code style={t.glow ? { textShadow: '0 0 7px' } : undefined}>{rows.map((r, i) => <span key={i} style={t.rows ? { background: `#${t.rows[i % t.rows.length]}` } : undefined}>{r}</span>)}</code>
       <b style={{ borderColor: line }}>{t.name}</b>
     </button>
   )
@@ -36,6 +36,7 @@ export function Appearance() {
   return (
     <div className="help-body looks">
       <div className="help-setting"><span>Theme</span><Pick label="Theme" value={chosen} of={PLAIN} set={setTheme} /></div>
+      <div className="help-setting top"><span>Panels</span><div className="help-compile"><Pick label="Panels" value={l.islands ? 'islands' : 'joined'} of={[['joined', 'Edge to edge'], ['islands', 'Islands']]} set={v => setLook({ islands: v === 'islands' })} /><small className="quiet">Islands are rounded panels with a gap between them. They work with every theme.</small></div></div>
       {GROUPS.map(g => { const all = themes.filter(t => t.group === g); return all.length > 0 && <section key={g}><h3>{g}</h3><div className="theme-cards" role="radiogroup" aria-label={g}>{all.map(t => <Card key={t.id} t={t} on={chosen === t.id} />)}</div></section> })}
       {still && <p className="quiet">Your system asks for less movement, so backgrounds stand still and particles and shaking stay off.</p>}
       <div className="help-setting top"><span>Backgrounds</span><div className="help-compile"><Pick label="Moving backgrounds" value={l.scene} of={[['full', 'Full'], ['dim', 'Dim'], ['off', 'Off']]} set={set('scene')} /><small className="quiet">For Matrix, New Year, Halloween, Valentine and Christmas. Typing drives them.</small></div></div>

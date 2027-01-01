@@ -93,7 +93,7 @@
 .glides, .glides-line { position: relative; isolation: isolate; z-index: 2; }
 .glide { position: absolute; z-index: -1; pointer-events: none; opacity: 0; border-radius: 7px; background: var(--raised); }
 .glide.line { border-radius: 1px; background: var(--accent); }
-.glides .tab.on { background: none; }
+.glides .tab.on:not(.act) { background: none; }
 .glides-line button.on { border-bottom-color: transparent; }
 
 /* Windows, menus and messages open with a short fade, and from where they come. */

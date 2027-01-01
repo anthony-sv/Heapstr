@@ -169,7 +169,7 @@ const FEATURES: Feature[] = [
   {
     id: 'write', kicker: 'Write', title: 'An editor that keeps up with you.',
     text: <>{MOD}+click a function to go to its code, and {ALT}+← to come back. Type <code>fori</code> and press Tab for the whole loop. F2 renames a variable and leaves others with the same name alone, and one key formats the file.</>,
-    points: ['Type s. to see everything a string can do, with what it costs; your own structs work too', 'Select an expression or a few lines and turn them into a variable or a function', 'A forgotten & in C++ is pointed out: a change that only reaches a copy, or a whole vector copied on every call', 'Copy, move and join lines, add cursors, and end a line with ; from anywhere in it', 'Every one of these hotkeys can be changed', 'Your own snippets for Tab, in each language, made from code you select', 'Formatting only changes spaces and line breaks, never your code', 'A minimap, with matches and errors marked on it', '27 themes, and a Power Mode with sparks and a combo counter, if that is your thing'],
+    points: ['Type s. to see everything a string can do, with what it costs; your own structs work too', 'Select an expression or a few lines and turn them into a variable or a function', 'A forgotten & in C++ is pointed out: a change that only reaches a copy, or a whole vector copied on every call', 'Copy, move and join lines, add cursors, and end a line with ; from anywhere in it', 'Every one of these hotkeys can be changed', 'Your own snippets for Tab, in each language, made from code you select', 'Formatting only changes spaces and line breaks, never your code', 'A minimap, with matches and errors marked on it', '35 themes, panels as islands if you like them, and a Power Mode with sparks and a combo counter, if that is your thing'],
     shots: [
       { name: 'definition', label: 'Go to definition', alt: 'The code of a Fenwick tree solution with a call underlined under the pointer, ready to go to the function' },
       { name: 'rename', label: 'Rename', alt: 'Renaming n inside one function: its five places are marked, the global n is not, and a small field at the code takes the new name' },
@@ -178,6 +178,7 @@ const FEATURES: Feature[] = [
       { name: 'minimap', label: 'Minimap', alt: 'A long solution with its minimap beside it: the whole file in small, with the part on screen and the matches of a search marked' },
       { name: 'power', label: 'Power Mode', alt: 'Code being typed with sparks flying from the cursor and a count of keys in a row in the corner' },
       { name: 'themes', label: 'Themes', alt: 'The list of themes, each shown as a few lines of code in its own colours' },
+      { name: 'islands', label: 'Islands', alt: 'A problem with its panels as islands: the board, the code with a tab for each solution, and the tests are rounded panels with a gap between them' },
       { name: 'hotkeys', label: 'Hotkeys', alt: 'The list of the code editor’s hotkeys, each with its keys, and one of them waiting for new keys to be pressed' },
     ],
   },

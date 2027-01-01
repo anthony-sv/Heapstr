@@ -95,15 +95,16 @@ export function Tests({ tests, results, now, selected, select, save, add, remove
   return (
     <div className="tests">
       <div className="tabs">
-        <Glide on=".tab.on" />
+        <div className="files">
+        <Glide on=".tab.on:not(.act)" />
         {lead}
         {tests.map(x => {
           const v = results[x.id], ub = v?.check?.found
           return <button key={x.id} className={`tab${!children && x === t ? ' on' : ''}`} aria-pressed={!children && x === t} data-v={ub ? 'UB' : v?.verdict} data-now={now?.id === x.id ? (now.checking ? 'check' : 'run') : undefined} title={[x.note, v && `${VERDICT[v.verdict]}, ${cost(v)}`, ub && checkTitle(v.check!)].filter(Boolean).join(' · ')} onClick={() => select(x.id)}>{x.id.replace(/^0/, '')}{v && <i key={ub ? 'UB' : v.verdict}>{ub ? 'UB' : v.verdict === 'RAN' ? `${v.ms} ms` : v.verdict}</i>}</button>
         })}
-        <button className="tab" onClick={add}>+ Test</button>
-        <div className="pop-anchor">
-          <button className={`tab${menu ? ' on' : ''}`} aria-expanded={menu} onClick={() => setMenu(!menu)}>Generate</button>
+        <button className="tab act" onClick={add}>+ Test</button>
+        <div className="pop-anchor act">
+          <button className={`tab act${menu ? ' on' : ''}`} aria-expanded={menu} onClick={() => setMenu(!menu)}>Generate</button>
           {menu && (
             <div className="pop generate">
               {ownGenerator ? (
@@ -116,6 +117,7 @@ export function Tests({ tests, results, now, selected, select, save, add, remove
                 : <p>Describe the input format under Constraints, and Heapstr can generate tests for it.</p>}
             </div>
           )}
+        </div>
         </div>
         <span className="grow" />
         {summary}

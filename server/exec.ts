@@ -40,6 +40,10 @@ export function exec(cmd: string, args: string[], o: ExecOptions): Promise<ExecR
   })
 }
 
+// Not a code that a program can end with.
+const NO_HOME = -1
+const NO_ROOM = "Heapstr can't write to WSL's temporary folder. This happens after the disk has been full. Free some space, run `wsl --shutdown` in a terminal to restart WSL (this closes everything open in it), and try again."
+
 /**
  * One long-lived bash inside WSL. Starting wsl.exe costs ~100 ms, which would
  * swamp the timings and make stress tests crawl, so commands and data are piped
@@ -99,6 +103,8 @@ export class WslShell {
         this.chunks = []
         this.size = 0
         const mid = head.at + head.out
+        // The shell has ended itself, so the next run needs a new one.
+        if (head.code === NO_HOME) this.child = null
         resolve({
           stdout: all.subarray(head.at, mid).toString(), stderr: all.subarray(mid, mid + head.err).toString(),
           exit: head.code, ms: head.ms, timedOut: head.code === 137 && head.ms >= o.timeout * 0.95, truncated: head.out >= MAX_OUT,
@@ -114,7 +120,8 @@ export class WslShell {
         child.stdin.write(`head -c ${data.length} >${name}\n`)
         child.stdin.write(data)
       }
-      child.stdin.write(`mkdir -p ${this.home}/${dir}; cd ${this.home}/${dir}\n`)
+      // Without its own folder the shell would write over files wherever it was started, so it answers and ends.
+      child.stdin.write(`mkdir -p ${this.home}/${dir} 2>/dev/null && cd ${this.home}/${dir} && { : >.in; } 2>/dev/null || { printf -- '${NO_HOME} 0 0 ${Buffer.byteLength(NO_ROOM)} -1\\n%s' '${NO_ROOM.replaceAll("'", "'\\''")}'; exit; }\n`)
       for (const [name, text] of o.files ?? []) put(name, text)
       put('.in', o.input ?? '')
       const mem = o.memoryMb ? `ulimit -v ${(o.memoryMb + 32) * 1024}; ` : ''

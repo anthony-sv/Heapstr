@@ -54,7 +54,4 @@
 .stl-members button:hover { background: var(--hover); }
 @media (max-width: 720px) { .stl-members td { display: block; border: 0; padding: 0; } .stl-members tr { display: block; padding: 7px 0; border-top: 1px solid var(--line); } }
 .help-compile h4 { margin: 10px 0 0; font-size: 14px; }
-/* Room for one more button in the row above the code. */
-.code .tabs .tab:not(.sol) { padding-inline: 7px; }
-.code .tabs-gap { margin: 0 3px; }
 .code .tabs select { padding: 4px; text-overflow: ellipsis; }
