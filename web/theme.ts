@@ -35,6 +35,8 @@ function paint() {
   else delete root.dataset.glow
   if (look().islands && !plain()) root.dataset.islands = ''
   else delete root.dataset.islands
+  if (look().pills && !plain()) root.dataset.pills = ''
+  else delete root.dataset.pills
   if (t?.mono) root.dataset.mono = ''
   else delete root.dataset.mono
   if (c === 'system') delete root.dataset.theme

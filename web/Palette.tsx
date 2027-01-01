@@ -18,6 +18,7 @@ const THEMES = (q: string): Action[] => [
   { group: 'Theme', label: 'Dark', icon: 'moon', run: () => setTheme('dark') },
   { group: 'Theme', label: 'Same as the system', icon: 'screen', run: () => setTheme('system') },
   { group: 'Theme', icon: 'palette', label: look().islands ? 'Panels edge to edge' : 'Panels as islands', also: 'islands jetbrains layout rounded gap', run: () => setLook({ islands: !look().islands }) },
+  { group: 'Theme', icon: 'palette', label: look().pills ? 'Tabs joined to the panel' : 'Rounded tabs', also: 'pills islands jetbrains layout', run: () => setLook({ pills: !look().pills }) },
   ...shownThemes().map((t): Action => ({ group: 'Theme', label: t.name, icon: 'palette', also: `${t.group} ${t.also ?? ''}`, run: () => setTheme(t.id) })),
   { group: 'Fun', label: look().power ? 'Turn Power Mode off' : 'Turn Power Mode on', icon: 'bolt', run: () => setLook({ power: !look().power }) },
   { group: 'Help', label: 'Appearance', icon: 'palette', run: () => openHelp('look') },

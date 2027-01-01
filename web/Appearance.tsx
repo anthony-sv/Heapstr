@@ -37,6 +37,7 @@ export function Appearance() {
     <div className="help-body looks">
       <div className="help-setting"><span>Theme</span><Pick label="Theme" value={chosen} of={PLAIN} set={setTheme} /></div>
       <div className="help-setting top"><span>Panels</span><div className="help-compile"><Pick label="Panels" value={l.islands ? 'islands' : 'joined'} of={[['joined', 'Edge to edge'], ['islands', 'Islands']]} set={v => setLook({ islands: v === 'islands' })} /><small className="quiet">Islands are rounded panels with a gap between them. They work with every theme.</small></div></div>
+      <div className="help-setting"><span>Tabs</span><Pick label="Tabs" value={l.pills ? 'pills' : 'tabs'} of={[['tabs', 'Joined to the panel'], ['pills', 'Rounded']]} set={v => setLook({ pills: v === 'pills' })} /></div>
       {GROUPS.map(g => { const all = themes.filter(t => t.group === g); return all.length > 0 && <section key={g}><h3>{g}</h3><div className="theme-cards" role="radiogroup" aria-label={g}>{all.map(t => <Card key={t.id} t={t} on={chosen === t.id} />)}</div></section> })}
       {still && <p className="quiet">Your system asks for less movement, so backgrounds stand still and particles and shaking stay off.</p>}
       <div className="help-setting top"><span>Backgrounds</span><div className="help-compile"><Pick label="Moving backgrounds" value={l.scene} of={[['full', 'Full'], ['dim', 'Dim'], ['off', 'Off']]} set={set('scene')} /><small className="quiet">For Matrix, New Year, Halloween, Valentine and Christmas. Typing drives them.</small></div></div>

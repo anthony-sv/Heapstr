@@ -44,12 +44,14 @@ html { scrollbar-color: var(--line-strong) transparent; }
   .split > .board, .app > .sketch > .board, .code, .bottom, .pages, .lesson > .page { border: 1px solid var(--rim); border-radius: 12px; }
   .right { gap: var(--gap); border: 0; background: none; }
   .code, .bottom { background: var(--panel); }
-  .code > .editor { border-radius: 0 0 11px 11px; }
+  .code, .lesson > .page { overflow: clip; }
   .tests { border-radius: 11px; overflow: clip; }
-  .lesson > .page { overflow: clip; }
   /* In the middle of the gap. */
   .divider { top: -9.5px; }
   .divider.upright { top: 0; left: -8.5px; }
+}
+/* Tabs as rounded buttons, with or without islands. */
+:root[data-pills] {
   .tabs { padding: 5px 8px; background: none; }
   .files { margin: 0; gap: 4px; }
   .files > .tab { min-height: 30px; border: 0; border-radius: 8px; }
