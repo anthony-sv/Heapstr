@@ -10,7 +10,7 @@ import { buildTrie, CHIP, trieLayout } from './board/tries.ts'
 import { forest, hullOf, ROW, treeOf, UNIT } from './board/structures.ts'
 import { hashTable, ROWH, setLayout, sortedOf } from './board/sets.ts'
 import { seqLayout } from './board/seqs.ts'
-import { formulas, HEAD, plotHeight, sliderOf, windowOf } from './board/plots.ts'
+import { formulas, headOf, plotHeight, sliderOf, windowOf } from './board/plots.ts'
 import { sample } from '../shared/plot.ts'
 import { markColor, penColor, useTheme } from './theme.ts'
 
@@ -140,6 +140,7 @@ function Mini({ o }: { o: Obj }) {
       )
     }
     case 'plot': {
+      const HEAD = headOf(o)
       const w = windowOf(o), s = sliderOf(o), vars = s ? { [s.name]: s.value } : {}
       const X = (x: number) => (w ? (x - w.x0) / (w.x1 - w.x0) * o.w : 0), Y = (y: number) => (w ? HEAD + (w.y1 - y) / (w.y1 - w.y0) * o.h : 0)
       return (

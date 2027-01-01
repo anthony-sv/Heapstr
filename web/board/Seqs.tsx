@@ -38,15 +38,15 @@ export function SeqView({ o, change }: ViewProps<SeqObj>) {
 
 type Button = (label: string, run: () => void, title?: string, on?: boolean) => ReactNode
 export function seqTools(o: SeqObj, change: (o: Obj) => void, b: Button): { tools: ReactNode; facts: string[]; hint: string } {
-  const n = o.items.length, deque = o.kind === 'deque', heap = o.kind === 'heap'
-  const order = (m: 'up' | 'down', label: string, sign: string) => b(label, () => change(setMono(o, o.mono === m ? undefined : m)), `Keep it ${label.toLowerCase()}: a push first takes out every value ${sign} the new one, as a monotonic ${o.kind} does`, o.mono === m)
+  const n = o.items.length, deque = o.kind === 'deque', heap = o.kind === 'heap', queue = deque || o.kind === 'queue'
+  const order = (m: 'up' | 'down', label: string, sign: string) => b(label, () => change(setMono(o, o.mono === m ? undefined : m)), `Keep it ${label.toLowerCase()}: ${queue ? 'enqueuing' : 'a push'} first takes out every value ${sign} the new one, as a monotonic ${o.kind} does`, o.mono === m)
   return {
     tools: <>
       {/* Named by kind, so what is half typed doesn't end up in another field. */}
-      <Field key={`push ${o.kind}`} label={deque && !o.mono ? 'Push back' : 'Push'} enter={t => change(push(o, t))} />
-      {deque && !o.mono && <Field key="front" label="Push front" enter={t => change(push(o, t, true))} />}
-      {n > 0 && b(deque ? 'Pop front' : 'Pop', () => change(pop(o)), o.kind === 'stack' ? 'Takes out the top' : heap ? 'Takes out the top, and shows the way the heap mends itself' : 'Takes out the front')}
-      {n > 0 && deque && b('Pop back', () => change(pop(o, true)))}
+      <Field key={`push ${o.kind}`} label={deque && !o.mono ? 'Enqueue back' : queue ? 'Enqueue' : 'Push'} enter={t => change(push(o, t))} />
+      {deque && !o.mono && <Field key="front" label="Enqueue front" enter={t => change(push(o, t, true))} />}
+      {n > 0 && b(deque ? 'Dequeue front' : queue ? 'Dequeue' : 'Pop', () => change(pop(o)), o.kind === 'stack' ? 'Takes out the top' : heap ? 'Takes out the top, and shows the way the heap mends itself' : 'Takes out the front')}
+      {n > 0 && deque && b('Dequeue back', () => change(pop(o, true)), 'Takes out the back')}
       {(o.kind === 'stack' || deque) && <>{order('up', 'Increasing', 'not below')}{order('down', 'Decreasing', 'not above')}</>}
       {heap && b('Smallest on top', () => change(setMin(o, !o.min)), o.min ? 'On: a min-heap, like priority_queue with greater<>, or heapq' : 'Off: a max-heap, like priority_queue', !!o.min)}
       {!heap && (['stack', 'queue', 'deque'] as const).filter(k => k !== o.kind).map(k => b(`As a ${k}`, () => change(asKind(o, k))))}
@@ -54,6 +54,6 @@ export function seqTools(o: SeqObj, change: (o: Obj) => void, b: Button): { tool
       {n > 0 && b('Clear', () => change({ ...o, items: [], out: undefined, path: undefined, ...(o.kind === 'stack' ? { y: o.y + (n - 1) * CELL } : {}) }))}
     </>,
     facts: seqFacts(o),
-    hint: heap ? 'Type a value and press Enter to push it. The way it went up or down is marked.' : 'Type values and press Enter to push them, one after another. Double-click one to change it.',
+    hint: heap ? 'Type a value and press Enter to push it. The way it went up or down is marked.' : `Type values and press Enter to ${queue ? 'enqueue' : 'push'} them, one after another. Double-click one to change it.`,
   }
 }

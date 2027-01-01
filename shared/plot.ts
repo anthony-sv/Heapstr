@@ -12,30 +12,27 @@ const FUNCS: Record<string, (v: number) => number> = {
   cot: v => 1 / Math.tan(v), fact: v => (Number.isInteger(v) && v >= 0 && v <= 170 ? factorial(v) : NaN),
 }
 const CONSTS: Record<string, number> = { pi: Math.PI, e: Math.E, tau: 2 * Math.PI }
+export const isFunc = (name: string) => Object.hasOwn(FUNCS, name)
 /** sum(k, from, to, ...) and prod(...) run at most this many rounds, so a plot never hangs. */
 export const MOST_ROUNDS = 2000
 
 function factorial(n: number): number { let r = 1; for (let i = 2; i <= n; i++) r *= i; return r }
 
-/** The spellings people paste from math: π, ×, ·, −, ², ³ and friends. */
-export function tidy(text: string): string {
-  return text.replace(/π/g, ' pi ').replace(/[×·⋅]/g, '*').replace(/[−–]/g, '-').replace(/÷/g, '/')
-    .replace(/²/g, '^2').replace(/³/g, '^3').replace(/⁴/g, '^4')
-}
-
-type Tok = { t: 'num'; v: number } | { t: 'name'; v: string } | { t: 'op'; v: string }
-function tokens(text: string): Tok[] | string {
+/** What each mark pasted from math is read as: π, ×, ·, −, ², ³ and friends. */
+const MARKS: Record<string, string> = { '×': '*', '·': '*', '⋅': '*', '÷': '/', '−': '-', '–': '-' }, POWERS = '²³⁴'
+/** A piece of a formula, and where it stands in the text. */
+export type Tok = ({ t: 'num'; v: number } | { t: 'name' | 'op' | 'bad'; v: string }) & { a: number; b: number }
+export function tokens(s: string): Tok[] {
   const out: Tok[] = []
-  const s = tidy(text)
   for (let i = 0; i < s.length;) {
-    const c = s[i]!
+    const c = s[i]!, from = i
     if (/\s/.test(c)) { i++; continue }
-    const num = /^(\d+\.?\d*|\.\d+)(e[+-]?\d+)?/i.exec(s.slice(i))
-    if (num) { out.push({ t: 'num', v: Number(num[0]) }); i += num[0].length; continue }
-    const name = /^[a-z_][a-z_0-9]*/i.exec(s.slice(i))
-    if (name) { out.push({ t: 'name', v: name[0] }); i += name[0].length; continue }
-    if ('+-*/^(),|'.includes(c)) { out.push({ t: 'op', v: c }); i++; continue }
-    return `"${c}" can't be read here`
+    const num = /^(\d+\.?\d*|\.\d+)(e[+-]?\d+)?/i.exec(s.slice(i)), name = /^[a-z_][a-z_0-9]*/i.exec(s.slice(i))
+    if (num) out.push({ t: 'num', v: Number(num[0]), a: from, b: i += num[0].length })
+    else if (name) out.push({ t: 'name', v: name[0], a: from, b: i += name[0].length })
+    else if (c === 'π') out.push({ t: 'name', v: 'pi', a: from, b: ++i })
+    else if (POWERS.includes(c)) out.push({ t: 'op', v: '^', a: from, b: from }, { t: 'num', v: POWERS.indexOf(c) + 2, a: from, b: ++i })
+    else { const v = MARKS[c] ?? c; out.push({ t: '+-*/^(),|'.includes(v) ? 'op' : 'bad', v, a: from, b: ++i }) }
   }
   return out
 }
@@ -44,8 +41,8 @@ type Node = (vars: Record<string, number>) => number
 
 /** Reads a formula. `known` are the names it may use, besides constants and the variables of sums. */
 export function readFormula(text: string, known: string[]): Read {
-  const toks = tokens(text)
-  if (typeof toks === 'string') return { error: toks }
+  const toks = tokens(text), bad = toks.find(t => t.t === 'bad')
+  if (bad) return { error: `"${bad.v}" can't be read here` }
   if (!toks.length) return { error: 'Type a formula, like sin(x)/x' }
   let i = 0
   const used = new Set<string>()

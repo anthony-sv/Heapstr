@@ -1,5 +1,6 @@
 import { readFormula, readNumber } from '../../shared/plot.ts'
 import type { Read } from '../../shared/plot.ts'
+import { toTex } from '../../shared/plottex.ts'
 import { uid } from './model.ts'
 import type { Base } from './model.ts'
 
@@ -15,13 +16,16 @@ export type PlotObj = Base & {
 
 export const PLOT = { fns: 4, text: 200, minW: 240, minH: 150, maxW: 1600, maxH: 1000 }
 /** The row of formulas above the plot, and the slider below it. */
-export const HEAD = 30, FOOT = 44
+const HEAD = 30
+export const FOOT = 44
 
 export const newPlot = (at: { x: number; y: number }): PlotObj => ({
   id: uid(), ...at, type: 'plot', fns: ['sin(x)/x', 'sin(x)'], range: ['-3pi', '3pi', '-1.3', '1.3'], pi: true, w: 520, h: 280,
 })
 
-export const plotHeight = (o: PlotObj) => HEAD + o.h + (o.slider ? FOOT : 0)
+/** Fractions and sums need a taller row. */
+export const headOf = (o: PlotObj) => { const all = o.fns.map(f => toTex(f)).join(''); return /\\(sum|prod)/.test(all) ? 62 : all.includes('\\frac') ? 48 : HEAD }
+export const plotHeight = (o: PlotObj) => headOf(o) + o.h + (o.slider ? FOOT : 0)
 
 /** The window as numbers, or null where a bound can't be read or the two are the wrong way round. */
 export function windowOf(o: PlotObj): { x0: number; x1: number; y0: number; y1: number } | null {
