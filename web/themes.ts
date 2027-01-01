@@ -6,7 +6,7 @@ import type { Rgb } from './color.ts'
 //   ui:  background, panel, line, text, soft text, accent, text on the accent, bar, text on the bar, highlight, error
 //   syn: keyword, type, name, function, string, number, symbol, comment, preprocessor
 
-export type SceneId = 'matrix' | 'newyear' | 'halloween' | 'valentine' | 'xmas'
+export type SceneId = 'matrix' | 'newyear' | 'halloween' | 'valentine' | 'xmas' | 'sakura'
 export const GROUPS = ['Editors', 'Modern', 'High contrast', 'Retro', 'Out there', 'Hidden'] as const
 export type Theme = { id: string; name: string; group: (typeof GROUPS)[number]; ui: string; syn: string; light?: boolean; /** the code font that belongs to it */ font?: string; /** backgrounds the lines of code take in turn */ rows?: string[]; scene?: SceneId; /** no colour in the code: bold and slanted letters tell words apart */ mono?: boolean; /** the code glows */ glow?: boolean; /** other words to find it by */ also?: string; /** kept out of the lists until someone searches for this */ hide?: RegExp; say?: string }
 export const THEMES: Theme[] = [
@@ -42,6 +42,8 @@ export const THEMES: Theme[] = [
   { id: 'halloween', name: 'Halloween', group: 'Out there', ui: '0d0812 1a1124 4a2f66 f6ecff a892bd ff8a1f 2a1200 120b19 f6ecff b6f04a c2281d', syn: 'ff9d3d c79bff f0e6ff b6f04a ffd257 ff9b8a cbb8dc 9480a8 ff9d3d', also: 'spooky pumpkin bats moon holiday', scene: 'halloween' },
   { id: 'valentine', name: 'Valentine', group: 'Out there', ui: '16080e 260f19 6b2a41 ffeaf0 c995a6 ff7a9c 33000f 1d0b13 ffeaf0 ffc2a1 c2281d', syn: 'ff7a9c ffb0c8 ffeaf0 ff9fd8 ffc79a ffd9a0 e6bcc9 b07d8e ff7a9c', also: 'valentines love hearts heartbeat holiday', scene: 'valentine' },
   { id: 'xmas', name: 'Christmas', group: 'Out there', ui: '060a08 101a14 2c5a43 eef4ea 8fb5a0 ffd257 241a00 0b130f eef4ea ff8a4c c2281d', syn: 'ff8a4c ffd257 eef4ea 2fd394 ffd98a ffb3a1 9fdcc0 6c9a82 ff8a4c', also: 'xmas holiday snow lights', scene: 'xmas' },
+  { id: 'sakura', name: 'Sakura', group: 'Out there', ui: 'fff7f9 fdeaf0 eec3d1 43262f 84606c c43a69 ffffff fbdfe8 43262f a8325c c0283c', syn: 'b8316a 7a4bab 43262f 9a4a12 3f7030 a34a5e 5c3d48 8c6d78 2f6f86', light: true, also: 'cherry blossom petals spring japan pink hanami', scene: 'sakura' },
+  { id: 'sakuranight', name: 'Sakura Night', group: 'Out there', ui: '17131f 221c2d 4a3b58 f7ebf2 ab9ab0 ffa9c6 330f1f 120e19 f7ebf2 ffd3a3 c22f50', syn: 'ff9dbf c9b0ff f7ebf2 ffc9a3 a9d8a0 ffb3a8 dccbd8 8d7d98 9fd0e0', also: 'cherry blossom petals spring japan pink yozakura dark', scene: 'sakura' },
   { id: 'godbolt', name: 'Compiler Explorer', group: 'Out there', ui: 'ffffff f3f5f7 c5cdd5 1c2733 52616f 3b7a1a ffffff 2f3a45 ffffff 2f7000 c42b1c', syn: '0000c8 0b6a7d 1c2733 6f4210 a31515 09704a 1c2733 4a6a4a 7a4a00', light: true, rows: ['fff3b8', 'd9f2c4', 'cfe6fb', 'fbd9d3', 'e6dafa', 'cdf0ea', 'fde2c2'] },
   { id: 'greenbar', name: 'Line printer', group: 'Retro', ui: 'fbfdf6 eef5e6 a9c79a 22261f 5c6656 2c6b2f ffffff dfeed3 22261f 2c6b2f b3261e', syn: '22261f 22261f 22261f 22261f 22261f 22261f 22261f 5c6656 22261f', light: true, rows: ['fbfdf6', 'fbfdf6', 'dcefd0', 'dcefd0'] },
   { id: 'coredump', name: 'Core dump', group: 'Out there', ui: '0b0000 1f0505 6a1a1a ffd9d4 c0716a ff5140 1d0000 2a0606 ffd9d4 ff5140 8c1010', syn: 'ff7a6b ffb3a8 ffd9d4 ff9d5c ffc9a0 ffe08a ffb0a5 a05a55 ff5140' },

@@ -18,7 +18,21 @@ export type Built = { ok: true; program: Program; /** what the compiler warned a
 type Impl = Toolchain & { /** the compiler's name inside WSL */ gpp?: string; /** gets ready to record, in the background */ prepare?(header: string): void; /** `header` goes in front of a program that writes down its own steps. It's built for checks instead of speed. `plain` builds a tool of Heapstr's own, without your settings. */ build(source: string, dir: string, header?: string, plain?: boolean): Promise<Built> }
 
 const work = mkdtempSync(join(tmpdir(), 'heapstr-'))
-const wsl = new WslShell()
+export const wsl = new WslShell()
+/** What has been built in WSL's temporary folder, besides programs. */
+let prepared: Promise<ExecResult> | null = null, meterIn: Promise<boolean> | null = null, shells = 0
+/**
+ * Call before trusting anything built in WSL. An open shell also keeps WSL from closing, which it does after some idle
+ * seconds. If it had to be opened again, WSL may have emptied its temporary folder, so everything is built again.
+ */
+function wakeWsl() {
+  wsl.start()
+  if (wsl.starts === shells) return
+  shells = wsl.starts
+  prepared = meterIn = null
+  checkedInWsl.clear()
+  cache.clear()
+}
 const win = process.platform === 'win32'
 const COMPILE_MS = 60_000
 
@@ -91,13 +105,12 @@ async function wslGcc(): Promise<Impl | null> {
   const probe = await quick('wsl.exe', ['-e', 'bash', '-c', 'for g in $(ls /usr/bin/g++-[0-9]* 2>/dev/null | sort -t- -k2 -nr) g++; do command -v $g >/dev/null && echo "$g $($g -dumpfullversion)" && break; done'], 40_000)
   const [gpp, v] = first(probe.stdout).split(' ')
   if (probe.exit !== 0 || !gpp || !v) return null
-  let prepared: Promise<ExecResult> | null = null
   // On its own, so that it never keeps another program waiting.
   const prepare = (header: string) => {
+    wakeWsl()
     prepared ??= exec('wsl.exe', ['-e', 'bash', '-c', `mkdir -p ${wsl.home}/recorder && cd ${wsl.home}/recorder && cat > recorder.h && ${gpp} ${RECORD.join(' ')} -x c++-header -o recorder.h.gch recorder.h`], { input: `#include <bits/stdc++.h>\n${header}`, timeout: COMPILE_MS })
   }
   // The same memory meter, built inside WSL.
-  let meterIn: Promise<boolean> | null = null
   const meter = () => (meterIn ??= wsl.run('memrun', `${gpp} -O2 -o memrun memrun.cpp`, { timeout: COMPILE_MS, files: [['memrun.cpp', readFileSync(join(import.meta.dirname, 'memrun.cpp'), 'utf8')]] }).then(r => r.exit === 0, () => false))
   return {
     id: 'wsl-gcc', lang: 'cpp', label: `GCC ${v} (WSL)`, gpp, prepare,
@@ -146,6 +159,7 @@ export async function checkedCpp(source: string): Promise<Checked> {
   if (win) {
     const gpp = (await onWsl())?.gpp
     if (!gpp) throw new Error('Checks need GCC in WSL, and none was found.')
+    wakeWsl()
     const id = 'debug-' + createHash('sha1').update(flags.join(' ') + '\0' + source).digest('hex').slice(0, 16)
     if (!checkedInWsl.has(id)) {
       const c = await wsl.run(id, `${gpp} ${flags.join(' ')} -o main main.cpp`, { timeout: COMPILE_MS, files: [['main.cpp', source]] })
@@ -348,6 +362,7 @@ const cache = new Map<string, { built: Built; dir: string }>()
 export async function build(id: string, source: string, header?: string): Promise<Built> {
   const tc = (await impls()).find(t => t.id === id)
   if (!tc) return { ok: false, log: `The "${id}" toolchain isn't installed on this machine.` }
+  if (id === 'wsl-gcc') wakeWsl()
   const key = createHash('sha1').update(`${id}\0${JSON.stringify(readCompile())}\0${header ?? ''}\0${source}`).digest('hex')
   const hit = cache.get(key)
   if (hit) return hit.built

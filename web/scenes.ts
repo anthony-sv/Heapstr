@@ -115,7 +115,59 @@ const midnight: Draw = (g, W, H, t, _dt, heat) => {
     x += w + 2
   }
 }
-const DRAW: Record<Exclude<SceneId, 'matrix'>, Draw> = { xmas: snow, halloween, valentine: hearts, newyear: midnight }
+
+/* Cherry blossom: a branch in the bottom corner, away from the code, drawn once, and petals that tumble down and blow sideways while you type. */
+const petal = (g: CanvasRenderingContext2D, s: number) => { g.beginPath(); g.moveTo(0, s); g.bezierCurveTo(-s * 1.05, s * 0.3, -s * 0.8, -s * 0.9, -s * 0.22, -s); g.lineTo(0, -s * 0.72); g.lineTo(s * 0.22, -s); g.bezierCurveTo(s * 0.8, -s * 0.9, s * 1.05, s * 0.3, 0, s); g.fill() }
+let branch: { canvas: HTMLCanvasElement; key: string } | null = null
+function branchFor(light: boolean, size: number, d: number) {
+  const key = `${light} ${size} ${d}`
+  if (branch?.key === key) return branch.canvas
+  const canvas = document.createElement('canvas'), g = canvas.getContext('2d')!
+  canvas.width = canvas.height = Math.ceil(size * d); g.setTransform(d, 0, 0, d, 0, 0)
+  // Always the same numbers, so the branch keeps its shape.
+  let seed = 11
+  const any = () => (seed = (seed * 48271) % 2147483647) / 2147483647
+  const wood = light ? '#8a6068' : '#54404f', pinks = light ? ['#f6b6c9', '#f19ab5', '#fbd3de'] : ['#e58fae', '#c9708f', '#f5b9cd'], u = size / 420
+  const blooms: [number, number, number][] = []
+  const grow = (x: number, y: number, a: number, w: number, left: number) => {
+    for (let i = 0; i < 7; i++) {
+      const nx = x + Math.cos(a) * 15 * u, ny = y + Math.sin(a) * 15 * u
+      g.strokeStyle = wood; g.lineCap = 'round'; g.lineWidth = w * u; g.beginPath(); g.moveTo(x, y); g.lineTo(nx, ny); g.stroke()
+      x = nx; y = ny; w *= 0.93; a += (any() - 0.5) * 0.34
+      if (left < 3 && any() < 0.5) blooms.push([x + (any() - 0.5) * 16 * u, y + (any() - 0.5) * 16 * u, (6 + any() * 6) * u])
+    }
+    if (!left) { for (let k = 0; k < 3; k++) blooms.push([x + (any() - 0.5) * 22 * u, y + (any() - 0.5) * 22 * u, (7 + any() * 5) * u]); return }
+    grow(x, y, a - 0.12 + any() * 0.12, w * 0.86, left - 1)
+    grow(x, y, a + 0.35 + any() * 0.35, w * 0.62, left - 1)
+  }
+  grow(size + 6, size - 34 * u, Math.PI * 1.06, 10, 3)
+  for (const [x, y, r] of blooms) {
+    const turn = any() * 7
+    g.fillStyle = pinks[Math.floor(any() * 3)]!
+    for (let k = 0; k < 5; k++) { g.save(); g.translate(x, y); g.rotate(turn + k * Math.PI * 0.4); g.translate(0, -r * 0.55); petal(g, r * 0.55); g.restore() }
+    g.fillStyle = light ? '#c9456f' : '#ffe3b8'; g.beginPath(); g.arc(x, y, r * 0.17, 0, 7); g.fill()
+  }
+  branch = { canvas, key }
+  return canvas
+}
+let wind = 0
+const petals: Draw = (g, W, H, t, dt, heat) => {
+  const light = !!currentTheme()?.light, colors = light ? ['#ee94b0', '#f7bccd', '#e77a9c'] : ['#f2a3bd', '#ffd0de', '#cf7897'], size = Math.round(Math.min(W * 0.3, H * 0.46))
+  wind += (0.018 + heat * 0.2 - wind) * (1 - Math.exp(-dt * 1.6))
+  if (!light) glow(g, W * 0.86, H * 0.86, size * 0.9, '#ff9fc0', 0.09)
+  g.globalAlpha = light ? 0.75 : 0.7
+  g.drawImage(branchFor(light, size, Math.min(1.5, devicePixelRatio || 1)), W - size, H - size, size, size)
+  for (let i = 0; i < 34 + Math.round(heat * 86); i++) {
+    const f = flakes[i]!, sway = Math.sin(t * (0.7 + f.r * 0.15) + f.p)
+    f.y += dt * (0.026 + f.r * 0.014) * (1 + heat * 0.9); f.x -= dt * (wind * (0.6 + f.r * 0.3) + sway * 0.012)
+    if (f.y > 1.04 || f.x < -0.04) { f.y = f.x < -0.04 && wind > 0.08 ? Math.random() * 0.8 : -0.04; f.x = f.y < 0 ? Math.random() * 1.15 : 1.04 }
+    g.save(); g.translate(f.x * W, f.y * H); g.rotate(f.p + sway * 0.9 + t * 0.25)
+    // Narrower and wider in turn, as a petal looks when it turns over.
+    g.scale(0.3 + 0.7 * Math.abs(Math.cos(t * (0.8 + f.r * 0.3) + f.p * 2)), 1)
+    g.globalAlpha = (light ? 0.5 : 0.42) + f.r * 0.12; g.fillStyle = colors[i % 3]!; petal(g, 4 + f.r * 2); g.restore()
+  }
+}
+const DRAW: Record<Exclude<SceneId, 'matrix'>, Draw> = { xmas: snow, halloween, valentine: hearts, newyear: midnight, sakura: petals }
 
 let canvas: HTMLCanvasElement | null = null, shown: SceneId | null = null, drops: Rain | null = null, frame = 0, last = 0, clock = 0, heat = 0, heatTo = 0
 function paint(dt: number) {

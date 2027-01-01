@@ -53,6 +53,8 @@ export class WslShell {
   /** Unique per server, so closing one copy never deletes another's programs. */
   home = `/tmp/heapstr-${process.pid}-${Date.now().toString(36)}`
   child: ChildProcessWithoutNullStreams | null = null
+  /** How many shells there have been. WSL may have restarted between two, and it empties /tmp when it does. */
+  starts = 0
   queue: Promise<unknown> = Promise.resolve()
   chunks: Buffer[] = []
   size = 0
@@ -63,6 +65,7 @@ export class WslShell {
     if (this.child) return
     const child = spawn('wsl.exe', ['-e', 'bash', '--noprofile', '--norc'], { windowsHide: true })
     this.child = child
+    this.starts++
     this.chunks = []
     this.size = 0
     child.stdout.on('data', (b: Buffer) => {
